@@ -1,0 +1,762 @@
+# VOCAL MASTERY VOICE STUDIO — COMPLETE SETMORE REPLACEMENT, SCHEDULING, GOOGLE CALENDAR AND HELCIM PAYMENT INTEGRATION
+
+WEBSITE: https://vocalmasteryvoicestudio.help/
+
+PROJECT: Repair and complete the existing Vocal Mastery Voice Studio application.
+
+## MOST IMPORTANT INSTRUCTION
+
+I am building a custom appointment booking platform to replace my current Setmore scheduling system.
+
+I want the new website to function like Setmore, including its staff management, individual teacher calendars, working hours, breaks, time off, appointment scheduling, client accounts, recurring appointments, booking management, and Google Calendar synchronization.
+
+However, I also want direct integration with my existing payment processor, Helcim, rather than relying on Setmore's payment integrations.
+
+I am not a programmer. Please make as much of the implementation automatic as possible, and clearly identify anything I personally need to configure or authorize.
+
+Do not simply give me instructions or recommendations. Inspect my existing application, identify the actual problems, implement the necessary repairs, and test the results.
+
+PRESERVE THE EXISTING WEBSITE'S DESIGN, BRANDING, COLORS, FONTS, IMAGES, LAYOUT, TEXT, AND WORKING FEATURES. Do not redesign the website or replace it with a different application.
+
+Do not delete existing content or pricing information.
+
+# PART 1 — THREE TYPES OF USER ACCOUNTS
+
+The application must have three distinct account types:
+
+1. Master Administrator
+2. Teacher
+3. Client/Student
+
+Each must have a separate login experience and appropriate permissions.
+
+## A. MASTER ADMINISTRATOR ACCOUNT
+
+Create a secure initial administrator setup process.
+
+On first-time setup, prompt me to establish my master administrator account.
+
+The master administrator must be able to:
+
+- Manage all teachers and their accounts.
+- Add, edit, deactivate, and reactivate teachers.
+- View and manage all teacher calendars.
+- View all client accounts.
+- View, edit, cancel, and reschedule appointments.
+- Manage lesson types, durations, and prices.
+- Manage recurring lesson arrangements.
+- Manage discounted lesson packages.
+- View payments and payment statuses.
+- Manage Google Calendar and Helcim integrations.
+- Configure booking policies.
+- Configure cancellation and rescheduling rules.
+- View reports and booking history.
+
+IMPORTANT: Do not allow ordinary users to register themselves as administrators. Administrator privileges must be granted securely through a protected setup or server-side process.
+
+## B. TEACHER REGISTRATION AND LOGIN
+
+At the bottom of the website, the existing Admin/Teacher Login link must work.
+
+When clicked, display a professional login screen with:
+
+- Create a new teacher account.
+- Sign in with an existing email and password.
+- Continue with Google.
+- Forgot password.
+
+When a teacher registers, collect:
+
+- Full name.
+- Email address.
+- Phone number.
+- Password if using email registration.
+- Profile photograph.
+- Biography.
+- Teaching specialties.
+- Lesson types offered.
+
+After registration, take the teacher through a setup wizard.
+
+The wizard must guide the teacher through:
+
+1. Completing their profile.
+2. Connecting their Google Calendar.
+3. Granting the necessary Google Calendar permissions.
+4. Selecting which Google Calendar to synchronize.
+5. Establishing their weekly working hours.
+6. Establishing breaks and unavailable periods.
+7. Adding vacation dates and other time off.
+8. Reviewing their booking availability.
+
+Teachers should be able to return to their dashboard at any time to modify these settings.
+
+# PART 2 — GOOGLE CALENDAR TWO-WAY SYNCHRONIZATION
+
+THIS IS AN ESSENTIAL REQUIREMENT.
+
+Every teacher must be able to connect their own personal Google Calendar to their teacher account.
+
+Do not assume that signing in with Google automatically authorizes Calendar access. Obtain separate explicit Google Calendar authorization.
+
+Implement a genuine two-way Google Calendar integration.
+
+### Direction 1: Website to Google Calendar
+
+When a client books a lesson:
+
+- Automatically create a corresponding Google Calendar event on the correct teacher's calendar.
+- Include the client's full name.
+- Include the lesson type.
+- Include the lesson duration.
+- Include the correct start and end times.
+- Include the appointment date.
+- Identify the event as a Vocal Mastery Voice Studio appointment.
+
+When an appointment is rescheduled or canceled through the website, update or remove the corresponding Google Calendar event.
+
+### Direction 2: Google Calendar to Website
+
+When a teacher adds an event to their Google Calendar, the website must recognize that time as unavailable.
+
+Examples include:
+
+- Personal appointments.
+- Doctor appointments.
+- Rehearsals.
+- Vacations.
+- Other professional commitments.
+- Out-of-office events.
+
+These events must automatically block the corresponding time in the teacher's online booking calendar.
+
+When an existing Google Calendar event is moved, update the teacher's availability accordingly.
+
+When an external event is deleted, make that time available again if no other scheduling restriction exists.
+
+When a Vocal Mastery appointment is moved directly in Google Calendar, synchronize the new appointment time back to the website and update the client's booking.
+
+Use reliable Google Calendar API synchronization, including incremental synchronization tokens and change notifications where appropriate.
+
+Prevent synchronization loops, duplicate events, and accidental duplicate appointments.
+
+Store Google OAuth refresh tokens securely on the server. Handle token expiration and revoked permissions gracefully.
+
+Use the minimum necessary Google OAuth permissions to perform the required calendar operations.
+
+### Calendar setup requirements
+
+Each teacher must be able to:
+
+- Connect a different Google account.
+- Select a specific calendar if they have multiple calendars.
+- Disconnect and reconnect their account.
+- See whether synchronization is active.
+- See an error if synchronization stops working.
+- Reauthorize access when necessary.
+
+All dates and times must respect the teacher's time zone, including daylight-saving changes.
+
+Do not expose client billing information, credit card information, or private personal information in Google Calendar event descriptions.
+
+# PART 3 — SETMORE-STYLE TEACHER AVAILABILITY
+
+Recreate the essential Setmore staff scheduling experience.
+
+Each teacher must have an individual scheduling calendar.
+
+Teachers must be able to configure:
+
+### Regular weekly working hours
+
+For each day of the week, allow teachers to:
+
+- Set their start time.
+- Set their end time.
+- Establish multiple working periods if desired.
+- Mark themselves unavailable for the entire day.
+
+### Breaks
+
+Allow teachers to establish recurring breaks and individual breaks.
+
+### Time off
+
+Allow teachers to block:
+
+- Individual dates.
+- Date ranges.
+- Holidays.
+- Vacations.
+- Personal appointments.
+
+### Booking restrictions
+
+Allow the administrator to configure:
+
+- Minimum advance booking notice.
+- Maximum advance booking window.
+- Appointment durations.
+- Transition or buffer times between appointments.
+- Booking time intervals.
+- Cancellation policies.
+- Rescheduling policies.
+
+The calendar must calculate actual availability using:
+
+1. Teacher working hours.
+2. Breaks.
+3. Time off.
+4. Existing website appointments.
+5. Google Calendar events.
+6. Appointment durations.
+7. Buffer times.
+8. Booking restrictions.
+
+Only genuinely available times may be presented to clients.
+
+Prevent double-booking using secure server-side validation and atomic booking operations.
+
+# PART 4 — CLIENT REGISTRATION AND LOGIN
+
+The client booking portal must be separate from the teacher login.
+
+Clients must be able to:
+
+- Create an account with email and password.
+- Register or sign in with Google.
+- Sign in to an existing account.
+- Reset their password.
+- Sign out.
+- View their upcoming appointments.
+- View past appointments.
+- Cancel appointments according to studio policy.
+- Reschedule appointments according to studio policy.
+- Manage their billing information.
+- Update their saved payment method through a secure Helcim integration.
+
+A client must have an account before completing a confirmed booking.
+
+If a client selects an appointment before registering, preserve their selected teacher, lesson type, date, and time while guiding them through account creation and checkout.
+
+### REQUIRED CLIENT INFORMATION
+
+At account creation or booking, collect:
+
+- Full legal name.
+- Email address.
+- Phone number.
+- Billing street address.
+- Apartment or unit number, if applicable.
+- City.
+- State.
+- ZIP/postal code.
+- Country.
+
+Validate all required fields.
+
+Associate each client's bookings and Helcim customer record with their account.
+
+# PART 5 — CLIENT BOOKING EXPERIENCE
+
+The client must be able to:
+
+1. Enter the booking section.
+2. Browse available teachers.
+3. Select a teacher.
+4. View that teacher's profile and specialties.
+5. Select the desired lesson type.
+6. Select the lesson duration.
+7. Select a date.
+8. View available appointment times.
+9. Select an appointment time.
+10. Create an account or sign into an existing account.
+11. Enter or confirm their billing information.
+12. Select their payment arrangement.
+13. Review all booking details and the total price.
+14. Complete the payment or payment authorization.
+15. Receive confirmation.
+
+Display all prices clearly before the client commits to payment.
+
+After successful booking, display:
+
+- Confirmation number.
+- Teacher name.
+- Lesson type.
+- Date.
+- Start and end times.
+- Duration.
+- Amount charged or scheduled.
+- Payment status.
+- Cancellation and rescheduling policy.
+
+Send appropriate booking confirmation notifications to the client and teacher.
+
+# PART 6 — LESSON PRICING AND DISCOUNTS
+
+IMPORTANT: The existing website already displays lesson prices based on lesson duration and type.
+
+Preserve the existing pricing structure.
+
+Inspect the actual existing application, pricing data, and current booking services before changing anything.
+
+Do not invent prices, alter lesson durations, remove services, or overwrite existing discounts.
+
+I have three important payment arrangements:
+
+### A. À LA CARTE LESSONS
+
+Clients may book individual lessons.
+
+The client must:
+
+- Select a lesson.
+- Select a teacher and time.
+- Pay the full published price through Helcim at the time of booking.
+
+The booking must not be confirmed as paid until Helcim verifies the successful transaction.
+
+### B. FIVE-SESSION À LA CARTE DISCOUNT
+
+Clients who purchase five à la carte sessions at one time receive the existing applicable package discount.
+
+Implement a five-session package purchase option.
+
+Requirements:
+
+- Display the package price and savings clearly.
+- Charge the package amount upfront.
+- Record the five purchased lesson credits in the client's account.
+- Allow the client to redeem those credits when booking eligible lessons.
+- Track the number of remaining credits.
+- Prevent duplicate redemption.
+- Allow the administrator to manage package pricing and eligibility.
+
+Use the existing published package pricing if available. If the current application does not clearly specify the five-session package price or discount, ask me to confirm it rather than inventing an amount.
+
+### C. WEEKLY RECURRING LESSONS
+
+Clients who reserve a consistent weekly lesson time receive the existing recurring-student discount.
+
+The client must be able to:
+
+- Select a teacher.
+- Select a lesson duration.
+- Select a consistent weekly appointment time.
+- Book a recurring weekly series.
+- Save their payment method securely through Helcim.
+- Authorize the recurring lesson payment arrangement.
+
+The recurring lesson price must reflect the existing published discounted price.
+
+The weekly appointment must reserve the same time for that client on the selected recurring schedule, subject to holidays, teacher availability, and authorized changes.
+
+Allow the administrator to manage recurring appointment policies.
+
+Do not automatically substitute a different lesson price or discount.
+
+# PART 7 — HELCIM PAYMENT INTEGRATION
+
+THIS IS AN ESSENTIAL REQUIREMENT.
+
+My existing payment processor is HELCIM.
+
+Website: https://www.helcim.com/
+
+I want all payments processed through my existing Helcim merchant account.
+
+Use Helcim's official API and HelcimPay.js integration.
+
+Do not substitute Stripe, Square, PayPal, or another payment processor.
+
+### A. MASTER ADMIN HELCIM SETUP WIZARD
+
+During initial administrator setup, create a guided Helcim integration wizard.
+
+The wizard must help me:
+
+1. Connect my existing Helcim merchant account.
+2. Configure the Helcim API credentials.
+3. Configure the HelcimPay.js integration.
+4. Configure secure webhook notifications.
+5. Enable test/sandbox mode if available.
+6. Perform a test transaction.
+7. Verify that payment results are correctly returned to the website.
+8. Switch to production/live processing after successful testing.
+
+If I need to obtain an API token from Helcim, provide a simple explanation of where to find it in my Helcim account.
+
+Store all private API credentials using secure server-side secrets management.
+
+NEVER put private Helcim API keys in frontend JavaScript, publicly accessible files, GitHub source code, or browser storage.
+
+Do not ask me to paste secret payment credentials into a public AI Studio prompt or browser console.
+
+### B. ONE-TIME LESSON PAYMENTS
+
+For individual à la carte bookings:
+
+- Use the secure Helcim payment interface.
+- Charge the full lesson amount at checkout.
+- Verify the payment result on the server.
+- Save the transaction reference.
+- Associate the transaction with the correct client and booking.
+- Confirm the booking only after successful payment.
+
+Handle declined payments and abandoned checkouts appropriately.
+
+### C. SECURE SAVED CREDIT CARD INFORMATION
+
+For recurring weekly lessons, the client must be prompted to save a credit card on file.
+
+Use HelcimPay.js with its secure verification/tokenization functionality.
+
+Use Helcim's customer records and card vault functionality.
+
+The website must never store actual card numbers, CVV/security codes, or unencrypted payment information.
+
+Store only the necessary Helcim customer identifiers, token references, and payment metadata securely.
+
+Obtain explicit customer consent for future automatic charges.
+
+Clearly explain the recurring lesson payment arrangement before the client authorizes it.
+
+### D. AUTOMATIC CHARGES EXACTLY 24 HOURS BEFORE EACH LESSON
+
+This is a particularly important requirement.
+
+For recurring weekly lessons, I want Helcim to automatically charge the client's saved card exactly 24 hours before each individual scheduled lesson.
+
+For example:
+
+If a lesson is scheduled for Thursday at 4:00 PM, the saved card must be charged Wednesday at 4:00 PM, using the correct local time zone.
+
+This must happen automatically without requiring anyone to visit the website.
+
+IMPORTANT TECHNICAL REQUIREMENT:
+
+Do not assume that a standard weekly or monthly Helcim subscription is equivalent to this appointment-based billing arrangement.
+
+Evaluate Helcim's official tokenized payment API and recurring functionality.
+
+Implement a reliable server-side scheduled payment for each individual lesson, using the saved Helcim payment token and a secure backend scheduler or task queue.
+
+Each appointment must have its own payment schedule.
+
+Requirements:
+
+- Calculate the charge time as exactly 24 hours before the appointment start time.
+- Use the teacher's and appointment's correct time zone.
+- Automatically schedule the charge when a recurring appointment is confirmed.
+- Automatically update the scheduled charge if the appointment is rescheduled.
+- Cancel the scheduled charge if the appointment is validly canceled before payment.
+- Prevent duplicate charges.
+- Use idempotency protections.
+- Record the result of every attempted payment.
+- Send payment confirmation to the client.
+- Notify the administrator of failed payments.
+- Notify clients if their payment is declined.
+- Provide a secure process for updating an expired or declined payment method.
+
+If a payment fails, do not falsely mark the appointment as paid.
+
+Create an administrator-visible payment status and an appropriate retry/notification workflow.
+
+For the five-session package, charge the full package amount upfront and track prepaid credits rather than charging separately for each redeemed session.
+
+### E. HELCIM WEBHOOKS AND RECONCILIATION
+
+Implement secure webhook handling to receive payment status updates.
+
+Verify webhook authenticity according to Helcim's official documentation.
+
+Handle duplicate webhook deliveries safely.
+
+Reconcile payment status against Helcim's actual transaction records.
+
+Maintain an auditable payment history.
+
+Provide an administrator dashboard showing:
+
+- Client.
+- Appointment.
+- Teacher.
+- Amount.
+- Transaction reference.
+- Date of charge.
+- Payment status.
+- Payment failures.
+- Refund status where applicable.
+
+# PART 8 — RECURRING APPOINTMENT MANAGEMENT
+
+Model recurring scheduling on Setmore's functionality.
+
+Clients must be able to reserve a consistent weekly appointment time.
+
+Teachers must see all upcoming occurrences in their dashboard and Google Calendar.
+
+The system must support:
+
+- Weekly recurring appointments.
+- Multiple weeks of scheduled lessons.
+- Holiday exceptions.
+- Individual appointment rescheduling.
+- Cancellation of an individual occurrence.
+- Cancellation of an entire recurring series.
+- Changes to a recurring schedule.
+- Correct payment scheduling for every occurrence.
+
+Do not charge for canceled appointments that are validly canceled under the studio's cancellation policy.
+
+Do not automatically move a client's lesson to another time without their consent.
+
+Ensure all future appointment changes synchronize to Google Calendar.
+
+# PART 9 — CLIENT ACCOUNT MANAGEMENT
+
+Each client must have a personal dashboard.
+
+Include:
+
+- Upcoming appointments.
+- Past appointments.
+- Recurring appointment information.
+- Purchased session packages.
+- Remaining prepaid credits.
+- Payment history.
+- Billing information.
+- Saved payment method management.
+- Rescheduling and cancellation options.
+
+When a client cancels or reschedules:
+
+- Verify that the action is permitted by the studio's policy.
+- Update the booking database.
+- Update the teacher's availability.
+- Update Google Calendar.
+- Update the corresponding payment schedule.
+- Notify the client and teacher.
+
+# PART 10 — TEACHER DASHBOARD
+
+Each teacher must have a separate dashboard.
+
+Include:
+
+- Weekly calendar.
+- Monthly calendar.
+- Upcoming appointments.
+- Client names.
+- Lesson types and durations.
+- Working hours.
+- Breaks.
+- Time off.
+- Google Calendar connection status.
+- Ability to update availability.
+- Ability to manage permitted appointment changes.
+
+Teachers must not have access to another teacher's private client records, payment details, or administrative functions.
+
+# PART 11 — FIREBASE DATABASE AND BACKEND
+
+Inspect the existing Firebase project and application.
+
+Reuse the existing Firebase project if it is already configured.
+
+Use:
+
+- Firebase Authentication.
+- Cloud Firestore.
+- Firebase Cloud Functions or another secure server-side execution environment.
+- Secure scheduled tasks for appointment payments.
+- Firebase Secrets or equivalent secure secrets management.
+- Secure database rules.
+- Server-side role authorization.
+
+Create or repair the necessary data structures for:
+
+- Users.
+- Administrator accounts.
+- Teacher profiles.
+- Client profiles.
+- User roles.
+- Teacher working hours.
+- Breaks.
+- Time off.
+- Google Calendar connections.
+- Calendar synchronization records.
+- Lesson types.
+- Lesson prices.
+- Discount rules.
+- Recurring appointment series.
+- Individual appointments.
+- Payment schedules.
+- Helcim customers.
+- Helcim payment references.
+- Session packages.
+- Session credits.
+- Booking history.
+- Notifications.
+
+Ensure all critical booking and payment operations are performed securely on the server.
+
+Implement database security rules that prevent clients and teachers from accessing or modifying unauthorized information.
+
+# PART 12 — NOTIFICATIONS AND REMINDERS
+
+Implement booking notifications for:
+
+- New bookings.
+- Booking confirmations.
+- Cancellations.
+- Rescheduling.
+- Upcoming lessons.
+- Failed payments.
+- Payment confirmations.
+- Google Calendar connection problems.
+
+Provide configurable reminder timing.
+
+Use secure email integration if already available, or identify the additional service required.
+
+Do not expose private information in notifications unnecessarily.
+
+# PART 13 — ADMINISTRATOR CONFIGURATION WIZARD
+
+I need a simple administrator setup experience because I am not a programmer.
+
+Create a guided configuration checklist with these sections:
+
+1. Master administrator account.
+2. Firebase configuration.
+3. Teacher registration.
+4. Google Calendar integration.
+5. Helcim account connection.
+6. Helcim API configuration.
+7. Payment testing.
+8. Lesson types and pricing.
+9. Recurring lesson discounts.
+10. Five-session package pricing.
+11. Booking and cancellation policies.
+12. Email notifications.
+13. Production readiness.
+
+Show each item as:
+
+- Not configured.
+- Needs attention.
+- Successfully configured.
+
+Explain exactly what I need to do whenever a manual configuration step is required.
+
+Never display a successful integration status until the integration has actually been tested.
+
+# PART 14 — SECURITY, RELIABILITY, AND EDGE CASES
+
+Pay particular attention to:
+
+- Preventing double bookings.
+- Preventing duplicate payments.
+- Correct time zones and daylight-saving changes.
+- Expired Google OAuth tokens.
+- Disconnected Google accounts.
+- Declined Helcim payments.
+- Duplicate webhook notifications.
+- Rescheduled appointments.
+- Canceled recurring appointments.
+- Payment schedule adjustments.
+- Database permissions.
+- Secure administrator access.
+- Protecting customer billing information.
+
+If Google Calendar is temporarily unavailable, do not silently assume the calendar is synchronized.
+
+If Helcim is unavailable, do not falsely report a successful payment.
+
+Create clear error messages and administrator alerts.
+
+# PART 15 — COMPLETE TESTING BEFORE DECLARING THE PROJECT FINISHED
+
+Run a comprehensive end-to-end test.
+
+Test the following:
+
+TEACHER:
+- Create teacher account.
+- Google login.
+- Connect Google Calendar.
+- Select calendar.
+- Set weekly availability.
+- Add breaks.
+- Add time off.
+- Create Google Calendar event.
+- Verify the event blocks website availability.
+
+CLIENT:
+- Create client account.
+- Google login.
+- Enter complete billing information.
+- Select teacher.
+- Select lesson.
+- Select date and time.
+- Complete a test payment.
+- Verify appointment confirmation.
+- Verify Google Calendar event creation.
+
+PAYMENTS:
+- Test one-time à la carte payment.
+- Test five-session package purchase.
+- Test prepaid credit redemption.
+- Test saved card verification.
+- Test a recurring appointment.
+- Verify a recurring lesson's automatic charge is scheduled exactly 24 hours before the lesson.
+- Test payment failure.
+- Test rescheduling and cancellation of a scheduled payment.
+
+SYNCHRONIZATION:
+- Create an event in Google Calendar and verify website availability changes.
+- Book a lesson on the website and verify Google Calendar changes.
+- Reschedule in Google Calendar and verify the website changes.
+- Reschedule on the website and verify Google Calendar changes.
+- Verify no duplicate appointments or synchronization loops.
+
+ADMINISTRATOR:
+- Verify access to all teacher calendars.
+- Verify access to all appointments.
+- Verify pricing controls.
+- Verify payment records.
+- Verify that ordinary users cannot obtain administrator privileges.
+
+Finally:
+
+- Run npm install if needed.
+- Run npm run build.
+- Resolve all actual build errors.
+- Test the production deployment.
+- Confirm that the website does not display a blank white page.
+- Verify that the production integrations are working, not just the development preview.
+
+# FINAL REQUIREMENT
+
+Do not tell me that the project is complete simply because the code compiles.
+
+I need an actual functioning appointment booking platform.
+
+Preserve all existing working website features and visual design.
+
+Do not fabricate successful Google Calendar connections, Helcim transactions, appointments, or user accounts.
+
+If you need me to authorize Google Calendar, configure Helcim, provide an API credential through a secure configuration interface, or make another external change, stop and explain exactly what I need to do.
+
+At the end, give me a simple report explaining:
+
+1. What you found broken.
+2. What you repaired.
+3. What integrations you successfully connected.
+4. What you actually tested.
+5. What remains for me to configure.
+6. Whether the application is ready for real clients and real payments.
+
+My ultimate goal is to completely replace Setmore with this website while retaining its essential scheduling capabilities, improving the booking experience, integrating Google Calendar in both directions, and using Helcim for all client payments.

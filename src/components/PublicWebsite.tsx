@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { ArrowRight, Check, Mail, MapPin, Phone, Video, X } from 'lucide-react';
-import type { ServiceItem, StudioReview } from '../types.ts';
+import { ArrowRight, Check, FileText, Mail, MapPin, Phone, Video, X } from 'lucide-react';
+import { VERBATIM_STUDIO_POLICIES_PARAGRAPHS } from '../data/defaultStudioData.ts';
+import type { ServiceItem, StudioReview, WeeklyHoursDay } from '../types.ts';
 import { GoogleReviewsWidget } from './GoogleReviewsWidget.tsx';
 import type { AppView } from './Header.tsx';
 import { StudioLogo } from './StudioLogo.tsx';
@@ -14,6 +15,9 @@ export interface PublicTeacher {
   specialties: string[];
   bio: string;
   imageUrl: string;
+  loginEmail?: string;
+  phone?: string;
+  weeklyHours?: WeeklyHoursDay[];
   teachesInPerson?: boolean;
 }
 
@@ -35,6 +39,7 @@ export function PublicWebsite({
   onOpenAuth,
 }: PublicWebsiteProps) {
   const [showHireModal, setShowHireModal] = useState(false);
+  const [showFullPoliciesModal, setShowFullPoliciesModal] = useState(false);
   const [appForm, setAppForm] = useState({
     fullName: '',
     email: '',
@@ -97,15 +102,17 @@ export function PublicWebsite({
               </h1>
 
               <p className="text-base sm:text-lg font-medium text-[#E4E4E7] leading-relaxed max-w-2xl mb-4">
-                Alize Francheska Rozsnyai, Founder and Owner, brings 14 years of teaching experience and a B.M./M.M. in
-                Vocal Performance and Opera from The Curtis Institute of Music—teaching classical, opera, pop, rock,
-                musical theatre, acting coaching, audition preparation, and every contemporary style. Now accepting
-                students of all ages, all levels, and all genres of music.
+                Alize Francheska Rozsnyai, Founder and Owner, teaches Voice at Rutgers University, Camden, and brings
+                14 years of teaching experience with a B.M./M.M. in Vocal Performance and Opera from The Curtis Institute
+                of Music—accepting students ages 15 and up by audition only across classical, opera, pop, rock, musical
+                theatre, acting coaching, and audition preparation. Associate Teacher Alan Stentiford welcomes singers of
+                all ages and all levels online.
               </p>
 
               <p className="text-sm text-[#DED3BE] leading-relaxed max-w-2xl mb-8">
-                “Learn by doing!” Our mission is to help anyone who wants to sing do so with confidence and ease—sharing
-                human connection and community through music.
+                “Learn by doing!”—the motto of Alize&rsquo;s alma mater, The Curtis Institute of Music. Our mission is to
+                help anyone who wants to sing do so with confidence and ease—sharing human connection and community
+                through music.
               </p>
 
               <div className="flex flex-wrap items-center gap-4">
@@ -279,10 +286,12 @@ export function PublicWebsite({
                       {teacher.specialties.join(' · ')}
                     </p>
                     <p className="text-[11px] font-bold text-[#97ECFA] mt-2">
-                      {teacher.teachesInPerson === false
+                      {teacher.id === 'alize'
+                        ? 'In-Person West Philly & Online · Ages 15+ (By Audition Only) · Rutgers–Camden Voice Faculty'
+                        : teacher.id === 'alan'
+                        ? 'Online Musician Video Studio Only · All Ages & All Levels Welcome'
+                        : teacher.teachesInPerson === false
                         ? 'Online Musician Video Studio Only'
-                        : teacher.id === 'alize'
-                        ? 'In-Person West Philly & Online · All Ages & New-Student Consultations'
                         : 'In-Person West Philly & Online'}
                     </p>
                   </div>
@@ -492,9 +501,19 @@ export function PublicWebsite({
         <div className="mx-auto max-w-[1200px] px-6 grid grid-cols-1 lg:grid-cols-12 gap-10">
           <div className="lg:col-span-7">
             <p className="text-xs font-bold tracking-wider text-[#97ECFA] mb-2">FAQ &amp; Studio Policies</p>
-            <h2 className="font-display text-3xl font-extrabold text-white mb-6">
+            <h2 className="font-display text-3xl font-extrabold text-white mb-2">
               Clear Guidelines for In-Person &amp; Online Sessions.
             </h2>
+            <p className="mb-6">
+              <button
+                type="button"
+                onClick={() => setShowFullPoliciesModal(true)}
+                className="inline-flex items-center gap-2 text-xs font-bold text-[#97ECFA] underline underline-offset-4 hover:text-white transition-colors cursor-pointer"
+              >
+                <FileText className="w-3.5 h-3.5" />
+                Read Complete Studio Policies Document
+              </button>
+            </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 text-sm text-[#D4D4D8]">
               <div>
                 <h3 className="font-display text-lg font-bold text-[#DED3BE] mb-1">24-Hour &amp; Consultation Policy</h3>
@@ -514,17 +533,29 @@ export function PublicWebsite({
               <div>
                 <h3 className="font-display text-lg font-bold text-[#DED3BE] mb-1">Set-Up &amp; 5-Min Buffer</h3>
                 <p className="leading-relaxed text-[#A1A1AA]">
-                  Lessons may begin up to 5 minutes late to wrap with the prior singer. Bring a 3-ring binder, pencil,
-                  water, and headphones for virtual sessions.
+                  Lessons may begin up to 5 minutes late to wrap with the prior singer. Bring a 3-ring binder OR a
+                  tablet ready with your sheet music loaded, and forScore software, ready to take notes—along with a
+                  pencil, water, and headphones for virtual sessions.
                 </p>
               </div>
               <div>
                 <h3 className="font-display text-lg font-bold text-[#DED3BE] mb-1">All Ages &amp; All Levels Welcome</h3>
                 <p className="leading-relaxed text-[#A1A1AA]">
-                  We accept students of all ages and all skill levels across every singing genre—no audition required.
-                  Parents/guardians of minors under 18 must ensure prompt pick-up at lesson end.
+                  Associate Voice Teacher Alan Stentiford accepts students of all ages and all skill levels online across
+                  every singing genre. Founder Alize Francheska Rozsnyai accepts students ages 15 and up by audition
+                  only.
                 </p>
               </div>
+            </div>
+            <div className="mt-6 pt-4 border-t border-white/12">
+              <button
+                type="button"
+                onClick={() => setShowFullPoliciesModal(true)}
+                className="border border-[#97ECFA]/60 bg-[#09090B] px-4 py-2 text-xs font-bold text-[#97ECFA] hover:bg-[#97ECFA] hover:text-[#09090B] transition-colors inline-flex items-center gap-2 cursor-pointer"
+              >
+                <FileText className="w-3.5 h-3.5" />
+                View Full Studio Policies Document
+              </button>
             </div>
           </div>
 
@@ -600,7 +631,7 @@ export function PublicWebsite({
               onClick={() => onOpenAuth('teacher')}
               className="hover:text-[#97ECFA] font-bold text-[#DED3BE] transition-colors cursor-pointer"
             >
-              Teacher Login (Alize &amp; Alan)
+              Admin / Teacher Login (Alize &amp; Alan)
             </button>
           </div>
         </div>
@@ -728,6 +759,59 @@ export function PublicWebsite({
                 </div>
               </form>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Full Word-for-Word Studio Policies Modal */}
+      {showFullPoliciesModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="full-policies-title"
+        >
+          <div className="w-full max-w-3xl bg-[#121216] border border-[#97ECFA]/60 p-6 sm:p-8 max-h-[90vh] overflow-y-auto text-white">
+            <div className="flex items-start justify-between gap-4 border-b border-white/15 pb-4 mb-5">
+              <div>
+                <p className="text-xs font-bold text-[#97ECFA]">Vocal Mastery Voice Studio · Official Document</p>
+                <h3 id="full-policies-title" className="font-display text-2xl sm:text-3xl font-extrabold text-white">
+                  Studio Policies
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowFullPoliciesModal(false)}
+                className="p-1.5 text-[#A1A1AA] hover:text-white cursor-pointer"
+                aria-label="Close studio policies"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-4 text-sm leading-relaxed text-[#E4E4E7]">
+              {VERBATIM_STUDIO_POLICIES_PARAGRAPHS.map((paragraph, index) => (
+                <p key={index}>{paragraph}</p>
+              ))}
+            </div>
+
+            <div className="mt-6 pt-4 border-t border-white/15 flex flex-wrap items-center justify-between gap-3">
+              <a
+                href="https://www.vocalmasteryvoicestudio.com/faq-and-studio-policies"
+                target="_blank"
+                rel="noreferrer"
+                className="text-xs font-bold text-[#97ECFA] underline underline-offset-4 hover:text-white"
+              >
+                View Original Page at VocalMasteryVoiceStudio.com
+              </a>
+              <button
+                type="button"
+                onClick={() => setShowFullPoliciesModal(false)}
+                className="bg-[#97ECFA] px-5 py-2 text-xs font-extrabold text-[#09090B] hover:bg-[#75E2F5] cursor-pointer"
+              >
+                Close Policies
+              </button>
+            </div>
           </div>
         </div>
       )}

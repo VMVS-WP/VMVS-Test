@@ -49,16 +49,16 @@
       "id": "alize",
       "name": "Alize Francheska Rozsnyai",
       "shortName": "Alize R.",
-      "title": "Founder, Owner & Principal Voice Teacher",
-      "credentials": "B.M. & M.M. Vocal Performance & Opera, The Curtis Institute of Music · 14 Years Teaching Experience",
+      "title": "Founder, Owner & Principal Voice Teacher · Rutgers University, Camden Faculty",
+      "credentials": "B.M. & M.M. Vocal Performance & Opera, The Curtis Institute of Music · Voice Faculty, Rutgers University, Camden · 14 Years Teaching Experience",
       "specialties": [
+        "Ages 15+ · By Audition Only",
+        "Voice Faculty at Rutgers University, Camden",
         "Classical, Opera, Pop, Rock & Musical Theatre",
         "Acting Coaching & Audition Preparation",
-        "14 Years Master Vocal Pedagogy",
-        "Body Mapping Methodology & The Vocal Toolbox",
-        "Diction (6 Languages), Beginner Piano & Theory"
+        "Body Mapping, The Vocal Toolbox & 6-Language Diction"
       ],
-      "bio": "Founder and Owner of Vocal Mastery Voice Studio (est. 2012) with 14 years of dedicated teaching experience and a prestigious B.M. and M.M. in Vocal Performance and Opera from The Curtis Institute of Music. An award-winning American-Hungarian coloratura soprano, Alize teaches every singing style—from classical and opera to pop, rock, and musical theatre—plus acting coaching and audition preparation, uniting Body Mapping methodology, foreign language diction, and conservatory-level vocal artistry for singers of all ages and levels.",
+      "bio": "Founder and Owner of Vocal Mastery Voice Studio (est. 2012) and Voice Faculty at Rutgers University, Camden, with 14 years of dedicated teaching experience and a prestigious B.M. and M.M. in Vocal Performance and Opera from The Curtis Institute of Music (whose motto is “Learn by doing!”). An award-winning American-Hungarian coloratura soprano, Alize accepts students ages 15 and up by audition only—teaching classical, opera, pop, rock, and musical theatre alongside acting coaching, audition preparation, Body Mapping methodology, and foreign language diction.",
       "imageUrl": "/studio/alize.jpg",
       "calendarEmail": "AlizeSoprano@gmail.com",
       "googleConnectedEmail": "",
@@ -69,49 +69,98 @@
           "dayName": "Sunday",
           "enabled": false,
           "startTime": "11:00",
-          "endTime": "16:00"
+          "endTime": "16:00",
+          "periods": [
+            {
+              "id": "per_0_1",
+              "startTime": "11:00",
+              "endTime": "16:00"
+            }
+          ]
         },
         {
           "dayIndex": 1,
           "dayName": "Monday",
           "enabled": true,
           "startTime": "10:00",
-          "endTime": "19:00"
+          "endTime": "19:00",
+          "periods": [
+            {
+              "id": "per_1_1",
+              "startTime": "10:00",
+              "endTime": "19:00"
+            }
+          ]
         },
         {
           "dayIndex": 2,
           "dayName": "Tuesday",
           "enabled": true,
           "startTime": "10:00",
-          "endTime": "19:00"
+          "endTime": "19:00",
+          "periods": [
+            {
+              "id": "per_2_1",
+              "startTime": "10:00",
+              "endTime": "19:00"
+            }
+          ]
         },
         {
           "dayIndex": 3,
           "dayName": "Wednesday",
           "enabled": true,
           "startTime": "10:00",
-          "endTime": "19:00"
+          "endTime": "19:00",
+          "periods": [
+            {
+              "id": "per_3_1",
+              "startTime": "10:00",
+              "endTime": "19:00"
+            }
+          ]
         },
         {
           "dayIndex": 4,
           "dayName": "Thursday",
           "enabled": true,
           "startTime": "10:00",
-          "endTime": "19:00"
+          "endTime": "19:00",
+          "periods": [
+            {
+              "id": "per_4_1",
+              "startTime": "10:00",
+              "endTime": "19:00"
+            }
+          ]
         },
         {
           "dayIndex": 5,
           "dayName": "Friday",
           "enabled": true,
           "startTime": "10:00",
-          "endTime": "17:00"
+          "endTime": "17:00",
+          "periods": [
+            {
+              "id": "per_5_1",
+              "startTime": "10:00",
+              "endTime": "17:00"
+            }
+          ]
         },
         {
           "dayIndex": 6,
           "dayName": "Saturday",
           "enabled": true,
           "startTime": "10:00",
-          "endTime": "15:00"
+          "endTime": "15:00",
+          "periods": [
+            {
+              "id": "per_6_1",
+              "startTime": "10:00",
+              "endTime": "15:00"
+            }
+          ]
         }
       ],
       "blockedSlots": [
@@ -125,21 +174,34 @@
         }
       ],
       "isActive": true,
-      "teachesInPerson": true
+      "teachesInPerson": true,
+      "phone": "(484) 474-0883",
+      "timeZone": "America/New_York",
+      "breaks": [],
+      "timeOff": [],
+      "googleCalendar": {
+        "connected": false,
+        "email": "",
+        "calendarId": "primary",
+        "calendarName": "",
+        "availableCalendars": [],
+        "syncStatus": "not_connected"
+      },
+      "wizardCompleted": true
     },
     {
       "id": "alan",
       "name": "Alan Stentiford",
       "shortName": "Alan S.",
-      "title": "Associate Voice Teacher (Online Only)",
-      "credentials": "B.F.A. Drama & M.S. Elementary Education, Hofstra University",
+      "title": "Associate Voice Teacher (Online Only · All Ages & All Levels)",
+      "credentials": "B.F.A. Drama & M.S. Elementary Education, Hofstra University · All Ages & All Levels Welcome",
       "specialties": [
+        "All Ages & All Levels Welcome",
         "Musical Theatre & Broadway",
         "Acting Through Song",
-        "Pop & Contemporary",
-        "Online Audition Coaching"
+        "Pop & Contemporary · Online Audition Coaching"
       ],
-      "bio": "Associate Voice Teacher and Off-Broadway/regional performer (Jekyll & Hyde, Miss Saigon, Frankenstein) who trained with Broadway’s Robert Cuccioli. Teaching exclusively online via our Musician Video Studio, Alan guides musical theatre and contemporary singers in expressive storytelling and confident audition performance.",
+      "bio": "Associate Voice Teacher welcoming students of all ages and all levels. An Off-Broadway/regional performer (Jekyll & Hyde, Miss Saigon, Frankenstein) who trained with Broadway’s Robert Cuccioli and holds an M.S. in Elementary Education, Alan teaches exclusively online via our Musician Video Studio—guiding children, teens, and adults across musical theatre and contemporary styles in expressive storytelling and confident audition performance.",
       "imageUrl": "/studio/alan.png",
       "calendarEmail": "Info@VocalMasteryVoiceStudio.com",
       "googleConnectedEmail": "",
@@ -150,54 +212,115 @@
           "dayName": "Sunday",
           "enabled": false,
           "startTime": "11:00",
-          "endTime": "16:00"
+          "endTime": "16:00",
+          "periods": [
+            {
+              "id": "per_0_1",
+              "startTime": "11:00",
+              "endTime": "16:00"
+            }
+          ]
         },
         {
           "dayIndex": 1,
           "dayName": "Monday",
           "enabled": true,
           "startTime": "12:00",
-          "endTime": "20:00"
+          "endTime": "20:00",
+          "periods": [
+            {
+              "id": "per_1_1",
+              "startTime": "12:00",
+              "endTime": "20:00"
+            }
+          ]
         },
         {
           "dayIndex": 2,
           "dayName": "Tuesday",
           "enabled": true,
           "startTime": "12:00",
-          "endTime": "20:00"
+          "endTime": "20:00",
+          "periods": [
+            {
+              "id": "per_2_1",
+              "startTime": "12:00",
+              "endTime": "20:00"
+            }
+          ]
         },
         {
           "dayIndex": 3,
           "dayName": "Wednesday",
           "enabled": true,
           "startTime": "12:00",
-          "endTime": "20:00"
+          "endTime": "20:00",
+          "periods": [
+            {
+              "id": "per_3_1",
+              "startTime": "12:00",
+              "endTime": "20:00"
+            }
+          ]
         },
         {
           "dayIndex": 4,
           "dayName": "Thursday",
           "enabled": true,
           "startTime": "12:00",
-          "endTime": "20:00"
+          "endTime": "20:00",
+          "periods": [
+            {
+              "id": "per_4_1",
+              "startTime": "12:00",
+              "endTime": "20:00"
+            }
+          ]
         },
         {
           "dayIndex": 5,
           "dayName": "Friday",
           "enabled": true,
           "startTime": "11:00",
-          "endTime": "18:00"
+          "endTime": "18:00",
+          "periods": [
+            {
+              "id": "per_5_1",
+              "startTime": "11:00",
+              "endTime": "18:00"
+            }
+          ]
         },
         {
           "dayIndex": 6,
           "dayName": "Saturday",
           "enabled": false,
           "startTime": "10:00",
-          "endTime": "15:00"
+          "endTime": "15:00",
+          "periods": [
+            {
+              "id": "per_6_1",
+              "startTime": "10:00",
+              "endTime": "15:00"
+            }
+          ]
         }
       ],
       "blockedSlots": [],
       "isActive": true,
-      "teachesInPerson": false
+      "teachesInPerson": false,
+      "timeZone": "America/New_York",
+      "breaks": [],
+      "timeOff": [],
+      "googleCalendar": {
+        "connected": false,
+        "email": "",
+        "calendarId": "primary",
+        "calendarName": "",
+        "availableCalendars": [],
+        "syncStatus": "not_connected"
+      },
+      "wizardCompleted": true
     }
   ],
   "services": [
@@ -206,13 +329,16 @@
       "name": "Complimentary 15-Minute Consultation",
       "durationMinutes": 15,
       "priceUsd": 0,
-      "description": "For brand-new students: meet Founder Alize Francheska Rozsnyai online to assess your goals and assign you to the best-fit voice teacher. Card on file is mandatory ($5 fee for no-shows or cancellations with less than 24h notice).",
+      "description": "For brand-new students: meet Founder Alize Francheska Rozsnyai online to assess your goals, audition for Alize’s 15+ studio, or get placed with Associate Teacher Alan Stentiford (all ages & levels). Card on file is mandatory ($5 fee for no-shows or cancellations with less than 24h notice).",
       "format": "online",
       "teacherIds": [
         "alize"
       ],
       "requiresCardOnFile": true,
-      "noShowFeeUsd": 5
+      "noShowFeeUsd": 5,
+      "eligibleForPack5": false,
+      "eligibleForRecurring": false,
+      "isActive": true
     },
     {
       "id": "voice-60",
@@ -227,7 +353,12 @@
       "teacherIds": [
         "alize",
         "alan"
-      ]
+      ],
+      "pack5OnlinePriceUsd": 400,
+      "pack5InPersonPriceUsd": 450,
+      "eligibleForPack5": true,
+      "eligibleForRecurring": true,
+      "isActive": true
     },
     {
       "id": "voice-45",
@@ -242,7 +373,12 @@
       "teacherIds": [
         "alize",
         "alan"
-      ]
+      ],
+      "pack5OnlinePriceUsd": 300,
+      "pack5InPersonPriceUsd": 350,
+      "eligibleForPack5": true,
+      "eligibleForRecurring": true,
+      "isActive": true
     },
     {
       "id": "voice-30",
@@ -257,7 +393,12 @@
       "teacherIds": [
         "alize",
         "alan"
-      ]
+      ],
+      "pack5OnlinePriceUsd": 225,
+      "pack5InPersonPriceUsd": 275,
+      "eligibleForPack5": true,
+      "eligibleForRecurring": true,
+      "isActive": true
     },
     {
       "id": "piano-30",
@@ -271,7 +412,12 @@
       "format": "both",
       "teacherIds": [
         "alize"
-      ]
+      ],
+      "pack5OnlinePriceUsd": 225,
+      "pack5InPersonPriceUsd": 275,
+      "eligibleForPack5": true,
+      "eligibleForRecurring": true,
+      "isActive": true
     },
     {
       "id": "theory-45",
@@ -286,7 +432,12 @@
       "teacherIds": [
         "alize",
         "alan"
-      ]
+      ],
+      "pack5OnlinePriceUsd": 300,
+      "pack5InPersonPriceUsd": 350,
+      "eligibleForPack5": true,
+      "eligibleForRecurring": true,
+      "isActive": true
     }
   ],
   "bookings": [
@@ -309,13 +460,15 @@
       "paymentStatus": "paid",
       "paymentProcessor": "helcim_preview",
       "remindersSent": {
-        "h24": false,
+        "h24": true,
         "h1": false,
-        "m10": false
+        "m10": false,
+        "studentEmail48h": true
       },
       "createdAt": "2026-12-14T01:45:20.625Z",
       "bookingType": "a_la_carte",
-      "status": "confirmed"
+      "status": "confirmed",
+      "confirmationNumber": "VMVS-DEMO_1"
     }
   ],
   "notes": [],
@@ -404,7 +557,37 @@
       "updatedAt": "2026-12-14T01:45:20.625Z"
     }
   ],
-  "reminderLogs": [],
+  "reminderLogs": [
+    {
+      "id": "rem_4a9bb62b",
+      "bookingId": "bk_demo_1",
+      "teacherId": "alize",
+      "teacherEmail": "AlizeSoprano@gmail.com",
+      "studentDisplay": "Maya R.",
+      "lessonDateTime": "2026-12-15 14:00",
+      "windowLabel": "24 hours",
+      "channel": "in_app_queue",
+      "recipientType": "teacher",
+      "recipientContact": "AlizeSoprano@gmail.com",
+      "studioLink": "https://ais-dev-s65qq2mfojxvoeti22bq33-481609251508.us-west2.run.app/#studio/vmvs-studio-demo-01",
+      "sentAt": "2026-12-14T14:09:19.768Z"
+    },
+    {
+      "id": "rem_ed855ba5",
+      "bookingId": "bk_demo_1",
+      "teacherId": "alize",
+      "teacherEmail": "maya.demo@example.com",
+      "studentDisplay": "Maya R.",
+      "lessonDateTime": "2026-12-15 14:00",
+      "windowLabel": "48 hours (Student Email)",
+      "channel": "in_app_queue",
+      "recipientType": "student",
+      "recipientContact": "maya.demo@example.com",
+      "messagePreview": "Video Room Link: https://ais-dev-s65qq2mfojxvoeti22bq33-481609251508.us-west2.run.app/#studio/vmvs-studio-demo-01",
+      "studioLink": "https://ais-dev-s65qq2mfojxvoeti22bq33-481609251508.us-west2.run.app/#studio/vmvs-studio-demo-01",
+      "sentAt": "2026-12-14T13:41:00.701Z"
+    }
+  ],
   "applications": [],
   "lessonArchives": [
     {
@@ -431,5 +614,37 @@
       "updatedAt": "2026-12-14T02:15:43.258Z"
     }
   ],
-  "toolboxSubmissions": []
+  "toolboxSubmissions": [],
+  "practiceLogs": [],
+  "paymentSchedules": [],
+  "paymentTransactions": [],
+  "notifications": [],
+  "bookingPolicies": {
+    "minAdvanceNoticeHours": 2,
+    "maxAdvanceBookingDays": 60,
+    "bufferMinutesBetweenLessons": 0,
+    "slotIntervalMinutes": 30,
+    "cancellationCutoffHours": 24,
+    "rescheduleCutoffHours": 24,
+    "recurringWeeksPerSeries": 4,
+    "consultNoShowFeeUsd": 5,
+    "reminderTimings": {
+      "studentEmailHours": 48,
+      "teacherReportHours": 12,
+      "studentSmsHours": 1,
+      "teacherAlertHours": 24
+    }
+  },
+  "integrationConfig": {
+    "masterAdminConfigured": true,
+    "masterAdminEmail": "alizesoprano@gmail.com",
+    "helcimEnvironment": "sandbox",
+    "helcimConnected": false,
+    "helcimLastTestStatus": "untested",
+    "helcimWebhookConfigured": false,
+    "updatedAt": "2026-12-14T14:37:11.253Z"
+  },
+  "processedWebhookIds": [],
+  "googleOAuthTokens": {},
+  "passwordResetTokens": {}
 }

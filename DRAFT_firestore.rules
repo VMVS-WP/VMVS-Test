@@ -1,0 +1,420 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Pillar 1 / Global Safety Net: Default deny everything unless explicitly allowed below
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Hardened Helpers (Phase 3) ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBootstrappedAdminEmail() {
+      return isVerifiedUser() &&
+        request.auth.token.email != null &&
+        (request.auth.token.email.lower() == 'alizesoprano@gmail.com' ||
+         request.auth.token.email.lower() == 'vocalmasteryvoicestudio@gmail.com');
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdminEmail() ||
+        (isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    // --- Validation Blueprints (Phase 4 / Pillar 2) ---
+    function isValidAdminMarker(data, adminUid) {
+      return data.keys().hasAll(['uid', 'email', 'grantedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'grantedAt']) &&
+        isValidId(data.uid) &&
+        data.uid == adminUid &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.grantedAt is timestamp;
+    }
+
+    function isValidUserAccount(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'role', 'teacherId', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.uid == userId &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        data.role in ['student', 'teacher', 'owner', 'admin'] &&
+        (!('teacherId' in data) || isValidId(data.teacherId)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data, userId) {
+      return data.keys().hasAll(['uid', 'fullName', 'email', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'uid', 'fullName', 'email', 'phone', 'street', 'unit',
+          'city', 'state', 'postalCode', 'country', 'helcimCustomerCode',
+          'cardSummary', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.uid == userId &&
+        data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
+        (!('street' in data) || (data.street is string && data.street.size() <= 200)) &&
+        (!('unit' in data) || (data.unit is string && data.unit.size() <= 60)) &&
+        (!('city' in data) || (data.city is string && data.city.size() <= 100)) &&
+        (!('state' in data) || (data.state is string && data.state.size() <= 60)) &&
+        (!('postalCode' in data) || (data.postalCode is string && data.postalCode.size() <= 30)) &&
+        (!('country' in data) || (data.country is string && data.country.size() <= 60)) &&
+        (!('helcimCustomerCode' in data) || (data.helcimCustomerCode is string && data.helcimCustomerCode.size() <= 80)) &&
+        (!('cardSummary' in data) || (data.cardSummary is string && data.cardSummary.size() <= 60)) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTeacherSchedule(data, teacherId) {
+      return data.keys().hasAll(['teacherId', 'ownerUid', 'name', 'timeZone', 'isActive', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'teacherId', 'ownerUid', 'name', 'title', 'timeZone',
+          'isActive', 'teachesInPerson', 'updatedAt'
+        ]) &&
+        isValidId(data.teacherId) &&
+        data.teacherId == teacherId &&
+        isValidId(data.ownerUid) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        (!('title' in data) || (data.title is string && data.title.size() <= 200)) &&
+        data.timeZone is string && data.timeZone.size() >= 3 && data.timeZone.size() <= 80 &&
+        data.isActive is bool &&
+        (!('teachesInPerson' in data) || data.teachesInPerson is bool) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLessonPackage(data, serviceId) {
+      return data.keys().hasAll(['serviceId', 'name', 'durationMinutes', 'priceUsd', 'updatedAt']) &&
+        data.keys().hasOnly(['serviceId', 'name', 'durationMinutes', 'priceUsd', 'updatedAt']) &&
+        isValidId(data.serviceId) &&
+        data.serviceId == serviceId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 140 &&
+        data.durationMinutes is number && data.durationMinutes >= 5 && data.durationMinutes <= 240 &&
+        data.priceUsd is number && data.priceUsd >= 0 && data.priceUsd <= 2000 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAppointment(data, bookingId) {
+      return data.keys().hasAll([
+          'bookingId', 'clientUid', 'teacherId', 'serviceId',
+          'date', 'startTime', 'endTime', 'status', 'paymentStatus',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'bookingId', 'confirmationNumber', 'clientUid', 'teacherId', 'teacherUid',
+          'serviceId', 'date', 'startTime', 'endTime', 'status',
+          'paymentStatus', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.bookingId) &&
+        data.bookingId == bookingId &&
+        isValidId(data.clientUid) &&
+        isValidId(data.teacherId) &&
+        (!('teacherUid' in data) || isValidId(data.teacherUid)) &&
+        isValidId(data.serviceId) &&
+        (!('confirmationNumber' in data) || (data.confirmationNumber is string && data.confirmationNumber.size() <= 40)) &&
+        data.date is string && data.date.size() == 10 &&
+        data.startTime is string && data.startTime.size() == 5 &&
+        data.endTime is string && data.endTime.size() == 5 &&
+        data.status in ['confirmed', 'cancelled', 'no_show'] &&
+        data.paymentStatus in [
+          'paid', 'card_on_file_scheduled', 'charged_24h', 'fee_charged_5',
+          'complimentary', 'pending', 'cancelled_free', 'charge_failed', 'refunded'
+        ] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPaymentSchedule(data, scheduleId) {
+      return data.keys().hasAll([
+          'scheduleId', 'bookingId', 'clientUid', 'scheduledChargeAt', 'amountUsd', 'status', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'scheduleId', 'bookingId', 'clientUid', 'scheduledChargeAt', 'amountUsd', 'status', 'updatedAt'
+        ]) &&
+        isValidId(data.scheduleId) &&
+        data.scheduleId == scheduleId &&
+        isValidId(data.bookingId) &&
+        isValidId(data.clientUid) &&
+        data.scheduledChargeAt is string && data.scheduledChargeAt.size() >= 10 && data.scheduledChargeAt.size() <= 40 &&
+        data.amountUsd is number && data.amountUsd >= 0 && data.amountUsd <= 2000 &&
+        data.status in ['scheduled', 'processing', 'paid', 'failed', 'cancelled', 'refunded'] &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data, notificationId) {
+      return data.keys().hasAll([
+          'notificationId', 'recipientUid', 'category', 'title', 'message', 'read', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'notificationId', 'recipientUid', 'category', 'title', 'message', 'read', 'createdAt'
+        ]) &&
+        isValidId(data.notificationId) &&
+        data.notificationId == notificationId &&
+        isValidId(data.recipientUid) &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 50 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 1000 &&
+        data.read is bool &&
+        data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // 1. /admins/{adminUid}
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() &&
+        isValidId(adminUid) &&
+        isValidAdminMarker(incoming(), adminUid) &&
+        incoming().grantedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(adminUid) &&
+        isValidAdminMarker(incoming(), adminUid);
+      allow delete: if isAdmin() && isValidId(adminUid);
+    }
+
+    // 2. /users/{userId} (Non-PII Role & Display Profile)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && existing().uid == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidUserAccount(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (isVerifiedUser() && isOwner(userId) && incoming().role == 'student')
+        );
+
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidUserAccount(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isVerifiedUser() &&
+            isOwner(userId) &&
+            incoming().role == existing().role &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(userId);
+
+      // 3. /users/{userId}/private/{docId} (Strict PII Split Collection)
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+
+        allow create: if isSignedIn() &&
+          isValidId(userId) &&
+          isValidId(docId) &&
+          isValidUserPrivateInfo(incoming(), userId) &&
+          incoming().updatedAt == request.time &&
+          (isAdmin() || (isVerifiedUser() && isOwner(userId))) &&
+          exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isSignedIn() &&
+          isValidId(userId) &&
+          isValidId(docId) &&
+          isValidUserPrivateInfo(incoming(), userId) &&
+          incoming().uid == existing().uid &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            (
+              isVerifiedUser() &&
+              isOwner(userId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'fullName', 'email', 'phone', 'street', 'unit',
+                'city', 'state', 'postalCode', 'country', 'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if isAdmin() && isValidId(userId) && isValidId(docId);
+      }
+    }
+
+    // 4. /teachers/{teacherId}
+    match /teachers/{teacherId} {
+      allow get: if isValidId(teacherId);
+      allow list: if existing().isActive == true || isAdmin() || (isSignedIn() && existing().ownerUid == request.auth.uid);
+
+      allow create: if isAdmin() &&
+        isValidId(teacherId) &&
+        isValidTeacherSchedule(incoming(), teacherId) &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn() &&
+        isValidId(teacherId) &&
+        isValidTeacherSchedule(incoming(), teacherId) &&
+        incoming().teacherId == existing().teacherId &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isVerifiedUser() &&
+            existing().ownerUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'title', 'timeZone', 'teachesInPerson', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(teacherId);
+    }
+
+    // 5. /services/{serviceId}
+    match /services/{serviceId} {
+      allow get: if isValidId(serviceId);
+      allow list: if existing().durationMinutes >= 5;
+      allow create, update: if isAdmin() &&
+        isValidId(serviceId) &&
+        isValidLessonPackage(incoming(), serviceId) &&
+        incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(serviceId);
+    }
+
+    // 6. /appointments/{bookingId}
+    match /appointments/{bookingId} {
+      allow get: if isValidId(bookingId) && (
+        isAdmin() ||
+        (isSignedIn() && (existing().clientUid == request.auth.uid || existing().teacherUid == request.auth.uid))
+      );
+      allow list: if isAdmin() || (
+        isSignedIn() && (existing().clientUid == request.auth.uid || existing().teacherUid == request.auth.uid)
+      );
+
+      allow create: if isSignedIn() &&
+        isValidId(bookingId) &&
+        isValidAppointment(incoming(), bookingId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isVerifiedUser() &&
+            incoming().clientUid == request.auth.uid &&
+            incoming().status == 'confirmed' &&
+            incoming().paymentStatus in ['pending', 'complimentary']
+          )
+        ) &&
+        exists(/databases/$(database)/documents/teachers/$(incoming().teacherId)) &&
+        exists(/databases/$(database)/documents/services/$(incoming().serviceId));
+
+      allow update: if isSignedIn() &&
+        isValidId(bookingId) &&
+        isValidAppointment(incoming(), bookingId) &&
+        incoming().bookingId == existing().bookingId &&
+        incoming().clientUid == existing().clientUid &&
+        incoming().teacherId == existing().teacherId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isVerifiedUser() &&
+            existing().status == 'confirmed' &&
+            existing().clientUid == request.auth.uid &&
+            (
+              (incoming().status == 'cancelled' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+              (incoming().status == 'confirmed' && incoming().diff(existing()).affectedKeys().hasOnly(['date', 'startTime', 'endTime', 'updatedAt']))
+            )
+          ) ||
+          (
+            isVerifiedUser() &&
+            existing().status == 'confirmed' &&
+            existing().teacherUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['date', 'startTime', 'endTime', 'status', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(bookingId);
+    }
+
+    // 7. /paymentSchedules/{scheduleId}
+    match /paymentSchedules/{scheduleId} {
+      allow get: if isValidId(scheduleId) && (
+        isAdmin() || (isSignedIn() && existing().clientUid == request.auth.uid)
+      );
+      allow list: if isAdmin() || (isSignedIn() && existing().clientUid == request.auth.uid);
+
+      allow create: if isAdmin() &&
+        isValidId(scheduleId) &&
+        isValidPaymentSchedule(incoming(), scheduleId) &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/appointments/$(incoming().bookingId));
+
+      allow update: if isAdmin() &&
+        isValidId(scheduleId) &&
+        isValidPaymentSchedule(incoming(), scheduleId) &&
+        incoming().scheduleId == existing().scheduleId &&
+        incoming().bookingId == existing().bookingId &&
+        incoming().clientUid == existing().clientUid &&
+        incoming().updatedAt == request.time;
+
+      allow delete: if isAdmin() && isValidId(scheduleId);
+    }
+
+    // 8. /notifications/{notificationId}
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && (
+        isAdmin() || (isSignedIn() && existing().recipientUid == request.auth.uid)
+      );
+      allow list: if isAdmin() || (isSignedIn() && existing().recipientUid == request.auth.uid);
+
+      allow create: if isAdmin() &&
+        isValidId(notificationId) &&
+        isValidNotification(incoming(), notificationId) &&
+        incoming().createdAt == request.time;
+
+      allow update: if isSignedIn() &&
+        isValidId(notificationId) &&
+        isValidNotification(incoming(), notificationId) &&
+        incoming().notificationId == existing().notificationId &&
+        incoming().recipientUid == existing().recipientUid &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          isAdmin() ||
+          (isVerifiedUser() && existing().recipientUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['read']))
+        );
+
+      allow delete: if isAdmin() && isValidId(notificationId);
+    }
+
+    // 9. /test/{docId} (Read-only startup connection probe)
+    match /test/{docId} {
+      allow get: if isValidId(docId);
+      allow list, create, update, delete: if false;
+    }
+  }
+}

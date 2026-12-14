@@ -1,18 +1,24 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
+  AlertCircle,
   Bell,
   Calendar,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Clock,
+  Compass,
   Download,
   LogOut,
   Plus,
   RefreshCw,
+  ShieldCheck,
   Trash2,
   Trophy,
   UserPlus,
   Users,
   Video,
+  XCircle,
 } from 'lucide-react';
 import type {
   AssociateApplication,
@@ -21,21 +27,26 @@ import type {
   BookingRecord,
   GameProgress,
   LessonArchive,
+  PaymentScheduleRecord,
   PracticeLogEntry,
   ReminderLog,
+  StudioNotification,
+  TeacherBreak,
   TeacherProfile,
+  TeacherTimeOff,
   ToolboxVideoSubmission,
   WeeklyHoursDay,
+  WorkingPeriod,
 } from '../types.ts';
 import {
   connectGoogleWorkspaceAccount,
-  fetchGoogleCalendarBusyBlocks,
   getConnectedGoogleEmail,
   getGoogleWorkspaceToken,
-  pushBookingToGoogleCalendar,
   sendGmailMessage,
 } from '../utils/googleWorkspace.ts';
 import { downloadLessonNotesPackage } from '../utils/lessonPackage.ts';
+import { AdminConsole } from './AdminConsole.tsx';
+import { TeacherOnboardingWizard } from './TeacherOnboardingWizard.tsx';
 
 interface TeacherDashboardProps {
   token: string;
@@ -44,17 +55,47 @@ interface TeacherDashboardProps {
   onEnterStudioRoom: (roomId: string) => void;
 }
 
+const COMMON_TIMEZONES = [
+  'America/New_York',
+  'America/Chicago',
+  'America/Denver',
+  'America/Los_Angeles',
+  'America/Phoenix',
+  'America/Toronto',
+  'Europe/London',
+  'Europe/Paris',
+];
+
+const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+function normalizePeriods(day: WeeklyHoursDay): WorkingPeriod[] {
+  if (day.periods && day.periods.length > 0) return day.periods;
+  return [
+    {
+      id: `p_${day.dayIndex}_0`,
+      startTime: day.startTime || '10:00',
+      endTime: day.endTime || '18:00',
+    },
+  ];
+}
+
 export function TeacherDashboard({
   token,
   user,
   onLogout,
   onEnterStudioRoom,
 }: TeacherDashboardProps) {
-  const [tab, setTab] = useState<'schedule' | 'bookings' | 'toolbox' | 'scores' | 'sync' | 'hiring'>('schedule');
+  const isAdmin = user.role === 'owner' || user.role === 'admin';
+
+  const [tab, setTab] = useState<'schedule' | 'bookings' | 'toolbox' | 'scores' | 'sync' | 'hiring' | 'admin'>(
+    'schedule'
+  );
   const [selectedTeacherId, setSelectedTeacherId] = useState(user.teacherId || 'alize');
   const [teacher, setTeacher] = useState<TeacherProfile | null>(null);
   const [allTeachers, setAllTeachers] = useState<{ id: string; name: string }[]>([]);
   const [bookings, setBookings] = useState<BookingRecord[]>([]);
+  const [paymentSchedules, setPaymentSchedules] = useState<PaymentScheduleRecord[]>([]);
+  const [notifications, setNotifications] = useState<StudioNotification[]>([]);
   const [lessonArchives, setLessonArchives] = useState<LessonArchive[]>([]);
   const [remarkInputs, setRemarkInputs] = useState<Record<string, string>>({});
   const [remarkSentRoom, setRemarkSentRoom] = useState<string>('');
@@ -68,11 +109,34 @@ export function TeacherDashboard({
   const [studentScores, setStudentScores] = useState<GameProgress[]>([]);
   const [applications, setApplications] = useState<AssociateApplication[]>([]);
 
+  // Setmore-style Schedule state
+  const [calendarView, setCalendarView] = useState<'week' | 'month'>('week');
+  const [calendarCursor, setCalendarCursor] = useState<Date>(() => new Date());
+  const [timeZone, setTimeZone] = useState('America/New_York');
   const [weeklyHours, setWeeklyHours] = useState<WeeklyHoursDay[]>([]);
+  const [breaks, setBreaks] = useState<TeacherBreak[]>([]);
+  const [timeOff, setTimeOff] = useState<TeacherTimeOff[]>([]);
   const [blockedSlots, setBlockedSlots] = useState<BlockedTimeSlot[]>([]);
   const [calendarEmail, setCalendarEmail] = useState('');
   const [teacherPhone, setTeacherPhone] = useState('');
   const [icalFeedUrl, setIcalFeedUrl] = useState('');
+
+  const [newBreak, setNewBreak] = useState({
+    title: 'Lunch / Vocal Rest',
+    isRecurring: true,
+    dayIndex: 1,
+    date: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+    startTime: '12:30',
+    endTime: '13:30',
+  });
+
+  const [newTimeOff, setNewTimeOff] = useState({
+    title: 'Vacation / Performance',
+    category: 'vacation' as TeacherTimeOff['category'],
+    startDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+    endDate: new Date(Date.now() + 8 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+    allDay: true,
+  });
 
   const [newBlock, setNewBlock] = useState({
     date: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
@@ -81,12 +145,25 @@ export function TeacherDashboard({
     reason: 'Personal Block / Rehearsal',
   });
 
+  // Onboarding wizard modal
+  const [showWizard, setShowWizard] = useState(false);
+  const [wizardAutoChecked, setWizardAutoChecked] = useState(false);
+
+  // Google Calendar OAuth state
+  const [oauthServerConfigured, setOauthServerConfigured] = useState(false);
+  const [oauthAuthUrl, setOauthAuthUrl] = useState('');
   const [googleEmail, setGoogleEmail] = useState<string | null>(getConnectedGoogleEmail());
   const [syncMessage, setSyncMessage] = useState('');
+  const [syncError, setSyncError] = useState('');
   const [syncing, setSyncing] = useState(false);
   const [saveMessage, setSaveMessage] = useState('');
   const [billingBusy, setBillingBusy] = useState(false);
   const [billingMessage, setBillingMessage] = useState('');
+
+  // Teacher appointment inline reschedule
+  const [rescheduleTargetId, setRescheduleTargetId] = useState<string | null>(null);
+  const [rescheduleNewDate, setRescheduleNewDate] = useState('');
+  const [rescheduleNewTime, setRescheduleNewTime] = useState('');
 
   const [newAssoc, setNewAssoc] = useState({
     name: '',
@@ -104,9 +181,12 @@ export function TeacherDashboard({
     });
     if (!res.ok) return;
     const data = await res.json();
-    setTeacher(data.teacher);
+    const loadedTeacher: TeacherProfile = data.teacher;
+    setTeacher(loadedTeacher);
     setAllTeachers(data.allTeachers || []);
     setBookings(data.bookings || []);
+    setPaymentSchedules(data.paymentSchedules || []);
+    setNotifications(data.notifications || []);
     setLessonArchives(data.lessonArchives || []);
     setReminderLogs(data.reminderLogs || []);
     setPracticeLogs(data.practiceLogs || []);
@@ -121,15 +201,40 @@ export function TeacherDashboard({
       }
       return next;
     });
-    setWeeklyHours(data.teacher.weeklyHours || []);
-    setBlockedSlots(data.teacher.blockedSlots || []);
-    setCalendarEmail(data.teacher.calendarEmail || '');
-    setTeacherPhone(data.teacher.phone || '');
-    setIcalFeedUrl(data.teacher.icalFeedUrl || '');
+    setTimeZone(loadedTeacher.timeZone || 'America/New_York');
+    setWeeklyHours(
+      (loadedTeacher.weeklyHours || []).map((d) => ({ ...d, periods: normalizePeriods(d) }))
+    );
+    setBreaks(loadedTeacher.breaks || []);
+    setTimeOff(loadedTeacher.timeOff || []);
+    setBlockedSlots(loadedTeacher.blockedSlots || []);
+    setCalendarEmail(loadedTeacher.calendarEmail || '');
+    setTeacherPhone(loadedTeacher.phone || '');
+    setIcalFeedUrl(loadedTeacher.icalFeedUrl || '');
+    if (loadedTeacher.googleConnectedEmail || loadedTeacher.googleCalendar?.email) {
+      setGoogleEmail(loadedTeacher.googleConnectedEmail || loadedTeacher.googleCalendar?.email || null);
+    }
+    if (!wizardAutoChecked) {
+      setWizardAutoChecked(true);
+      if (loadedTeacher.wizardCompleted === false) {
+        setShowWizard(true);
+      }
+    }
   };
 
   useEffect(() => {
     void loadDashboard(selectedTeacherId);
+    fetch(`/api/teacher/google/oauth-config?teacherId=${encodeURIComponent(selectedTeacherId)}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d) {
+          setOauthServerConfigured(Boolean(d.serverOAuthConfigured));
+          if (d.authUrl) setOauthAuthUrl(d.authUrl);
+        }
+      })
+      .catch(() => {});
   }, [selectedTeacherId, token]);
 
   useEffect(() => {
@@ -169,6 +274,8 @@ export function TeacherDashboard({
         } else if (msg.type === 'practice:log-created' && msg.entry) {
           const entry: PracticeLogEntry = msg.entry;
           setPracticeLogs((prev) => (prev.some((p) => p.id === entry.id) ? prev : [entry, ...prev]));
+        } else if (msg.type === 'booking:created' && msg.teacherId === selectedTeacherId) {
+          void loadDashboard(selectedTeacherId);
         }
       } catch {
         // ignore
@@ -179,6 +286,15 @@ export function TeacherDashboard({
 
   const handleSaveSchedule = async () => {
     setSaveMessage('');
+    const cleanedHours = weeklyHours.map((d) => {
+      const periods = normalizePeriods(d);
+      return {
+        ...d,
+        startTime: periods[0]?.startTime || d.startTime || '10:00',
+        endTime: periods[periods.length - 1]?.endTime || d.endTime || '18:00',
+        periods,
+      };
+    });
     const res = await fetch('/api/teacher/schedule', {
       method: 'PUT',
       headers: {
@@ -187,7 +303,10 @@ export function TeacherDashboard({
       },
       body: JSON.stringify({
         teacherId: selectedTeacherId,
-        weeklyHours,
+        timeZone,
+        weeklyHours: cleanedHours,
+        breaks,
+        timeOff,
         blockedSlots,
         calendarEmail,
         phone: teacherPhone,
@@ -197,9 +316,85 @@ export function TeacherDashboard({
     if (res.ok) {
       const data = await res.json();
       setTeacher(data.teacher);
-      setSaveMessage('Weekly hours, blocked slots, and reminder email saved.');
+      setSaveMessage('Timezone, working hours, breaks, time off, and reminder email saved.');
       setTimeout(() => setSaveMessage(''), 4000);
     }
+  };
+
+  const addWorkingPeriod = (dayIdx: number) => {
+    setWeeklyHours((prev) =>
+      prev.map((d, idx) =>
+        idx === dayIdx
+          ? {
+              ...d,
+              enabled: true,
+              periods: [
+                ...normalizePeriods(d),
+                { id: `p_${dayIdx}_${Date.now()}`, startTime: '14:00', endTime: '18:00' },
+              ],
+            }
+          : d
+      )
+    );
+  };
+
+  const updatePeriod = (dayIdx: number, pIdx: number, field: 'startTime' | 'endTime', val: string) => {
+    setWeeklyHours((prev) =>
+      prev.map((d, idx) => {
+        if (idx !== dayIdx) return d;
+        const periods = normalizePeriods(d).map((p, i) => (i === pIdx ? { ...p, [field]: val } : p));
+        return {
+          ...d,
+          periods,
+          startTime: periods[0]?.startTime || d.startTime,
+          endTime: periods[periods.length - 1]?.endTime || d.endTime,
+        };
+      })
+    );
+  };
+
+  const removePeriod = (dayIdx: number, pIdx: number) => {
+    setWeeklyHours((prev) =>
+      prev.map((d, idx) => {
+        if (idx !== dayIdx) return d;
+        const periods = normalizePeriods(d).filter((_, i) => i !== pIdx);
+        return {
+          ...d,
+          enabled: periods.length > 0 ? d.enabled : false,
+          periods:
+            periods.length > 0
+              ? periods
+              : [{ id: `p_${dayIdx}_0`, startTime: '10:00', endTime: '18:00' }],
+        };
+      })
+    );
+  };
+
+  const handleAddBreak = () => {
+    if (!newBreak.startTime || !newBreak.endTime) return;
+    const item: TeacherBreak = {
+      id: `brk_${Date.now()}`,
+      title: newBreak.title.trim() || 'Break',
+      isRecurring: newBreak.isRecurring,
+      dayIndex: newBreak.isRecurring ? newBreak.dayIndex : undefined,
+      date: !newBreak.isRecurring ? newBreak.date : undefined,
+      startTime: newBreak.startTime,
+      endTime: newBreak.endTime,
+    };
+    setBreaks((prev) => [item, ...prev]);
+  };
+
+  const handleAddTimeOff = () => {
+    if (!newTimeOff.startDate || !newTimeOff.endDate) return;
+    const item: TeacherTimeOff = {
+      id: `off_${Date.now()}`,
+      title: newTimeOff.title.trim() || 'Time Off',
+      category: newTimeOff.category,
+      startDate: newTimeOff.startDate,
+      endDate: newTimeOff.endDate < newTimeOff.startDate ? newTimeOff.startDate : newTimeOff.endDate,
+      allDay: newTimeOff.allDay,
+    };
+    setTimeOff((prev) => [item, ...prev]);
   };
 
   const handleAddBlock = () => {
@@ -215,42 +410,31 @@ export function TeacherDashboard({
     setBlockedSlots((prev) => [item, ...prev]);
   };
 
-  const handleConnectOrSwitchGoogle = async (promptHint?: string) => {
+  // Genuine 2-Way Google Calendar OAuth & Sync
+  const handleConnectGoogleOAuth = async (promptHint?: string) => {
+    setSyncError('');
     setSyncMessage('');
     setSyncing(true);
     try {
+      if (oauthServerConfigured && oauthAuthUrl) {
+        window.location.href = oauthAuthUrl;
+        return;
+      }
       const hint = promptHint ?? (selectedTeacherId === 'alize' ? 'AlizeSoprano@gmail.com' : calendarEmail);
       const { accessToken, email } = await connectGoogleWorkspaceAccount(hint);
       setGoogleEmail(email);
       setCalendarEmail(email);
-      await runTwoWaySync(accessToken, email);
-    } catch (err) {
-      setSyncMessage(err instanceof Error ? err.message : 'Google account selection was cancelled.');
-    } finally {
-      setSyncing(false);
-    }
-  };
 
-  const runTwoWaySync = async (explicitToken?: string, explicitEmail?: string) => {
-    const gToken = explicitToken || getGoogleWorkspaceToken();
-    const gEmail = explicitEmail || googleEmail || calendarEmail;
-    if (!gToken) {
-      await handleConnectOrSwitchGoogle();
-      return;
-    }
-    setSyncing(true);
-    setSyncMessage('');
-    try {
-      const busyBlocks = await fetchGoogleCalendarBusyBlocks(gToken);
-      const updates: { bookingId: string; googleEventId: string }[] = [];
-      for (const bk of bookings) {
-        if (!bk.googleEventId && bk.paymentStatus !== 'pending') {
-          const eventId = await pushBookingToGoogleCalendar(gToken, bk);
-          updates.push({ bookingId: bk.id, googleEventId: eventId });
-        }
-      }
+      await fetch('/api/teacher/google/calendars', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ teacherId: selectedTeacherId, googleAccessToken: accessToken }),
+      });
 
-      const res = await fetch('/api/teacher/google-calendar-sync', {
+      const res = await fetch('/api/teacher/google/sync', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -258,24 +442,189 @@ export function TeacherDashboard({
         },
         body: JSON.stringify({
           teacherId: selectedTeacherId,
-          googleEmail: gEmail,
-          busyBlocks,
-          bookingGoogleEventUpdates: updates,
+          googleAccessToken: accessToken,
+          googleEmail: email,
         }),
       });
-      if (res.ok) {
-        const data = await res.json();
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || '2-way Google Calendar sync failed.');
+      setTeacher(data.teacher);
+      setBlockedSlots(data.teacher?.blockedSlots || []);
+      setBookings(data.bookings || bookings);
+      setSyncMessage(
+        `2-way sync active with ${email}: imported ${data.importedBusyCount || 0} external blocks, pushed ${
+          data.pushedBookingsCount || 0
+        } bookings.`
+      );
+    } catch (err) {
+      setSyncError(err instanceof Error ? err.message : 'Google Calendar authorization failed.');
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  const handleSelectGoogleCalendar = async (calendarId: string) => {
+    const cal = teacher?.googleCalendar?.availableCalendars?.find((c) => c.id === calendarId);
+    const gToken = getGoogleWorkspaceToken();
+    setSyncing(true);
+    setSyncError('');
+    try {
+      const res = await fetch('/api/teacher/google/select-calendar', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          teacherId: selectedTeacherId,
+          calendarId,
+          calendarName: cal?.summary || calendarId,
+          googleAccessToken: gToken || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not select calendar.');
+      if (data.teacher) {
         setTeacher(data.teacher);
         setBlockedSlots(data.teacher.blockedSlots || []);
-        setBookings(data.bookings || []);
+      }
+      setSyncMessage(`Synced target calendar "${cal?.summary || calendarId}".`);
+    } catch (err) {
+      setSyncError(err instanceof Error ? err.message : 'Calendar selection error.');
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  const handleRunTwoWayGoogleSync = async () => {
+    setSyncing(true);
+    setSyncError('');
+    setSyncMessage('');
+    try {
+      const gToken = getGoogleWorkspaceToken();
+      const res = await fetch('/api/teacher/google/sync', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          teacherId: selectedTeacherId,
+          googleAccessToken: gToken || undefined,
+          googleEmail: googleEmail || calendarEmail,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Sync failed.');
+      if (data.teacher) {
+        setTeacher(data.teacher);
+        setBlockedSlots(data.teacher.blockedSlots || []);
+      }
+      if (data.bookings) setBookings(data.bookings);
+      if (data.error) {
+        setSyncError(data.error);
+      } else {
         setSyncMessage(
-          `2-way sync complete with ${gEmail}: imported ${busyBlocks.length} Google Calendar blocks and synced ${updates.length} lessons.`
+          `2-way sync finished: ${data.importedBusyCount || 0} busy blocks, ${
+            data.pushedBookingsCount || 0
+          } lessons pushed, ${data.movedBookingsCount || 0} updated from Google.`
         );
       }
     } catch (err) {
-      setSyncMessage(err instanceof Error ? err.message : 'Calendar sync failed.');
+      setSyncError(err instanceof Error ? err.message : 'Google Calendar sync failed.');
     } finally {
       setSyncing(false);
+    }
+  };
+
+  const handleDisconnectGoogle = async () => {
+    setSyncing(true);
+    setSyncError('');
+    try {
+      const res = await fetch('/api/teacher/google/disconnect', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ teacherId: selectedTeacherId }),
+      });
+      const data = await res.json();
+      if (res.ok && data.teacher) {
+        setTeacher(data.teacher);
+        setBlockedSlots(data.teacher.blockedSlots || []);
+        setGoogleEmail(null);
+        setSyncMessage('Google Calendar disconnected.');
+      }
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  const handleSyncIcalFeed = async () => {
+    if (!icalFeedUrl.trim()) {
+      setSyncError('Paste your Google Calendar Secret address in iCal format (.ics) first.');
+      return;
+    }
+    setSyncing(true);
+    setSyncError('');
+    setSyncMessage('');
+    try {
+      const res = await fetch('/api/teacher/ical-sync', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          teacherId: selectedTeacherId,
+          icalFeedUrl: icalFeedUrl.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'iCal feed sync failed.');
+      setTeacher(data.teacher);
+      setBlockedSlots(data.teacher.blockedSlots || []);
+      setSyncMessage(
+        `iCal import complete: synced ${data.importedCount || 0} Google Calendar busy event(s) into blocked time.`
+      );
+    } catch (err) {
+      setSyncError(err instanceof Error ? err.message : 'Could not sync external iCal feed.');
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  const handleManageBooking = async (
+    bookingId: string,
+    action: 'cancel' | 'reschedule',
+    newDate?: string,
+    newStartTime?: string
+  ) => {
+    setBillingBusy(true);
+    setBillingMessage('');
+    try {
+      const res = await fetch(`/api/teacher/bookings/${encodeURIComponent(bookingId)}/manage`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ action, newDate, newStartTime }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Appointment update failed.');
+      setRescheduleTargetId(null);
+      setBillingMessage(
+        action === 'cancel'
+          ? 'Lesson cancelled and 24-hour schedule updated.'
+          : `Lesson rescheduled to ${newDate} at ${newStartTime} and synced.`
+      );
+      await loadDashboard(selectedTeacherId);
+    } catch (err) {
+      setBillingMessage(err instanceof Error ? err.message : 'Could not update appointment.');
+    } finally {
+      setBillingBusy(false);
     }
   };
 
@@ -311,7 +660,7 @@ export function TeacherDashboard({
       } else if (kind === 'student_1h_sms') {
         setSyncMessage(`1-hour Student SMS reminder triggered for ${booking.studentDisplay}.`);
       } else {
-        setSyncMessage('Test reminder logged. Connect your Gmail account in Calendar Sync to send live Gmail alerts.');
+        setSyncMessage('Test reminder logged.');
       }
     }
   };
@@ -351,7 +700,7 @@ export function TeacherDashboard({
       const data = await res.json();
       if (res.ok) {
         setBillingMessage(
-          `Billing cycle checked: ${data.chargedCount || 0} lesson(s) charged across due 24-hour / Monday–Sunday end-of-week batches.`
+          `24-hour billing sweep checked: ${data.chargedCount || 0} scheduled lesson(s) charged via Helcim.`
         );
         await loadDashboard(selectedTeacherId);
       } else {
@@ -440,15 +789,59 @@ export function TeacherDashboard({
     }
   };
 
+  // Calendar Grid Computation (Week or Month)
+  const calendarDays = useMemo(() => {
+    const list: { iso: string; label: string; weekday: string; dayIndex: number; inMonth: boolean }[] = [];
+    if (calendarView === 'week') {
+      const start = new Date(calendarCursor);
+      const day = start.getDay();
+      start.setDate(start.getDate() - day);
+      for (let i = 0; i < 7; i++) {
+        const d = new Date(start.getTime() + i * 24 * 60 * 60 * 1000);
+        const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+          d.getDate()
+        ).padStart(2, '0')}`;
+        list.push({
+          iso,
+          label: d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+          weekday: DAY_NAMES[d.getDay()].slice(0, 3),
+          dayIndex: d.getDay(),
+          inMonth: true,
+        });
+      }
+    } else {
+      const year = calendarCursor.getFullYear();
+      const month = calendarCursor.getMonth();
+      const firstOfMonth = new Date(year, month, 1);
+      const offset = firstOfMonth.getDay();
+      const gridStart = new Date(year, month, 1 - offset);
+      for (let i = 0; i < 35; i++) {
+        const d = new Date(gridStart.getTime() + i * 24 * 60 * 60 * 1000);
+        const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+          d.getDate()
+        ).padStart(2, '0')}`;
+        list.push({
+          iso,
+          label: String(d.getDate()),
+          weekday: DAY_NAMES[d.getDay()].slice(0, 3),
+          dayIndex: d.getDay(),
+          inMonth: d.getMonth() === month,
+        });
+      }
+    }
+    return list;
+  }, [calendarView, calendarCursor]);
+
   const icsFeedFullUrl = `${window.location.origin}/api/calendar/feed/${selectedTeacherId}.ics`;
+  const gState = teacher?.googleCalendar;
 
   return (
     <div className="min-h-[calc(100vh-73px)] bg-black-brick py-10 text-white">
       <div className="mx-auto max-w-[1200px] px-6">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-white/15 mb-8">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-white/15 mb-6">
           <div>
             <p className="text-xs font-bold text-[#97ECFA]">
-              Faculty Scheduler &amp; Studio Admin · {user.displayName}
+              Faculty Scheduler &amp; {isAdmin ? 'Master Studio Admin' : 'Teacher Workspace'} · {user.displayName}
             </p>
             <h1 className="font-display text-3xl font-extrabold text-white">
               {teacher?.name || 'Teacher Workspace'}
@@ -456,7 +849,7 @@ export function TeacherDashboard({
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            {user.role === 'owner' && allTeachers.length > 1 && (
+            {isAdmin && allTeachers.length > 1 && (
               <select
                 value={selectedTeacherId}
                 onChange={(e) => setSelectedTeacherId(e.target.value)}
@@ -470,6 +863,16 @@ export function TeacherDashboard({
                 ))}
               </select>
             )}
+            {teacher && (
+              <button
+                type="button"
+                onClick={() => setShowWizard(true)}
+                className="border border-[#97ECFA] bg-[#121216] px-3.5 py-2 text-xs font-bold text-[#97ECFA] hover:bg-[#97ECFA]/15 inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Compass className="w-3.5 h-3.5" />
+                {teacher.wizardCompleted === false ? 'Finish 8-Step Setup' : '8-Step Setup Wizard'}
+              </button>
+            )}
             <button
               type="button"
               onClick={onLogout}
@@ -481,6 +884,20 @@ export function TeacherDashboard({
           </div>
         </div>
 
+        {/* Unread Notifications Alert Strip */}
+        {notifications.some((n) => !n.read) && (
+          <div className="mb-6 border border-[#97ECFA]/40 bg-[#121216] p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2">
+              <Bell className="w-4 h-4 text-[#97ECFA] shrink-0" />
+              <span className="font-bold text-white">{notifications.find((n) => !n.read)?.title}:</span>
+              <span className="text-[#D4D4D8]">{notifications.find((n) => !n.read)?.message}</span>
+            </div>
+            <span className="font-mono text-[#97ECFA]">
+              {notifications.filter((n) => !n.read).length} alert(s)
+            </span>
+          </div>
+        )}
+
         <div className="flex flex-wrap gap-2 mb-8">
           <button
             type="button"
@@ -490,7 +907,7 @@ export function TeacherDashboard({
             }`}
           >
             <Clock className="w-4 h-4" />
-            Weekly Hours &amp; Blocked Time
+            Calendar, Hours, Breaks &amp; Time Off
           </button>
           <button
             type="button"
@@ -532,179 +949,464 @@ export function TeacherDashboard({
             <Trophy className="w-4 h-4" />
             Student Game &amp; Pitch Scores
           </button>
-          {user.role === 'owner' && (
-            <button
-              type="button"
-              onClick={() => setTab('hiring')}
-              className={`px-4 py-2 text-sm font-bold inline-flex items-center gap-2 cursor-pointer ${
-                tab === 'hiring' ? 'bg-[#97ECFA] text-[#09090B]' : 'bg-[#121216] border border-white/15 text-[#D4D4D8]'
-              }`}
-            >
-              <Users className="w-4 h-4" />
-              Faculty &amp; Applicants ({applications.length})
-            </button>
+          {isAdmin && (
+            <>
+              <button
+                type="button"
+                onClick={() => setTab('hiring')}
+                className={`px-4 py-2 text-sm font-bold inline-flex items-center gap-2 cursor-pointer ${
+                  tab === 'hiring' ? 'bg-[#97ECFA] text-[#09090B]' : 'bg-[#121216] border border-white/15 text-[#D4D4D8]'
+                }`}
+              >
+                <Users className="w-4 h-4" />
+                Faculty &amp; Applicants ({applications.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab('admin')}
+                className={`px-4 py-2 text-sm font-bold inline-flex items-center gap-2 cursor-pointer ${
+                  tab === 'admin' ? 'bg-[#97ECFA] text-[#09090B]' : 'bg-[#121216] border border-[#97ECFA]/50 text-[#97ECFA]'
+                }`}
+              >
+                <ShieldCheck className="w-4 h-4" />
+                Master Admin Console
+              </button>
+            </>
           )}
         </div>
 
+        {tab === 'admin' && isAdmin && (
+          <AdminConsole
+            token={token}
+            onSelectTeacherCalendar={(id) => {
+              setSelectedTeacherId(id);
+              setTab('schedule');
+            }}
+          />
+        )}
+
         {tab === 'schedule' && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-            <div className="lg:col-span-7 bg-[#121216] border border-white/15 p-6">
-              <div className="flex items-center justify-between mb-4">
+          <div className="space-y-8">
+            {/* Live Calendar Grid (Week / Month Toggle) */}
+            <div className="bg-[#121216] border border-white/15 p-6 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <h2 className="font-display text-2xl font-extrabold text-white">
-                    Weekly Teaching Hours
+                    Live Teaching Calendar ({timeZone})
                   </h2>
                   <p className="text-xs text-[#A1A1AA]">
-                    Set recurring studio hours students can book on the public calendar.
+                    Confirmed lessons, recurring breaks, time off, and synced Google busy events.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => void handleSaveSchedule()}
-                  className="bg-[#97ECFA] px-4 py-2 text-xs font-bold text-[#09090B] hover:bg-[#7DE2F4] cursor-pointer"
-                >
-                  Save Schedule
-                </button>
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCalendarCursor(
+                        (d) => new Date(d.getTime() - (calendarView === 'week' ? 7 : 30) * 24 * 60 * 60 * 1000)
+                      )
+                    }
+                    className="border border-white/20 p-1.5 text-white hover:border-[#97ECFA] cursor-pointer"
+                    aria-label="Previous range"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCalendarCursor(new Date())}
+                    className="border border-white/20 px-3 py-1.5 font-bold text-[#DED3BE] cursor-pointer"
+                  >
+                    Today
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCalendarCursor(
+                        (d) => new Date(d.getTime() + (calendarView === 'week' ? 7 : 30) * 24 * 60 * 60 * 1000)
+                      )
+                    }
+                    className="border border-white/20 p-1.5 text-white hover:border-[#97ECFA] cursor-pointer"
+                    aria-label="Next range"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCalendarView('week')}
+                    className={`px-3 py-1.5 font-bold border cursor-pointer ${
+                      calendarView === 'week' ? 'border-[#97ECFA] bg-[#97ECFA] text-[#09090B]' : 'border-white/20 text-white'
+                    }`}
+                  >
+                    Week View
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCalendarView('month')}
+                    className={`px-3 py-1.5 font-bold border cursor-pointer ${
+                      calendarView === 'month' ? 'border-[#97ECFA] bg-[#97ECFA] text-[#09090B]' : 'border-white/20 text-white'
+                    }`}
+                  >
+                    Month View
+                  </button>
+                </div>
               </div>
 
-              {saveMessage && (
-                <p className="mb-4 text-xs text-[#86EFAC] bg-[#166534]/25 border border-[#22C55E]/40 p-2.5">
-                  {saveMessage}
-                </p>
-              )}
-
-              <div className="divide-y divide-white/12 border-y border-white/12">
-                {weeklyHours.map((day, idx) => (
-                  <div key={day.dayIndex} className="py-3 flex flex-wrap items-center justify-between gap-3 text-sm">
-                    <label className="flex items-center gap-2.5 w-32 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={day.enabled}
-                        onChange={(e) => {
-                          const next = [...weeklyHours];
-                          next[idx] = { ...day, enabled: e.target.checked };
-                          setWeeklyHours(next);
-                        }}
-                      />
-                      <span className={day.enabled ? 'font-bold text-white' : 'text-[#71717A]'}>
-                        {day.dayName}
-                      </span>
-                    </label>
-
-                    {day.enabled ? (
-                      <div className="flex items-center gap-2 font-mono text-xs">
-                        <input
-                          type="time"
-                          value={day.startTime}
-                          onChange={(e) => {
-                            const next = [...weeklyHours];
-                            next[idx] = { ...day, startTime: e.target.value };
-                            setWeeklyHours(next);
-                          }}
-                          className="border border-white/20 bg-[#09090B] px-2 py-1 text-white"
-                        />
-                        <span className="text-[#A1A1AA]">to</span>
-                        <input
-                          type="time"
-                          value={day.endTime}
-                          onChange={(e) => {
-                            const next = [...weeklyHours];
-                            next[idx] = { ...day, endTime: e.target.value };
-                            setWeeklyHours(next);
-                          }}
-                          className="border border-white/20 bg-[#09090B] px-2 py-1 text-white"
-                        />
+              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+                {calendarDays.map((day) => {
+                  const dayBookings = bookings.filter((b) => b.date === day.iso && b.status === 'confirmed');
+                  const dayBlocks = blockedSlots.filter((b) => b.date === day.iso);
+                  const dayOff = timeOff.filter((o) => day.iso >= o.startDate && day.iso <= o.endDate);
+                  return (
+                    <div
+                      key={day.iso}
+                      className={`border p-2.5 min-h-[110px] space-y-1.5 text-[11px] ${
+                        day.inMonth ? 'border-white/15 bg-[#09090B]' : 'border-white/5 bg-[#09090B]/40 opacity-50'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between font-mono border-b border-white/10 pb-1">
+                        <span className="text-[#A1A1AA]">{day.weekday}</span>
+                        <span className="font-bold text-white">{day.label}</span>
                       </div>
-                    ) : (
-                      <span className="text-xs text-[#71717A]">Unavailable</span>
-                    )}
-                  </div>
-                ))}
+                      {dayOff.map((o) => (
+                        <div key={o.id} className="bg-[#7F1D1D]/40 border border-[#FCA5A5]/40 px-1.5 py-1 text-[#FCA5A5] truncate">
+                          Time Off: {o.title}
+                        </div>
+                      ))}
+                      {dayBookings.map((b) => (
+                        <button
+                          key={b.id}
+                          type="button"
+                          onClick={() => setTab('bookings')}
+                          className="w-full text-left bg-[#97ECFA]/15 border border-[#97ECFA]/50 px-1.5 py-1 text-white hover:bg-[#97ECFA]/25 cursor-pointer"
+                        >
+                          <p className="font-mono font-bold text-[#97ECFA]">{b.startTime}</p>
+                          <p className="truncate">{b.studentDisplay}</p>
+                        </button>
+                      ))}
+                      {dayBlocks.map((bl) => (
+                        <div key={bl.id} className="bg-white/5 border border-white/15 px-1.5 py-0.5 text-[#A1A1AA] truncate">
+                          {bl.startTime} · {bl.reason}
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })}
               </div>
             </div>
 
-            <div className="lg:col-span-5 bg-[#121216] border border-white/15 p-6 space-y-5">
-              <div>
-                <h2 className="font-display text-2xl font-extrabold text-white">Block Off Hours</h2>
-                <p className="text-xs text-[#A1A1AA]">
-                  Manually block rehearsals, auditions, or breaks (plus imported Google Calendar events).
-                </p>
-              </div>
-
-              <div className="space-y-3 border border-white/12 bg-[#09090B] p-4 text-xs">
-                <div>
-                  <label className="block font-medium text-[#D4D4D8] mb-1">Date</label>
-                  <input
-                    type="date"
-                    value={newBlock.date}
-                    onChange={(e) => setNewBlock((p) => ({ ...p, date: e.target.value }))}
-                    className="w-full border border-white/20 bg-[#121216] px-2.5 py-1.5 font-mono text-white"
-                  />
-                </div>
-                <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+              {/* Multi-Period Working Hours & Timezone */}
+              <div className="lg:col-span-7 bg-[#121216] border border-white/15 p-6 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
-                    <label className="block font-medium text-[#D4D4D8] mb-1">Start</label>
-                    <input
-                      type="time"
-                      value={newBlock.startTime}
-                      onChange={(e) => setNewBlock((p) => ({ ...p, startTime: e.target.value }))}
-                      className="w-full border border-white/20 bg-[#121216] px-2.5 py-1.5 font-mono text-white"
-                    />
+                    <h2 className="font-display text-2xl font-extrabold text-white">
+                      Weekly Working Hours &amp; Split Shifts
+                    </h2>
+                    <p className="text-xs text-[#A1A1AA]">
+                      Configure multiple open windows per day and your DST-aware local timezone.
+                    </p>
                   </div>
-                  <div>
-                    <label className="block font-medium text-[#D4D4D8] mb-1">End</label>
-                    <input
-                      type="time"
-                      value={newBlock.endTime}
-                      onChange={(e) => setNewBlock((p) => ({ ...p, endTime: e.target.value }))}
-                      className="w-full border border-white/20 bg-[#121216] px-2.5 py-1.5 font-mono text-white"
-                    />
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleSaveSchedule()}
+                    className="bg-[#97ECFA] px-4 py-2 text-xs font-extrabold text-[#09090B] hover:bg-[#7DE2F4] cursor-pointer shrink-0"
+                  >
+                    Save Schedule
+                  </button>
                 </div>
-                <div>
-                  <label className="block font-medium text-[#D4D4D8] mb-1">Reason</label>
-                  <input
-                    value={newBlock.reason}
-                    onChange={(e) => setNewBlock((p) => ({ ...p, reason: e.target.value }))}
-                    className="w-full border border-white/20 bg-[#121216] px-2.5 py-1.5 text-white"
-                    placeholder="Rehearsal / Unavailable"
-                  />
-                </div>
-                <button
-                  type="button"
-                  onClick={handleAddBlock}
-                  className="w-full bg-white py-2 text-xs font-bold text-[#09090B] hover:bg-[#DED3BE] inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  Add Block &amp; Click Save Schedule
-                </button>
-              </div>
 
-              <div className="divide-y divide-white/12 max-h-64 overflow-y-auto">
-                {blockedSlots.length === 0 ? (
-                  <p className="text-xs text-[#A1A1AA]">No blocked time slots.</p>
-                ) : (
-                  blockedSlots.map((blk) => (
-                    <div key={blk.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
-                      <div>
-                        <p className="font-mono text-[#DED3BE] tabular-nums">
-                          {blk.date} · {blk.startTime}–{blk.endTime}
-                        </p>
-                        <p className="text-[#A1A1AA]">
-                          {blk.reason} ({blk.source.replace('_', ' ')})
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setBlockedSlots((prev) => prev.filter((x) => x.id !== blk.id))}
-                        className="p-1 text-[#A1A1AA] hover:text-[#97ECFA] cursor-pointer"
-                        aria-label="Remove blocked time"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  ))
+                {saveMessage && (
+                  <p className="text-xs text-[#86EFAC] bg-[#166534]/25 border border-[#22C55E]/40 p-2.5">
+                    {saveMessage}
+                  </p>
                 )}
+
+                <div className="border border-white/12 bg-[#09090B] p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                  <label className="font-bold text-[#DED3BE]">Calendar Timezone (DST-Aware)</label>
+                  <select
+                    value={timeZone}
+                    onChange={(e) => setTimeZone(e.target.value)}
+                    className="border border-white/20 bg-[#121216] px-3 py-1.5 font-mono text-white"
+                  >
+                    {COMMON_TIMEZONES.map((tz) => (
+                      <option key={tz} value={tz}>
+                        {tz}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="divide-y divide-white/12 border-y border-white/12">
+                  {weeklyHours.map((day, idx) => {
+                    const periods = normalizePeriods(day);
+                    return (
+                      <div key={day.dayIndex} className="py-3 space-y-2 text-sm">
+                        <div className="flex items-center justify-between gap-3">
+                          <label className="flex items-center gap-2.5 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={day.enabled}
+                              onChange={(e) => {
+                                const next = [...weeklyHours];
+                                next[idx] = { ...day, enabled: e.target.checked };
+                                setWeeklyHours(next);
+                              }}
+                            />
+                            <span className={day.enabled ? 'font-bold text-white' : 'text-[#71717A]'}>
+                              {day.dayName}
+                            </span>
+                          </label>
+                          {day.enabled ? (
+                            <button
+                              type="button"
+                              onClick={() => addWorkingPeriod(idx)}
+                              className="text-xs font-bold text-[#97ECFA] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Plus className="w-3.5 h-3.5" />
+                              Add Split Shift
+                            </button>
+                          ) : (
+                            <span className="text-xs text-[#71717A]">Unavailable</span>
+                          )}
+                        </div>
+
+                        {day.enabled && (
+                          <div className="pl-6 space-y-2">
+                            {periods.map((p, pIdx) => (
+                              <div key={p.id || pIdx} className="flex flex-wrap items-center gap-2 font-mono text-xs">
+                                <input
+                                  type="time"
+                                  value={p.startTime}
+                                  onChange={(e) => updatePeriod(idx, pIdx, 'startTime', e.target.value)}
+                                  className="border border-white/20 bg-[#09090B] px-2 py-1 text-white"
+                                />
+                                <span className="text-[#A1A1AA]">to</span>
+                                <input
+                                  type="time"
+                                  value={p.endTime}
+                                  onChange={(e) => updatePeriod(idx, pIdx, 'endTime', e.target.value)}
+                                  className="border border-white/20 bg-[#09090B] px-2 py-1 text-white"
+                                />
+                                {periods.length > 1 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => removePeriod(idx, pIdx)}
+                                    className="p-1 text-[#A1A1AA] hover:text-[#FCA5A5] cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Right Column: Breaks, Time Off & Manual Blocks */}
+              <div className="lg:col-span-5 space-y-6">
+                {/* Recurring & One-off Breaks */}
+                <div className="bg-[#121216] border border-white/15 p-6 space-y-4">
+                  <h2 className="font-display text-xl font-extrabold text-white">Breaks (Recurring or One-Off)</h2>
+                  <div className="space-y-2 border border-white/12 bg-[#09090B] p-3.5 text-xs">
+                    <input
+                      value={newBreak.title}
+                      onChange={(e) => setNewBreak((p) => ({ ...p, title: e.target.value }))}
+                      placeholder="Lunch / Vocal Rest"
+                      className="w-full border border-white/20 bg-[#121216] px-2.5 py-1.5 text-white"
+                    />
+                    <div className="grid grid-cols-2 gap-2">
+                      <select
+                        value={newBreak.isRecurring ? 'weekly' : 'date'}
+                        onChange={(e) => setNewBreak((p) => ({ ...p, isRecurring: e.target.value === 'weekly' }))}
+                        className="border border-white/20 bg-[#121216] px-2 py-1.5 text-white"
+                      >
+                        <option value="weekly">Weekly Recurring</option>
+                        <option value="date">Specific Date</option>
+                      </select>
+                      {newBreak.isRecurring ? (
+                        <select
+                          value={newBreak.dayIndex}
+                          onChange={(e) => setNewBreak((p) => ({ ...p, dayIndex: Number(e.target.value) }))}
+                          className="border border-white/20 bg-[#121216] px-2 py-1.5 text-white"
+                        >
+                          {DAY_NAMES.map((dn, idx) => (
+                            <option key={dn} value={idx}>
+                              {dn}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <input
+                          type="date"
+                          value={newBreak.date}
+                          onChange={(e) => setNewBreak((p) => ({ ...p, date: e.target.value }))}
+                          className="border border-white/20 bg-[#121216] px-2 py-1.5 font-mono text-white"
+                        />
+                      )}
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        type="time"
+                        value={newBreak.startTime}
+                        onChange={(e) => setNewBreak((p) => ({ ...p, startTime: e.target.value }))}
+                        className="border border-white/20 bg-[#121216] px-2 py-1.5 font-mono text-white"
+                      />
+                      <input
+                        type="time"
+                        value={newBreak.endTime}
+                        onChange={(e) => setNewBreak((p) => ({ ...p, endTime: e.target.value }))}
+                        className="border border-white/20 bg-[#121216] px-2 py-1.5 font-mono text-white"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleAddBreak}
+                      className="w-full bg-white text-[#09090B] py-1.5 font-bold hover:bg-[#DED3BE] cursor-pointer"
+                    >
+                      + Add Break (Click Save Schedule)
+                    </button>
+                  </div>
+                  <div className="divide-y divide-white/10 max-h-36 overflow-y-auto text-xs">
+                    {breaks.map((b) => (
+                      <div key={b.id} className="py-2 flex items-center justify-between">
+                        <span>
+                          <strong className="text-white">{b.title}</strong> ·{' '}
+                          <span className="font-mono text-[#DED3BE]">
+                            {b.isRecurring && typeof b.dayIndex === 'number'
+                              ? DAY_NAMES[b.dayIndex].slice(0, 3)
+                              : b.date}{' '}
+                            {b.startTime}–{b.endTime}
+                          </span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setBreaks((prev) => prev.filter((x) => x.id !== b.id))}
+                          className="text-[#A1A1AA] hover:text-[#FCA5A5] cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Vacations & Time Off */}
+                <div className="bg-[#121216] border border-white/15 p-6 space-y-4">
+                  <h2 className="font-display text-xl font-extrabold text-white">Vacations &amp; Time Off</h2>
+                  <div className="space-y-2 border border-white/12 bg-[#09090B] p-3.5 text-xs">
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        type="date"
+                        value={newTimeOff.startDate}
+                        onChange={(e) => setNewTimeOff((p) => ({ ...p, startDate: e.target.value }))}
+                        className="border border-white/20 bg-[#121216] px-2 py-1.5 font-mono text-white"
+                      />
+                      <input
+                        type="date"
+                        value={newTimeOff.endDate}
+                        onChange={(e) => setNewTimeOff((p) => ({ ...p, endDate: e.target.value }))}
+                        className="border border-white/20 bg-[#121216] px-2 py-1.5 font-mono text-white"
+                      />
+                    </div>
+                    <input
+                      value={newTimeOff.title}
+                      onChange={(e) => setNewTimeOff((p) => ({ ...p, title: e.target.value }))}
+                      placeholder="Performance / Holiday / Vacation"
+                      className="w-full border border-white/20 bg-[#121216] px-2.5 py-1.5 text-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddTimeOff}
+                      className="w-full bg-white text-[#09090B] py-1.5 font-bold hover:bg-[#DED3BE] cursor-pointer"
+                    >
+                      + Add Time Off (Click Save Schedule)
+                    </button>
+                  </div>
+                  <div className="divide-y divide-white/10 max-h-36 overflow-y-auto text-xs">
+                    {timeOff.map((o) => (
+                      <div key={o.id} className="py-2 flex items-center justify-between">
+                        <span>
+                          <strong className="text-white">{o.title}</strong> ·{' '}
+                          <span className="font-mono text-[#DED3BE]">
+                            {o.startDate} → {o.endDate}
+                          </span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setTimeOff((prev) => prev.filter((x) => x.id !== o.id))}
+                          className="text-[#A1A1AA] hover:text-[#FCA5A5] cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Specific One-Off Blocked Time */}
+                <div className="bg-[#121216] border border-white/15 p-6 space-y-4">
+                  <h2 className="font-display text-xl font-extrabold text-white">One-Off &amp; Synced Calendar Blocks</h2>
+                  <div className="space-y-2 border border-white/12 bg-[#09090B] p-3.5 text-xs">
+                    <input
+                      type="date"
+                      value={newBlock.date}
+                      onChange={(e) => setNewBlock((p) => ({ ...p, date: e.target.value }))}
+                      className="w-full border border-white/20 bg-[#121216] px-2.5 py-1.5 font-mono text-white"
+                    />
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        type="time"
+                        value={newBlock.startTime}
+                        onChange={(e) => setNewBlock((p) => ({ ...p, startTime: e.target.value }))}
+                        className="border border-white/20 bg-[#121216] px-2 py-1.5 font-mono text-white"
+                      />
+                      <input
+                        type="time"
+                        value={newBlock.endTime}
+                        onChange={(e) => setNewBlock((p) => ({ ...p, endTime: e.target.value }))}
+                        className="border border-white/20 bg-[#121216] px-2 py-1.5 font-mono text-white"
+                      />
+                    </div>
+                    <input
+                      value={newBlock.reason}
+                      onChange={(e) => setNewBlock((p) => ({ ...p, reason: e.target.value }))}
+                      placeholder="Rehearsal / Unavailable"
+                      className="w-full border border-white/20 bg-[#121216] px-2.5 py-1.5 text-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddBlock}
+                      className="w-full border border-[#97ECFA] text-[#97ECFA] py-1.5 font-bold hover:bg-[#97ECFA]/15 cursor-pointer"
+                    >
+                      + Block Slot (Click Save Schedule)
+                    </button>
+                  </div>
+                  <div className="divide-y divide-white/12 max-h-40 overflow-y-auto text-xs">
+                    {blockedSlots.map((blk) => (
+                      <div key={blk.id} className="py-2 flex items-center justify-between gap-2">
+                        <div>
+                          <p className="font-mono text-[#DED3BE]">
+                            {blk.date} · {blk.startTime}–{blk.endTime}
+                          </p>
+                          <p className="text-[#A1A1AA]">
+                            {blk.reason} ({blk.source.replace('_', ' ')})
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setBlockedSlots((prev) => prev.filter((x) => x.id !== blk.id))}
+                          className="text-[#A1A1AA] hover:text-[#FCA5A5] cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -714,73 +1416,133 @@ export function TeacherDashboard({
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
             <div className="lg:col-span-6 bg-[#121216] border border-white/15 p-6 space-y-5">
               <div>
-                <p className="text-xs font-bold text-[#97ECFA]">2-Way Calendar Sync &amp; Account Switcher</p>
+                <p className="text-xs font-bold text-[#97ECFA]">Genuine 2-Way Google Calendar Sync</p>
                 <h2 className="font-display text-2xl font-extrabold text-white">
-                  Google Calendar &amp; Gmail Connection
+                  Google Calendar OAuth &amp; Calendar Selector
                 </h2>
                 <p className="text-xs text-[#A1A1AA] mt-1">
-                  Choose exactly which Gmail account (such as <strong className="text-white">AlizeSoprano@gmail.com</strong>) to sync
-                  busy events with and dispatch automated 24h, 1h, and 10m lesson reminders.
+                  Uses incremental Google Calendar v3 sync tokens to import busy blocks, push new lessons, and reflect
+                  moved/cancelled events back into your studio schedule.
                 </p>
               </div>
 
-              <div className="border border-white/15 bg-[#09090B] p-4 space-y-3">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-[#A1A1AA]">Active Connected Gmail</span>
-                  <span className="font-mono font-bold text-[#DED3BE]">
-                    {googleEmail || teacher?.googleConnectedEmail || 'Not connected in this session'}
+              {(syncError || gState?.syncStatus === 'error' || gState?.syncStatus === 'expired') && (
+                <div className="border border-[#FCA5A5]/50 bg-[#7F1D1D]/30 p-3.5 text-xs text-[#FCA5A5] space-y-2">
+                  <div className="flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <div>
+                      <p className="font-bold">Google Calendar Sync Needs Attention</p>
+                      <p>{syncError || gState?.lastError || 'Authorization token missing or expired.'}</p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleConnectGoogleOAuth(calendarEmail)}
+                    className="bg-[#FCA5A5] text-[#09090B] px-3 py-1 font-extrabold cursor-pointer"
+                  >
+                    Reauthorize Google Calendar
+                  </button>
+                </div>
+              )}
+
+              <div className="border border-white/15 bg-[#09090B] p-4 space-y-3 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-[#A1A1AA]">Sync Status</span>
+                  <span
+                    className={`font-mono font-bold ${
+                      gState?.syncStatus === 'active'
+                        ? 'text-[#4ADE80]'
+                        : gState?.syncStatus === 'error' || gState?.syncStatus === 'expired'
+                        ? 'text-[#FCA5A5]'
+                        : 'text-[#DED3BE]'
+                    }`}
+                  >
+                    {gState?.syncStatus || 'not_connected'}
+                    {gState?.hasServerRefreshToken ? ' (Auto-Refresh Active)' : ''}
                   </span>
                 </div>
-                <div className="flex flex-wrap gap-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[#A1A1AA]">Connected Google Account</span>
+                  <span className="font-mono font-bold text-[#DED3BE]">
+                    {gState?.email || googleEmail || 'Not connected'}
+                  </span>
+                </div>
+                {gState?.lastSyncAt && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-[#A1A1AA]">Last Successful Sync</span>
+                    <span className="font-mono text-[#D4D4D8]">{new Date(gState.lastSyncAt).toLocaleString()}</span>
+                  </div>
+                )}
+
+                {gState?.availableCalendars && gState.availableCalendars.length > 0 && (
+                  <div>
+                    <label className="block text-[#D4D4D8] font-bold mb-1">Active Google Calendar</label>
+                    <select
+                      value={gState.calendarId || 'primary'}
+                      onChange={(e) => void handleSelectGoogleCalendar(e.target.value)}
+                      className="w-full border border-white/20 bg-[#121216] px-2.5 py-2 text-white"
+                    >
+                      {gState.availableCalendars.map((cal) => (
+                        <option key={cal.id} value={cal.id}>
+                          {cal.summary} {cal.primary ? '(Primary)' : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap gap-2 pt-1">
                   <button
                     type="button"
                     disabled={syncing}
-                    onClick={() => void handleConnectOrSwitchGoogle(calendarEmail)}
-                    className="bg-[#97ECFA] px-4 py-2 text-xs font-bold text-[#09090B] hover:bg-[#7DE2F4] cursor-pointer"
+                    onClick={() => void handleConnectGoogleOAuth(calendarEmail)}
+                    className="bg-[#97ECFA] px-4 py-2 font-extrabold text-[#09090B] hover:bg-[#7DE2F4] cursor-pointer"
                   >
-                    {googleEmail ? 'Switch / Change Gmail Account' : 'Connect Google Calendar & Gmail'}
+                    {gState?.connected || googleEmail ? 'Switch / Reconnect Google' : 'Connect Google Calendar'}
                   </button>
                   <button
                     type="button"
                     disabled={syncing}
-                    onClick={() => void runTwoWaySync()}
-                    className="border border-white/25 bg-[#121216] px-4 py-2 text-xs font-bold text-white inline-flex items-center gap-1.5 cursor-pointer"
+                    onClick={() => void handleRunTwoWayGoogleSync()}
+                    className="border border-white/25 bg-[#121216] px-4 py-2 font-bold text-white inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
-                    Run 2-Way Sync Now
+                    Sync Now
                   </button>
+                  {gState?.connected && (
+                    <button
+                      type="button"
+                      disabled={syncing}
+                      onClick={() => void handleDisconnectGoogle()}
+                      className="border border-[#FCA5A5]/50 px-3 py-2 font-bold text-[#FCA5A5] cursor-pointer"
+                    >
+                      Disconnect
+                    </button>
+                  )}
                 </div>
                 {syncMessage && <p className="text-xs text-[#86EFAC]">{syncMessage}</p>}
               </div>
 
               <div className="space-y-3 text-xs">
                 <div>
-                  <label className="block font-medium text-[#D4D4D8] mb-1">
-                    Reminder &amp; Calendar Email Address
-                  </label>
+                  <label className="block font-medium text-[#D4D4D8] mb-1">Reminder &amp; Calendar Email</label>
                   <input
                     type="email"
                     value={calendarEmail}
                     onChange={(e) => setCalendarEmail(e.target.value)}
                     className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-sm text-white"
-                    placeholder="AlizeSoprano@gmail.com"
                   />
                 </div>
                 <div>
-                  <label className="block font-medium text-[#D4D4D8] mb-1">
-                    Teacher Cell Phone (shown to students for in-person address texts)
-                  </label>
+                  <label className="block font-medium text-[#D4D4D8] mb-1">Teacher Cell Phone</label>
                   <input
                     value={teacherPhone}
                     onChange={(e) => setTeacherPhone(e.target.value)}
                     className="w-full border border-white/20 bg-[#09090B] px-3 py-2 font-mono text-sm text-white"
-                    placeholder="(484) 474-0883"
                   />
                 </div>
                 <div>
-                  <label className="block font-medium text-[#D4D4D8] mb-1">
-                    Outbound Studio Calendar Feed (Subscribe in Google Calendar)
-                  </label>
+                  <label className="block font-medium text-[#D4D4D8] mb-1">Outbound Studio iCal Feed URL</label>
                   <input
                     readOnly
                     value={icsFeedFullUrl}
@@ -789,14 +1551,24 @@ export function TeacherDashboard({
                 </div>
                 <div>
                   <label className="block font-medium text-[#D4D4D8] mb-1">
-                    Optional Google Calendar Secret iCal URL (Background Fallback)
+                    Backup: Google Calendar Secret iCal URL (.ics)
                   </label>
-                  <input
-                    value={icalFeedUrl}
-                    onChange={(e) => setIcalFeedUrl(e.target.value)}
-                    className="w-full border border-white/20 bg-[#09090B] px-3 py-2 font-mono text-xs text-white"
-                    placeholder="https://calendar.google.com/calendar/ical/.../basic.ics"
-                  />
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      value={icalFeedUrl}
+                      onChange={(e) => setIcalFeedUrl(e.target.value)}
+                      className="flex-1 border border-white/20 bg-[#09090B] px-3 py-2 font-mono text-xs text-white"
+                      placeholder="https://calendar.google.com/calendar/ical/.../basic.ics"
+                    />
+                    <button
+                      type="button"
+                      disabled={syncing}
+                      onClick={() => void handleSyncIcalFeed()}
+                      className="border border-[#97ECFA] bg-[#97ECFA]/15 px-3 py-2 text-xs font-bold text-[#97ECFA] shrink-0 cursor-pointer"
+                    >
+                      Sync iCal
+                    </button>
+                  </div>
                 </div>
                 <button
                   type="button"
@@ -815,7 +1587,7 @@ export function TeacherDashboard({
                     Automated Lesson Reminders &amp; Reports
                   </h2>
                   <p className="text-xs text-[#A1A1AA]">
-                    Student 48h Email · Teacher 12h Practice &amp; Questions Report · Teacher 24h/1h/10m Alerts · Student 1h SMS Text.
+                    Student 48h Email · Teacher 12h Practice Report · Teacher 24h/1h/10m Alerts · Student 1h SMS Text.
                   </p>
                 </div>
                 <Bell className="w-4 h-4 text-[#97ECFA]" />
@@ -844,22 +1616,12 @@ export function TeacherDashboard({
                   >
                     Test 1h Student SMS
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleSendTestReminder(bookings[0])}
-                    className="border border-white/25 px-3 py-1.5 text-xs font-bold text-[#D4D4D8] hover:border-white cursor-pointer"
-                  >
-                    Test Teacher Alert
-                  </button>
                 </div>
               )}
 
               <div className="divide-y divide-white/12 border-y border-white/12 max-h-80 overflow-y-auto">
                 {reminderLogs.length === 0 ? (
-                  <p className="py-6 text-xs text-[#A1A1AA]">
-                    No reminders dispatched yet. Automated alerts trigger at 48h (student email), 24h (teacher), 12h
-                    (student practice &amp; question report), 1h (student SMS &amp; teacher), and 10m before class.
-                  </p>
+                  <p className="py-6 text-xs text-[#A1A1AA]">No reminders dispatched yet.</p>
                 ) : (
                   reminderLogs.map((rem) => (
                     <div key={rem.id} className="py-3 text-xs space-y-1">
@@ -892,11 +1654,10 @@ export function TeacherDashboard({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
               <div>
                 <h2 className="font-display text-2xl font-extrabold text-white">
-                  Scheduled Studio Lessons, Helcim 24h Billing &amp; Remarks
+                  Scheduled Studio Lessons, Exact 24h Billing &amp; Remarks
                 </h2>
                 <p className="text-xs text-[#A1A1AA]">
-                  Recurring lessons charge automatically at 24h prior — or batched all at once on the last lesson of a
-                  Monday–Sunday week.
+                  Each recurring lesson is billed individually in Helcim exactly 24 hours before that appointment starts.
                 </p>
               </div>
               <button
@@ -905,7 +1666,7 @@ export function TeacherDashboard({
                 onClick={() => void handleRunBillingCycle()}
                 className="border border-[#97ECFA] bg-[#97ECFA]/15 px-4 py-2 text-xs font-bold text-[#97ECFA] hover:bg-[#97ECFA]/25 shrink-0 cursor-pointer"
               >
-                {billingBusy ? 'Checking Due Charges...' : 'Run 24h / Mon–Sun Billing Check'}
+                {billingBusy ? 'Checking Due Charges...' : 'Run Exact 24h Billing Check'}
               </button>
             </div>
             {billingMessage && (
@@ -919,6 +1680,7 @@ export function TeacherDashboard({
               <div className="divide-y divide-white/12 border-y border-white/12">
                 {bookings.map((bk) => {
                   const arch = lessonArchives.find((a) => a.roomId === bk.roomId);
+                  const sched = paymentSchedules.find((s) => s.bookingId === bk.id);
                   const isConsult = bk.serviceId === 'consult-15';
                   const paymentLabel =
                     bk.paymentStatus === 'complimentary'
@@ -928,17 +1690,17 @@ export function TeacherDashboard({
                       : bk.paymentStatus === 'card_on_file_scheduled'
                       ? isConsult
                         ? 'Card Verified on File ($0 to attend · $5 no-show)'
-                        : `$${bk.amountUsd} Card on file (24h auto · Week ${bk.batchedWeekKey || ''})`
+                        : sched
+                        ? `$${bk.amountUsd} Scheduled 24h Prior (${new Date(sched.scheduledChargeAt).toLocaleString()})`
+                        : `$${bk.amountUsd} Scheduled 24h Prior`
                       : bk.paymentStatus === 'charged_24h'
-                      ? `$${bk.amountUsd} Auto-Charged 24h${
-                          bk.chargedBatchBookingIds && bk.chargedBatchBookingIds.length > 1
-                            ? ` (${bk.chargedBatchBookingIds.length}x Mon–Sun batch)`
-                            : ''
-                        }`
+                      ? `$${bk.amountUsd} Auto-Charged at 24h Mark`
                       : bk.paymentStatus === 'cancelled_free'
                       ? 'Cancelled (>24h free)'
                       : bk.paymentStatus === 'charge_failed'
-                      ? `$${bk.amountUsd} Charge Failed`
+                      ? `$${bk.amountUsd} Charge Failed (${sched?.lastError || 'Check Card'})`
+                      : bk.paymentStatus === 'refunded'
+                      ? `$${bk.amountUsd} Refunded`
                       : `$${bk.amountUsd} Paid Upfront`;
 
                   const bookingTypeText =
@@ -953,8 +1715,8 @@ export function TeacherDashboard({
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                         <div>
                           <p className="text-xs font-mono text-[#DED3BE] tabular-nums">
-                            {bk.date} · {bk.startTime}–{bk.endTime} · {bk.format} · {bookingTypeText} ·{' '}
-                            {paymentLabel}
+                            {bk.confirmationNumber ? `${bk.confirmationNumber} · ` : ''}
+                            {bk.date} · {bk.startTime}–{bk.endTime} · {bk.format} · {bookingTypeText} · {paymentLabel}
                           </p>
                           <h3
                             className={`font-display text-xl font-bold ${
@@ -973,21 +1735,45 @@ export function TeacherDashboard({
                           </p>
                         </div>
                         <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          {bk.status === 'confirmed' && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setRescheduleTargetId(bk.id);
+                                  setRescheduleNewDate(bk.date);
+                                  setRescheduleNewTime(bk.startTime);
+                                }}
+                                className="border border-white/25 px-3 py-2 text-xs font-bold text-[#97ECFA] cursor-pointer"
+                              >
+                                Reschedule
+                              </button>
+                              <button
+                                type="button"
+                                disabled={billingBusy}
+                                onClick={() => void handleManageBooking(bk.id, 'cancel')}
+                                className="border border-[#FCA5A5]/50 px-3 py-2 text-xs font-bold text-[#FCA5A5] inline-flex items-center gap-1 cursor-pointer"
+                              >
+                                <XCircle className="w-3.5 h-3.5" />
+                                Cancel
+                              </button>
+                            </>
+                          )}
                           {isConsult && bk.status === 'confirmed' && bk.paymentStatus !== 'fee_charged_5' && (
                             <button
                               type="button"
                               disabled={billingBusy}
                               onClick={() => void handleChargeConsultNoShow(bk.id)}
-                              className="border border-[#FCA5A5]/60 px-3 py-2 text-xs font-bold text-[#FCA5A5] hover:border-[#FCA5A5] cursor-pointer"
+                              className="border border-[#FCA5A5]/60 px-3 py-2 text-xs font-bold text-[#FCA5A5] cursor-pointer"
                             >
-                              Charge $5 No-Show / &lt;24h Fee
+                              Charge $5 No-Show Fee
                             </button>
                           )}
                           {arch && (
                             <button
                               type="button"
                               onClick={() => downloadLessonNotesPackage(arch)}
-                              className="border border-[#DED3BE]/50 px-3 py-2 text-xs font-bold text-[#DED3BE] hover:border-[#DED3BE] inline-flex items-center gap-1 cursor-pointer"
+                              className="border border-[#DED3BE]/50 px-3 py-2 text-xs font-bold text-[#DED3BE] inline-flex items-center gap-1 cursor-pointer"
                             >
                               <Download className="w-3.5 h-3.5" />
                               Notes &amp; Boards
@@ -998,7 +1784,7 @@ export function TeacherDashboard({
                             onClick={() => void handleSendTestReminder(bk, 'teacher_12h_report')}
                             className="border border-[#DED3BE]/50 px-3 py-2 text-xs text-[#DED3BE] hover:border-[#97ECFA] cursor-pointer"
                           >
-                            Email 12h Practice Report
+                            12h Report
                           </button>
                           <button
                             type="button"
@@ -1006,10 +1792,42 @@ export function TeacherDashboard({
                             className="bg-[#97ECFA] px-4 py-2 text-xs font-bold text-[#09090B] hover:bg-[#7DE2F4] inline-flex items-center gap-1.5 cursor-pointer"
                           >
                             <Video className="w-3.5 h-3.5" />
-                            Enter Video Studio
+                            Video Studio
                           </button>
                         </div>
                       </div>
+
+                      {rescheduleTargetId === bk.id && (
+                        <div className="flex flex-wrap items-center gap-2 border border-[#97ECFA]/40 bg-[#09090B] p-3 text-xs">
+                          <input
+                            type="date"
+                            value={rescheduleNewDate}
+                            onChange={(e) => setRescheduleNewDate(e.target.value)}
+                            className="border border-white/20 bg-[#121216] px-2.5 py-1.5 font-mono text-white"
+                          />
+                          <input
+                            type="time"
+                            value={rescheduleNewTime}
+                            onChange={(e) => setRescheduleNewTime(e.target.value)}
+                            className="border border-white/20 bg-[#121216] px-2.5 py-1.5 font-mono text-white"
+                          />
+                          <button
+                            type="button"
+                            disabled={billingBusy}
+                            onClick={() => void handleManageBooking(bk.id, 'reschedule', rescheduleNewDate, rescheduleNewTime)}
+                            className="bg-[#97ECFA] text-[#09090B] px-3 py-1.5 font-bold cursor-pointer"
+                          >
+                            Confirm Move
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setRescheduleTargetId(null)}
+                            className="border border-white/20 px-3 py-1.5 text-[#D4D4D8] cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      )}
 
                       {(() => {
                         const studentLogs = practiceLogs.filter(
@@ -1035,7 +1853,6 @@ export function TeacherDashboard({
                         );
                       })()}
 
-                      {/* Quick Teacher Remark Publisher */}
                       <div className="flex flex-col sm:flex-row gap-2 pt-1">
                         <input
                           value={remarkInputs[bk.roomId] || ''}
@@ -1076,9 +1893,7 @@ export function TeacherDashboard({
             </div>
 
             {toolboxSubmissions.length === 0 ? (
-              <p className="text-sm text-[#A1A1AA]">
-                No Vocal Toolbox video clips have been submitted yet.
-              </p>
+              <p className="text-sm text-[#A1A1AA]">No Vocal Toolbox video clips have been submitted yet.</p>
             ) : (
               <div className="divide-y divide-white/12 border-y border-white/12">
                 {toolboxSubmissions.map((sub) => {
@@ -1109,37 +1924,27 @@ export function TeacherDashboard({
                           <span className="font-mono text-[#DED3BE]">
                             {sub.studentName} ({sub.studentEmail}) · $15.00 Paid ({sub.helcimTransactionId})
                           </span>
-                          <span
-                            className={`font-bold ${
-                              sub.status === 'reviewed' ? 'text-[#4ADE80]' : 'text-[#97ECFA]'
-                            }`}
-                          >
+                          <span className={`font-bold ${sub.status === 'reviewed' ? 'text-[#4ADE80]' : 'text-[#97ECFA]'}`}>
                             {sub.status === 'reviewed'
                               ? `Reviewed ${sub.reviewedAt ? new Date(sub.reviewedAt).toLocaleString() : ''}`
                               : `Due by ${new Date(sub.dueBy).toLocaleString()}`}
                           </span>
                         </div>
-
                         <h3 className="font-display text-xl font-bold text-white">
                           {sub.repertoireOrFocus} — <span className="text-[#DED3BE]">{sub.exerciseTitle}</span>
                         </h3>
-
                         {sub.studentNotes && (
                           <p className="text-xs text-[#D4D4D8] bg-[#09090B] border border-white/10 p-3">
                             Student Notes: &ldquo;{sub.studentNotes}&rdquo;
                           </p>
                         )}
-
                         <textarea
                           rows={4}
                           value={feedbackDrafts[sub.id] ?? sub.alizeFeedback ?? ''}
-                          onChange={(e) =>
-                            setFeedbackDrafts((prev) => ({ ...prev, [sub.id]: e.target.value }))
-                          }
+                          onChange={(e) => setFeedbackDrafts((prev) => ({ ...prev, [sub.id]: e.target.value }))}
                           placeholder="Write thorough technique, Body Mapping, vowel, and acting feedback for this singer..."
                           className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-sm text-white focus:border-[#97ECFA] focus:outline-none"
                         />
-
                         <button
                           type="button"
                           disabled={feedbackSavingId === sub.id}
@@ -1167,9 +1972,7 @@ export function TeacherDashboard({
               <h2 className="font-display text-2xl font-extrabold text-white">
                 Student Ear Training, Piano &amp; Vocal Pitch Progress
               </h2>
-              <p className="text-xs text-[#A1A1AA]">
-                Live student scores visible to Alize, Alan, and all studio faculty.
-              </p>
+              <p className="text-xs text-[#A1A1AA]">Live student scores visible to Alize, Alan, and all studio faculty.</p>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
@@ -1191,9 +1994,7 @@ export function TeacherDashboard({
                       <td className="py-3 pr-4 text-[#A1A1AA]">
                         Lv.{s.level} · {s.levelTitle}
                       </td>
-                      <td className="py-3 pr-4 text-right font-mono font-bold text-[#97ECFA] tabular-nums">
-                        {s.stars} ★
-                      </td>
+                      <td className="py-3 pr-4 text-right font-mono font-bold text-[#97ECFA] tabular-nums">{s.stars} ★</td>
                       <td className="py-3 pr-4 text-right font-mono tabular-nums">
                         {s.earTrainingCorrect}/{s.earTrainingAttempts}
                       </td>
@@ -1212,18 +2013,15 @@ export function TeacherDashboard({
           </div>
         )}
 
-        {tab === 'hiring' && user.role === 'owner' && (
+        {tab === 'hiring' && isAdmin && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
             <form onSubmit={handleAddAssociate} className="lg:col-span-5 bg-[#121216] border border-white/15 p-6 space-y-4">
               <div className="flex items-center gap-2">
                 <UserPlus className="w-4 h-4 text-[#97ECFA]" />
-                <h2 className="font-display text-2xl font-extrabold text-white">
-                  Add New Associate Voice Teacher
-                </h2>
+                <h2 className="font-display text-2xl font-extrabold text-white">Add New Associate Voice Teacher</h2>
               </div>
               <p className="text-xs text-[#A1A1AA]">
-                Once hired, add your new Associate Voice Teacher here to give them their own booking calendar,
-                Google sync, and student score access.
+                Give new Associate Voice Teachers their own booking calendar, Google sync, and student score access.
               </p>
               <div>
                 <label className="block text-xs font-medium text-[#D4D4D8] mb-1">Teacher Full Name</label>
@@ -1264,10 +2062,7 @@ export function TeacherDashboard({
                   onChange={(e) => setNewAssoc((p) => ({ ...p, teachesInPerson: e.target.checked }))}
                   className="mt-0.5"
                 />
-                <span>
-                  Teaches in-person lessons (48h email &amp; 1h SMS reminders prompt students to text this teacher for
-                  the studio address rather than Alize)
-                </span>
+                <span>Teaches in-person lessons</span>
               </label>
               <div>
                 <label className="block text-xs font-medium text-[#D4D4D8] mb-1">Credentials</label>
@@ -1306,10 +2101,7 @@ export function TeacherDashboard({
                 Philadelphia Associate Teacher Applications
               </h2>
               {applications.length === 0 ? (
-                <p className="text-sm text-[#A1A1AA]">
-                  No applications submitted yet. Prospective teachers can apply from the Faculty section on the home
-                  page.
-                </p>
+                <p className="text-sm text-[#A1A1AA]">No applications submitted yet.</p>
               ) : (
                 <div className="divide-y divide-white/12">
                   {applications.map((app) => (
@@ -1333,6 +2125,26 @@ export function TeacherDashboard({
           </div>
         )}
       </div>
+
+      {showWizard && teacher && (
+        <TeacherOnboardingWizard
+          token={token}
+          teacher={teacher}
+          onUpdated={(updated) => {
+            setTeacher(updated);
+            setWeeklyHours((updated.weeklyHours || []).map((d) => ({ ...d, periods: normalizePeriods(d) })));
+            setBreaks(updated.breaks || []);
+            setTimeOff(updated.timeOff || []);
+            setTimeZone(updated.timeZone || 'America/New_York');
+            setCalendarEmail(updated.calendarEmail || '');
+            setTeacherPhone(updated.phone || '');
+          }}
+          onClose={() => {
+            setShowWizard(false);
+            void loadDashboard(selectedTeacherId);
+          }}
+        />
+      )}
     </div>
   );
 }

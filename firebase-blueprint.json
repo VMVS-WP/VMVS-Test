@@ -1,0 +1,399 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Public/non-PII identity profile linked to a Firebase Auth UID",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "role": {
+          "type": "string",
+          "enum": ["student", "teacher", "owner", "admin"]
+        },
+        "teacherId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII (email, phone, billing address, Helcim customer metadata) restricted strictly to owner and Master Administrator",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "street": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "city": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "state": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "postalCode": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "country": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "helcimCustomerCode": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "cardSummary": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "fullName", "email", "updatedAt"]
+    },
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Master Administrator role registry document keyed by admin Firebase UID",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "grantedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "grantedAt"]
+    },
+    "TeacherScheduleDoc": {
+      "title": "TeacherScheduleDoc",
+      "description": "Publicly readable non-PII teacher schedule profile, hours, breaks, and time off",
+      "type": "object",
+      "properties": {
+        "teacherId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "timeZone": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "teachesInPerson": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["teacherId", "ownerUid", "name", "timeZone", "isActive", "updatedAt"]
+    },
+    "AppointmentDoc": {
+      "title": "AppointmentDoc",
+      "description": "Client lesson appointment synced with backend booking and Google Calendar",
+      "type": "object",
+      "properties": {
+        "bookingId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "confirmationNumber": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "clientUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "teacherId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "teacherUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "serviceId": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "date": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "startTime": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "endTime": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "status": {
+          "type": "string",
+          "enum": ["confirmed", "cancelled", "no_show"]
+        },
+        "paymentStatus": {
+          "type": "string",
+          "enum": [
+            "paid",
+            "card_on_file_scheduled",
+            "charged_24h",
+            "fee_charged_5",
+            "complimentary",
+            "pending",
+            "cancelled_free",
+            "charge_failed",
+            "refunded"
+          ]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "bookingId",
+        "clientUid",
+        "teacherId",
+        "serviceId",
+        "date",
+        "startTime",
+        "endTime",
+        "status",
+        "paymentStatus",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PaymentScheduleDoc": {
+      "title": "PaymentScheduleDoc",
+      "description": "Server-managed 24h pre-lesson Helcim billing schedule per recurring appointment",
+      "type": "object",
+      "properties": {
+        "scheduleId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "bookingId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "clientUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "scheduledChargeAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "amountUsd": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["scheduled", "processing", "paid", "failed", "cancelled", "refunded"]
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["scheduleId", "bookingId", "clientUid", "scheduledChargeAt", "amountUsd", "status", "updatedAt"]
+    },
+    "LessonPackageDoc": {
+      "title": "LessonPackageDoc",
+      "description": "Studio lesson services, pricing rules, and 5-session package configuration",
+      "type": "object",
+      "properties": {
+        "serviceId": {
+          "type": "string",
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "durationMinutes": {
+          "type": "number"
+        },
+        "priceUsd": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["serviceId", "name", "durationMinutes", "priceUsd", "updatedAt"]
+    },
+    "StudioNotificationDoc": {
+      "title": "StudioNotificationDoc",
+      "description": "Scoped user/teacher/admin notification item",
+      "type": "object",
+      "properties": {
+        "notificationId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recipientUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 50
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "read": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["notificationId", "recipientUid", "category", "title", "message", "read", "createdAt"]
+    },
+    "TestConnectionDoc": {
+      "title": "TestConnectionDoc",
+      "description": "Read-only startup connection probe document",
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        }
+      },
+      "required": ["ok"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminMarker" },
+      "description": "Master Administrator authorization registry keyed by Firebase Auth UID"
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Non-PII user role and display profile indexed by UID"
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Split-collection PII (email, phone, billing address, Helcim customer metadata) visible only to user or admin"
+    },
+    "/teachers/{teacherId}": {
+      "schema": { "$ref": "#/entities/TeacherScheduleDoc" },
+      "description": "Teacher public schedule and timezone settings"
+    },
+    "/services/{serviceId}": {
+      "schema": { "$ref": "#/entities/LessonPackageDoc" },
+      "description": "Studio lesson services and published package pricing"
+    },
+    "/appointments/{bookingId}": {
+      "schema": { "$ref": "#/entities/AppointmentDoc" },
+      "description": "Studio appointments scoped strictly to the owning client, assigned teacher, or Master Administrator"
+    },
+    "/paymentSchedules/{scheduleId}": {
+      "schema": { "$ref": "#/entities/PaymentScheduleDoc" },
+      "description": "Exact 24-hour pre-lesson automatic Helcim charge schedules scoped to owning client or admin"
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/StudioNotificationDoc" },
+      "description": "Booking, calendar sync, and payment alert notifications scoped to recipientUid"
+    },
+    "/test/{docId}": {
+      "schema": { "$ref": "#/entities/TestConnectionDoc" },
+      "description": "Firestore SDK startup connectivity check document"
+    }
+  }
+}

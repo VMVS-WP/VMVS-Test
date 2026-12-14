@@ -25,16 +25,21 @@ import {
 } from 'lucide-react';
 import type {
   AuthUser,
+  BookingPoliciesConfig,
   BookingRecord,
   ForumPost,
   GameProgress,
   LessonArchive,
+  PaymentScheduleRecord,
+  PaymentTransactionRecord,
   PortalAccessStatus,
   PracticeLogEntry,
   PrepaidLessonCredit,
   ReminderLog,
   SavedPaymentMethod,
+  StudentAddress,
   StudentNote,
+  StudioNotification,
   ToolboxVideoSubmission,
 } from '../types.ts';
 import { buildWhiteboardSvgMarkup, downloadLessonNotesPackage } from '../utils/lessonPackage.ts';
@@ -44,10 +49,12 @@ import { StudentPortalTourModal } from './StudentPortalTourModal.tsx';
 interface StudentPortalProps {
   token: string;
   user: AuthUser;
+  helcimConfigured?: boolean;
   onLogout: () => void;
   onBookLesson: (serviceId?: string) => void;
   onEnterStudioRoom: (roomId: string) => void;
   onOpenToolbox?: () => void;
+  onUserUpdated?: (user: AuthUser) => void;
 }
 
 function durationFromBooking(bk: BookingRecord): number {
@@ -66,10 +73,12 @@ function hoursUntilBooking(bk: BookingRecord): number {
 export function StudentPortal({
   token,
   user,
+  helcimConfigured,
   onLogout,
   onBookLesson,
   onEnterStudioRoom,
   onOpenToolbox,
+  onUserUpdated,
 }: StudentPortalProps) {
   const [tab, setTab] = useState<'lessons' | 'games' | 'practice' | 'notes' | 'forum'>('games');
   const [portalAccess, setPortalAccess] = useState<PortalAccessStatus | null>(null);
@@ -81,6 +90,10 @@ export function StudentPortal({
   );
   const [prepaidCredits, setPrepaidCredits] = useState<PrepaidLessonCredit[]>(user.prepaidCredits || []);
   const [bookings, setBookings] = useState<BookingRecord[]>([]);
+  const [paymentSchedules, setPaymentSchedules] = useState<PaymentScheduleRecord[]>([]);
+  const [paymentTransactions, setPaymentTransactions] = useState<PaymentTransactionRecord[]>([]);
+  const [notifications, setNotifications] = useState<StudioNotification[]>([]);
+  const [bookingPolicies, setBookingPolicies] = useState<BookingPoliciesConfig | null>(null);
   const [toolboxSubmissions, setToolboxSubmissions] = useState<ToolboxVideoSubmission[]>([]);
   const [practiceLogs, setPracticeLogs] = useState<PracticeLogEntry[]>([]);
   const [studentReminderLogs, setStudentReminderLogs] = useState<ReminderLog[]>([]);
@@ -121,6 +134,34 @@ export function StudentPortal({
   const [bookingActionMsg, setBookingActionMsg] = useState('');
   const [bookingActionErr, setBookingActionErr] = useState('');
 
+  // Client Profile, Billing Address, Saved Helcim Card, Series & Payment Retry state
+  const [showProfileEditor, setShowProfileEditor] = useState(false);
+  const [editPhone, setEditPhone] = useState(user.phone || '');
+  const [editStreet, setEditStreet] = useState(user.address?.street || '');
+  const [editUnit, setEditUnit] = useState(user.address?.unit || '');
+  const [editCity, setEditCity] = useState(user.address?.city || '');
+  const [editState, setEditState] = useState(user.address?.state || '');
+  const [editPostalCode, setEditPostalCode] = useState(user.address?.postalCode || '');
+  const [editCountry, setEditCountry] = useState(user.address?.country || 'United States');
+  const [profileBusy, setProfileBusy] = useState(false);
+
+  const [cardUpdateOpen, setCardUpdateOpen] = useState(false);
+  const [cardCheckoutToken, setCardCheckoutToken] = useState('');
+  const [cardUpdateMode, setCardUpdateMode] = useState<'helcim_live' | 'helcim_preview' | null>(null);
+  const [cardNumber, setCardNumber] = useState('');
+  const [cardExpMonth, setCardExpMonth] = useState('09');
+  const [cardExpYear, setCardExpYear] = useState('2029');
+  const [cardName, setCardName] = useState(user.displayName);
+  const [cardBusy, setCardBusy] = useState(false);
+
+  const [retryingScheduleId, setRetryingScheduleId] = useState<string | null>(null);
+  const [seriesRescheduleId, setSeriesRescheduleId] = useState<string | null>(null);
+  const [seriesOpenSlots, setSeriesOpenSlots] = useState<string[]>([]);
+  const [seriesSlotsLoading, setSeriesSlotsLoading] = useState(false);
+  const [seriesNewTime, setSeriesNewTime] = useState('');
+  const [seriesConfirmCancelId, setSeriesConfirmCancelId] = useState<string | null>(null);
+  const [seriesBusy, setSeriesBusy] = useState(false);
+
   const upcomingDates = useMemo(() => {
     const list: { iso: string; label: string }[] = [];
     const base = new Date();
@@ -150,9 +191,26 @@ export function StudentPortal({
         setShowTourModal(true);
       }
       if (data.studioSmsNumber) setStudioSmsNumber(data.studioSmsNumber);
+      if (data.phone) {
+        setStudentPhone(data.phone);
+        setEditPhone(data.phone);
+      }
+      if (data.address) {
+        const a = data.address as StudentAddress;
+        setEditStreet(a.street || '');
+        setEditUnit(a.unit || '');
+        setEditCity(a.city || '');
+        setEditState(a.state || '');
+        setEditPostalCode(a.postalCode || '');
+        setEditCountry(a.country || 'United States');
+      }
       setSavedPaymentMethod(data.savedPaymentMethod || null);
       setPrepaidCredits(data.prepaidCredits || []);
       setBookings(data.bookings || []);
+      setPaymentSchedules(data.paymentSchedules || []);
+      setPaymentTransactions(data.paymentTransactions || []);
+      setNotifications(data.notifications || []);
+      setBookingPolicies(data.bookingPolicies || null);
       setToolboxSubmissions(data.toolboxSubmissions || []);
       setPracticeLogs(data.practiceLogs || []);
       setStudentReminderLogs(data.studentReminderLogs || []);
@@ -173,6 +231,16 @@ export function StudentPortal({
   useEffect(() => {
     void loadPortal();
   }, [loadPortal]);
+
+  useEffect(() => {
+    if (!helcimConfigured) return;
+    if (document.getElementById('helcim-checkout-script')) return;
+    const script = document.createElement('script');
+    script.id = 'helcim-checkout-script';
+    script.src = 'https://secure.helcim.com/js/checkout.js';
+    script.async = true;
+    document.body.appendChild(script);
+  }, [helcimConfigured]);
 
   useEffect(() => {
     if (!rescheduleTarget || !rescheduleDate) return;
@@ -289,6 +357,248 @@ export function StudentPortal({
       setBookingActionErr(err instanceof Error ? err.message : 'Unable to reschedule lesson.');
     } finally {
       setBookingActionBusy(false);
+    }
+  };
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setProfileBusy(true);
+    setBookingActionErr('');
+    setBookingActionMsg('');
+    try {
+      const res = await fetch('/api/student/profile', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          phone: editPhone,
+          address: {
+            street: editStreet,
+            unit: editUnit || undefined,
+            city: editCity,
+            state: editState,
+            postalCode: editPostalCode,
+            country: editCountry || 'United States',
+          },
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not save billing address & phone.');
+      if (data.user && onUserUpdated) onUserUpdated(data.user);
+      setStudentPhone(editPhone);
+      setShowProfileEditor(false);
+      setBookingActionMsg('Contact phone & billing address updated.');
+      await loadPortal();
+    } catch (err) {
+      setBookingActionErr(err instanceof Error ? err.message : 'Profile update failed.');
+    } finally {
+      setProfileBusy(false);
+    }
+  };
+
+  const confirmCardUpdateOnServer = useCallback(
+    async (
+      checkoutTokenVal: string,
+      helcimResponse?: unknown,
+      previewCardDetails?: {
+        cardNumber: string;
+        expMonth: string;
+        expYear: string;
+        cardholderName: string;
+      }
+    ) => {
+      const res = await fetch('/api/student/payment-method/confirm', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ checkoutToken: checkoutTokenVal, helcimResponse, previewCardDetails }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not update saved card.');
+      if (data.user && onUserUpdated) onUserUpdated(data.user);
+      setCardUpdateOpen(false);
+      setCardCheckoutToken('');
+      setCardUpdateMode(null);
+      setCardNumber('');
+      setBookingActionMsg('Saved Helcim card updated cleanly.');
+      await loadPortal();
+    },
+    [token, onUserUpdated, loadPortal]
+  );
+
+  useEffect(() => {
+    if (!cardCheckoutToken || cardUpdateMode !== 'helcim_live') return;
+    const handler = (event: Event) => {
+      const detail = (event as CustomEvent).detail;
+      if (detail?.status === 'APPROVED' || detail?.data?.status === 'APPROVED') {
+        setCardBusy(true);
+        void confirmCardUpdateOnServer(cardCheckoutToken, detail)
+          .catch((err) => setBookingActionErr(err instanceof Error ? err.message : 'Card verification failed.'))
+          .finally(() => {
+            setCardBusy(false);
+            window.removeHelcimPayModal?.();
+          });
+      } else if (detail?.status === 'HIDE' || detail?.status === 'DECLINED') {
+        setCardBusy(false);
+        setBookingActionErr('Helcim card verification was closed or declined.');
+      }
+    };
+    window.addEventListener('helcimPayResult', handler);
+    return () => window.removeEventListener('helcimPayResult', handler);
+  }, [cardCheckoutToken, cardUpdateMode, confirmCardUpdateOnServer]);
+
+  const handleStartCardUpdate = async () => {
+    setCardBusy(true);
+    setBookingActionErr('');
+    setBookingActionMsg('');
+    try {
+      const res = await fetch('/api/student/payment-method/initialize', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not initialize Helcim card update.');
+      setCardCheckoutToken(data.checkoutToken);
+      setCardUpdateMode(data.mode);
+      setCardUpdateOpen(true);
+      if (data.mode === 'helcim_live' && window.appendHelcimPayModal) {
+        window.appendHelcimPayModal(data.checkoutToken);
+      }
+    } catch (err) {
+      setBookingActionErr(err instanceof Error ? err.message : 'Unable to initialize Helcim.');
+    } finally {
+      setCardBusy(false);
+    }
+  };
+
+  const handleConfirmPreviewCard = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!cardCheckoutToken) return;
+    setCardBusy(true);
+    setBookingActionErr('');
+    try {
+      await confirmCardUpdateOnServer(cardCheckoutToken, undefined, {
+        cardNumber,
+        expMonth: cardExpMonth,
+        expYear: cardExpYear,
+        cardholderName: cardName,
+      });
+    } catch (err) {
+      setBookingActionErr(err instanceof Error ? err.message : 'Could not save card.');
+    } finally {
+      setCardBusy(false);
+    }
+  };
+
+  const handleRetrySchedule = async (scheduleId: string) => {
+    setRetryingScheduleId(scheduleId);
+    setBookingActionErr('');
+    setBookingActionMsg('');
+    try {
+      const res = await fetch(`/api/student/payment-schedules/${encodeURIComponent(scheduleId)}/retry`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Payment retry failed.');
+      setBookingActionMsg('Scheduled lesson payment succeeded via Helcim.');
+      await loadPortal();
+    } catch (err) {
+      setBookingActionErr(err instanceof Error ? err.message : 'Retry failed.');
+    } finally {
+      setRetryingScheduleId(null);
+    }
+  };
+
+  const handleMarkNotificationsRead = async () => {
+    try {
+      await fetch('/api/student/notifications/read', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleOpenSeriesReschedule = async (seriesId: string, nextBooking: BookingRecord) => {
+    setSeriesRescheduleId(seriesId);
+    setSeriesConfirmCancelId(null);
+    setSeriesNewTime('');
+    setSeriesSlotsLoading(true);
+    try {
+      const dur = durationFromBooking(nextBooking);
+      const r = await fetch(
+        `/api/availability?teacherId=${encodeURIComponent(nextBooking.teacherId)}&date=${encodeURIComponent(
+          nextBooking.date
+        )}&duration=${dur}`
+      );
+      const d = await r.json();
+      setSeriesOpenSlots(Array.isArray(d.slots) ? d.slots : []);
+    } catch {
+      setSeriesOpenSlots([]);
+    } finally {
+      setSeriesSlotsLoading(false);
+    }
+  };
+
+  const handleRescheduleSeries = async (seriesId: string) => {
+    if (!seriesNewTime) return;
+    setSeriesBusy(true);
+    setBookingActionErr('');
+    setBookingActionMsg('');
+    try {
+      const res = await fetch(`/api/student/series/${encodeURIComponent(seriesId)}/reschedule`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ newStartTime: seriesNewTime }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not move recurring weekly series.');
+      setSeriesRescheduleId(null);
+      setBookingActionMsg(
+        `Updated ${data.updatedCount || 0} future recurring lesson(s) to ${seriesNewTime} and shifted 24h billing schedules.`
+      );
+      await loadPortal();
+    } catch (err) {
+      setBookingActionErr(err instanceof Error ? err.message : 'Failed to reschedule recurring series.');
+    } finally {
+      setSeriesBusy(false);
+    }
+  };
+
+  const handleCancelSeries = async (seriesId: string) => {
+    setSeriesBusy(true);
+    setBookingActionErr('');
+    setBookingActionMsg('');
+    try {
+      const res = await fetch(`/api/student/series/${encodeURIComponent(seriesId)}/cancel`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not cancel recurring series.');
+      setSeriesConfirmCancelId(null);
+      setBookingActionMsg(
+        `Cancelled ${data.cancelledCount || 0} future recurring session(s) and their upcoming 24h charges.${
+          data.skippedWithinCutoffCount
+            ? ` ${data.skippedWithinCutoffCount} session(s) inside the 24h cutoff remained scheduled.`
+            : ''
+        }`
+      );
+      await loadPortal();
+    } catch (err) {
+      setBookingActionErr(err instanceof Error ? err.message : 'Unable to cancel series.');
+    } finally {
+      setSeriesBusy(false);
     }
   };
 
@@ -1028,6 +1338,39 @@ export function StudentPortal({
 
             {tab === 'lessons' && (
               <div className="space-y-6">
+                {notifications.some((n) => !n.read) && (
+                  <div className="bg-[#121216] border border-[#97ECFA] p-4 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-xs font-bold uppercase tracking-wider text-[#97ECFA]">
+                        Studio Account &amp; Billing Alerts ({notifications.filter((n) => !n.read).length} Unread)
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => void handleMarkNotificationsRead()}
+                        className="border border-white/25 px-3 py-1 text-[11px] font-bold text-[#DED3BE] hover:text-white cursor-pointer"
+                      >
+                        Mark All Read
+                      </button>
+                    </div>
+                    <div className="divide-y divide-white/10">
+                      {notifications
+                        .filter((n) => !n.read)
+                        .slice(0, 5)
+                        .map((n) => (
+                          <div key={n.id} className="py-2 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <div>
+                              <span className="font-bold text-white">{n.title}: </span>
+                              <span className="text-[#D4D4D8]">{n.message}</span>
+                            </div>
+                            <span className="font-mono text-[11px] text-[#A1A1AA] shrink-0">
+                              {new Date(n.createdAt).toLocaleString()}
+                            </span>
+                          </div>
+                        ))}
+                    </div>
+                  </div>
+                )}
+
                 {prepaidCredits.length > 0 && (
                   <div className="bg-[#121216] border border-[#97ECFA] p-5 space-y-3">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -1065,28 +1408,218 @@ export function StudentPortal({
                   </div>
                 )}
 
-                {/* Saved Helcim Card & 24h Billing Policy Banner */}
-                <div className="bg-[#121216] border border-white/15 p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
-                  <div className="space-y-1">
-                    <p className="text-xs font-bold uppercase tracking-wider text-[#97ECFA] flex items-center gap-1.5">
-                      <CreditCard className="w-3.5 h-3.5" />
-                      {savedPaymentMethod
-                        ? `Saved Card in Helcim: ${savedPaymentMethod.brand} •••• ${savedPaymentMethod.last4} (Exp ${savedPaymentMethod.expMonth}/${savedPaymentMethod.expYear})`
-                        : 'Helcim 24-Hour Policy & Weekly Billing'}
-                    </p>
-                    <p className="text-xs text-[#D4D4D8] max-w-3xl">
-                      Cancel or reschedule free more than 24 hours before any lesson. Free 15-minute consultations carry
-                      a $5.00 fee for no-shows or cancellations under 24 hours; recurring weekly slots require 24
-                      hours&rsquo; notice for complimentary changes.
-                    </p>
+                {/* Saved Helcim Card, Contact Info & Exact 24h Billing Policy Panel */}
+                <div className="bg-[#121216] border border-white/15 p-5 space-y-4">
+                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                    <div className="space-y-1.5">
+                      <p className="text-xs font-bold uppercase tracking-wider text-[#97ECFA] flex items-center gap-1.5">
+                        <CreditCard className="w-3.5 h-3.5" />
+                        {savedPaymentMethod
+                          ? `Saved Card in Helcim: ${savedPaymentMethod.brand} •••• ${savedPaymentMethod.last4} (Exp ${savedPaymentMethod.expMonth}/${savedPaymentMethod.expYear})`
+                          : 'Helcim Saved Card & Exact 24-Hour Billing'}
+                      </p>
+                      <p className="text-xs text-[#D4D4D8] max-w-3xl">
+                        Recurring appointments bill automatically via Helcim exactly{' '}
+                        <strong>{bookingPolicies?.cancellationCutoffHours ?? 24} hours</strong> before each individual
+                        lesson start time. Cancel or reschedule free more than{' '}
+                        <strong>{bookingPolicies?.rescheduleCutoffHours ?? 24} hours</strong> ahead; free 15-minute
+                        consultations carry a <strong>${bookingPolicies?.consultNoShowFeeUsd ?? 5}.00</strong> fee for
+                        no-shows or cancellations under {bookingPolicies?.cancellationCutoffHours ?? 24} hours.
+                      </p>
+                      {(editStreet || editPhone) && (
+                        <p className="text-[11px] font-mono text-[#DED3BE]">
+                          {editPhone ? `Phone: ${editPhone} · ` : ''}
+                          {editStreet
+                            ? `Billing: ${editStreet}${editUnit ? `, ${editUnit}` : ''}, ${editCity}, ${editState} ${editPostalCode}, ${editCountry}`
+                            : ''}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setShowProfileEditor((v) => !v)}
+                        className="border border-white/25 bg-[#09090B] px-3.5 py-2 text-xs font-bold text-[#DED3BE] hover:border-[#97ECFA] hover:text-white cursor-pointer"
+                      >
+                        {showProfileEditor ? 'Close Billing Address' : 'Edit Contact & Billing Address'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={cardBusy}
+                        onClick={() => void handleStartCardUpdate()}
+                        className="border border-[#97ECFA]/60 bg-[#09090B] px-3.5 py-2 text-xs font-bold text-[#97ECFA] hover:bg-[#97ECFA]/15 disabled:opacity-50 cursor-pointer"
+                      >
+                        {cardBusy ? 'Connecting...' : savedPaymentMethod ? 'Update Helcim Card' : 'Add Helcim Card'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onBookLesson()}
+                        className="bg-[#97ECFA] px-4 py-2 text-xs font-extrabold text-[#09090B] hover:bg-[#7DE2F4] cursor-pointer"
+                      >
+                        Schedule Additional Lesson
+                      </button>
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => onBookLesson()}
-                    className="bg-[#97ECFA] px-4 py-2 text-xs font-extrabold text-[#09090B] hover:bg-[#7DE2F4] shrink-0 cursor-pointer"
-                  >
-                    Schedule Additional Lesson
-                  </button>
+
+                  {showProfileEditor && (
+                    <form onSubmit={handleSaveProfile} className="border-t border-white/12 pt-4 space-y-3 text-xs">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                        <div>
+                          <label className="block text-[#D4D4D8] mb-1">Cell Phone (SMS Reminders)</label>
+                          <input
+                            required
+                            value={editPhone}
+                            onChange={(e) => setEditPhone(e.target.value)}
+                            className="w-full border border-white/20 bg-[#09090B] px-3 py-2 font-mono text-white"
+                            placeholder="(215) 555-0144"
+                          />
+                        </div>
+                        <div className="sm:col-span-2 lg:col-span-1">
+                          <label className="block text-[#D4D4D8] mb-1">Street Address</label>
+                          <input
+                            required
+                            value={editStreet}
+                            onChange={(e) => setEditStreet(e.target.value)}
+                            className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-white"
+                            placeholder="612 S Conestoga St"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[#D4D4D8] mb-1">Apt / Unit (Optional)</label>
+                          <input
+                            value={editUnit}
+                            onChange={(e) => setEditUnit(e.target.value)}
+                            className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-white"
+                            placeholder="Apt 2B"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[#D4D4D8] mb-1">City</label>
+                          <input
+                            required
+                            value={editCity}
+                            onChange={(e) => setEditCity(e.target.value)}
+                            className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-white"
+                          />
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <label className="block text-[#D4D4D8] mb-1">State</label>
+                            <input
+                              required
+                              value={editState}
+                              onChange={(e) => setEditState(e.target.value)}
+                              className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-white"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[#D4D4D8] mb-1">Postal Code</label>
+                            <input
+                              required
+                              value={editPostalCode}
+                              onChange={(e) => setEditPostalCode(e.target.value)}
+                              className="w-full border border-white/20 bg-[#09090B] px-3 py-2 font-mono text-white"
+                            />
+                          </div>
+                        </div>
+                        <div>
+                          <label className="block text-[#D4D4D8] mb-1">Country</label>
+                          <input
+                            required
+                            value={editCountry}
+                            onChange={(e) => setEditCountry(e.target.value)}
+                            className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-white"
+                          />
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="submit"
+                          disabled={profileBusy}
+                          className="bg-[#97ECFA] px-4 py-2 font-extrabold text-[#09090B] disabled:opacity-50 cursor-pointer"
+                        >
+                          {profileBusy ? 'Saving...' : 'Save Contact & Address'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setShowProfileEditor(false)}
+                          className="border border-white/20 px-3 py-2 text-[#D4D4D8] cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </form>
+                  )}
+
+                  {cardUpdateOpen && cardUpdateMode === 'helcim_preview' && (
+                    <form onSubmit={handleConfirmPreviewCard} className="border-t border-white/12 pt-4 space-y-3 text-xs">
+                      <p className="font-bold text-[#DED3BE]">
+                        Helcim Card Vault (Preview Checkout Mode — live HelcimPay modal opens when Helcim API token is configured)
+                      </p>
+                      <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                        <div className="sm:col-span-2">
+                          <label className="block text-[#D4D4D8] mb-1">Card Number</label>
+                          <input
+                            required
+                            value={cardNumber}
+                            onChange={(e) => setCardNumber(e.target.value)}
+                            className="w-full border border-white/20 bg-[#09090B] px-3 py-2 font-mono text-white"
+                            placeholder="4111 1111 1111 1111"
+                          />
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <label className="block text-[#D4D4D8] mb-1">Exp Month</label>
+                            <input
+                              required
+                              value={cardExpMonth}
+                              onChange={(e) => setCardExpMonth(e.target.value)}
+                              className="w-full border border-white/20 bg-[#09090B] px-3 py-2 font-mono text-white"
+                              placeholder="09"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[#D4D4D8] mb-1">Exp Year</label>
+                            <input
+                              required
+                              value={cardExpYear}
+                              onChange={(e) => setCardExpYear(e.target.value)}
+                              className="w-full border border-white/20 bg-[#09090B] px-3 py-2 font-mono text-white"
+                              placeholder="2029"
+                            />
+                          </div>
+                        </div>
+                        <div>
+                          <label className="block text-[#D4D4D8] mb-1">Cardholder Name</label>
+                          <input
+                            required
+                            value={cardName}
+                            onChange={(e) => setCardName(e.target.value)}
+                            className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-white"
+                          />
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="submit"
+                          disabled={cardBusy}
+                          className="bg-[#97ECFA] px-4 py-2 font-extrabold text-[#09090B] disabled:opacity-50 cursor-pointer"
+                        >
+                          {cardBusy ? 'Saving Card...' : 'Save Card to Helcim Profile'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCardUpdateOpen(false);
+                            setCardCheckoutToken('');
+                          }}
+                          className="border border-white/20 px-3 py-2 text-[#D4D4D8] cursor-pointer"
+                        >
+                          Close
+                        </button>
+                      </div>
+                    </form>
+                  )}
                 </div>
 
                 {bookingActionMsg && (
@@ -1100,6 +1633,143 @@ export function StudentPortal({
                     {bookingActionErr}
                   </p>
                 )}
+
+                {/* Active Recurring Weekly Series Manager */}
+                {(() => {
+                  const seriesGroups = new Map<string, BookingRecord[]>();
+                  for (const b of bookings) {
+                    if (b.recurringSeriesId && b.status === 'confirmed') {
+                      const arr = seriesGroups.get(b.recurringSeriesId) || [];
+                      arr.push(b);
+                      seriesGroups.set(b.recurringSeriesId, arr);
+                    }
+                  }
+                  const activeSeries = Array.from(seriesGroups.entries());
+                  if (activeSeries.length === 0) return null;
+                  return (
+                    <div className="bg-[#121216] border border-white/15 p-5 space-y-4">
+                      <div>
+                        <p className="text-xs font-bold uppercase tracking-wider text-[#DED3BE]">
+                          Recurring Weekly Lesson Series
+                        </p>
+                        <h3 className="font-display text-xl font-extrabold text-white">
+                          Manage Your Standing Weekly Time
+                        </h3>
+                      </div>
+                      <div className="space-y-3">
+                        {activeSeries.map(([sid, list]) => {
+                          const sorted = list.slice().sort((a, b) => a.date.localeCompare(b.date));
+                          const nextBk = sorted[0];
+                          return (
+                            <div key={sid} className="border border-white/12 bg-[#09090B] p-4 space-y-3">
+                              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                <div>
+                                  <p className="text-xs font-mono text-[#97ECFA] tabular-nums">
+                                    {sorted.length} upcoming session(s) · {nextBk.startTime} ({nextBk.timeZone || 'America/New_York'}) · {nextBk.format}
+                                  </p>
+                                  <p className="text-sm font-bold text-white">
+                                    {nextBk.serviceName} with {nextBk.teacherName} (Next: {nextBk.date})
+                                  </p>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleOpenSeriesReschedule(sid, nextBk)}
+                                    className="border border-white/25 px-3 py-1.5 text-xs font-bold text-[#DED3BE] hover:border-[#97ECFA] hover:text-white cursor-pointer"
+                                  >
+                                    Change Weekly Time
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setSeriesConfirmCancelId(seriesConfirmCancelId === sid ? null : sid)
+                                    }
+                                    className="border border-[#FCA5A5]/40 px-3 py-1.5 text-xs font-bold text-[#FCA5A5] hover:border-[#FCA5A5] cursor-pointer"
+                                  >
+                                    Cancel Future Series
+                                  </button>
+                                </div>
+                              </div>
+
+                              {seriesConfirmCancelId === sid && (
+                                <div className="border border-[#FCA5A5]/40 bg-[#121216] p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                                  <p className="text-[#D4D4D8]">
+                                    Cancel all future lessons in this recurring series beyond the 24-hour cutoff along
+                                    with their scheduled 24h charges?
+                                  </p>
+                                  <div className="flex items-center gap-2 shrink-0">
+                                    <button
+                                      type="button"
+                                      disabled={seriesBusy}
+                                      onClick={() => void handleCancelSeries(sid)}
+                                      className="bg-[#FCA5A5] text-[#09090B] px-3 py-1.5 font-extrabold cursor-pointer"
+                                    >
+                                      {seriesBusy ? 'Cancelling...' : 'Confirm Cancel Series'}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setSeriesConfirmCancelId(null)}
+                                      className="border border-white/20 px-3 py-1.5 text-[#D4D4D8] cursor-pointer"
+                                    >
+                                      Keep Series
+                                    </button>
+                                  </div>
+                                </div>
+                              )}
+
+                              {seriesRescheduleId === sid && (
+                                <div className="border border-[#97ECFA]/40 bg-[#121216] p-3 space-y-2.5 text-xs">
+                                  <div className="flex items-center justify-between">
+                                    <p className="font-bold text-[#97ECFA]">
+                                      Select New Weekly Time for Remaining Series Sessions
+                                    </p>
+                                    <button
+                                      type="button"
+                                      onClick={() => setSeriesRescheduleId(null)}
+                                      className="text-[#A1A1AA] hover:text-white cursor-pointer"
+                                    >
+                                      Close
+                                    </button>
+                                  </div>
+                                  {seriesSlotsLoading ? (
+                                    <p className="text-[#A1A1AA]">Checking open slots across weekly dates...</p>
+                                  ) : seriesOpenSlots.length === 0 ? (
+                                    <p className="text-[#A1A1AA]">No alternative open slots found for that weekday.</p>
+                                  ) : (
+                                    <div className="flex flex-wrap gap-1.5">
+                                      {seriesOpenSlots.map((slot) => (
+                                        <button
+                                          key={slot}
+                                          type="button"
+                                          onClick={() => setSeriesNewTime(slot)}
+                                          className={`border px-2.5 py-1 font-mono cursor-pointer ${
+                                            seriesNewTime === slot
+                                              ? 'border-[#97ECFA] bg-[#97ECFA] text-[#09090B] font-bold'
+                                              : 'border-white/20 text-white'
+                                          }`}
+                                        >
+                                          {slot}
+                                        </button>
+                                      ))}
+                                    </div>
+                                  )}
+                                  <button
+                                    type="button"
+                                    disabled={!seriesNewTime || seriesBusy}
+                                    onClick={() => void handleRescheduleSeries(sid)}
+                                    className="bg-[#97ECFA] px-4 py-1.5 font-extrabold text-[#09090B] disabled:opacity-40 cursor-pointer"
+                                  >
+                                    {seriesBusy ? 'Updating Series...' : 'Apply New Weekly Time'}
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 <div className="bg-[#121216] border border-white/15 p-6 sm:p-8">
                   <div className="mb-6">
@@ -1131,30 +1801,37 @@ export function StudentPortal({
                       {bookings.map((bk) => {
                         const isCancelled = bk.status === 'cancelled' || bk.status === 'no_show';
                         const isConsult = bk.serviceId === 'consult-15';
+                        const cutoffHrs = bookingPolicies?.rescheduleCutoffHours ?? 24;
                         const hrsLeft = hoursUntilBooking(bk);
                         const canReschedule =
-                          !isCancelled && hrsLeft > 24 && bk.paymentStatus !== 'charged_24h';
+                          !isCancelled && hrsLeft > cutoffHrs && bk.paymentStatus !== 'charged_24h';
                         const canCancel =
                           !isCancelled &&
                           bk.paymentStatus !== 'charged_24h' &&
-                          (hrsLeft > 24 || (isConsult && hrsLeft > 0));
+                          (hrsLeft > (bookingPolicies?.cancellationCutoffHours ?? 24) || (isConsult && hrsLeft > 0));
+
+                        const matchingSched = paymentSchedules.find(
+                          (s) => s.bookingId === bk.id || (bk.paymentScheduleId && s.id === bk.paymentScheduleId)
+                        );
 
                         let billingLabel = `$${bk.amountUsd} Paid`;
                         if (bk.paymentStatus === 'complimentary') billingLabel = 'Complimentary ($0)';
                         else if (bk.paymentStatus === 'cancelled_free') billingLabel = 'Cancelled Free (>24h)';
+                        else if (bk.paymentStatus === 'refunded') billingLabel = 'Refunded via Helcim';
                         else if (bk.paymentStatus === 'fee_charged_5')
                           billingLabel = '$5.00 No-Show / <24h Cancellation Fee Charged';
                         else if (bk.paymentStatus === 'card_on_file_scheduled')
                           billingLabel = isConsult
                             ? 'Card Verified on File ($0 to attend · $5 <24h/no-show)'
-                            : `$${bk.amountUsd} Card on File · Auto-Bill 24h Prior (Week ${bk.batchedWeekKey || ''})`;
+                            : `$${bk.amountUsd} Card on File · Exact 24h Auto-Bill (${
+                                matchingSched
+                                  ? new Date(matchingSched.scheduledChargeAt).toLocaleString()
+                                  : '24h prior to start'
+                              })`;
                         else if (bk.paymentStatus === 'charged_24h')
-                          billingLabel = `$${bk.amountUsd} Auto-Charged via Helcim${
-                            bk.chargedBatchBookingIds && bk.chargedBatchBookingIds.length > 1
-                              ? ` (${bk.chargedBatchBookingIds.length}-lesson Mon–Sun batch)`
-                              : ''
-                          }`;
-                        else if (bk.paymentStatus === 'charge_failed') billingLabel = 'Auto-Charge Needs Attention';
+                          billingLabel = `$${bk.amountUsd} Auto-Charged via Helcim 24h Prior`;
+                        else if (bk.paymentStatus === 'charge_failed')
+                          billingLabel = `Auto-Charge Failed${matchingSched?.lastError ? `: ${matchingSched.lastError}` : ''}`;
 
                         const bookingTypeLabel =
                           bk.bookingType === 'recurring_weekly'
@@ -1168,7 +1845,9 @@ export function StudentPortal({
                             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                               <div>
                                 <p className="text-xs font-mono text-[#DED3BE] tabular-nums">
-                                  {bk.date} · {bk.startTime} – {bk.endTime} · {bk.format} · {bookingTypeLabel}
+                                  {bk.date} · {bk.startTime} – {bk.endTime}
+                                  {bk.timeZone ? ` (${bk.timeZone})` : ''} · {bk.format} · {bookingTypeLabel}
+                                  {bk.confirmationNumber ? ` · #${bk.confirmationNumber}` : ''}
                                 </p>
                                 <h3
                                   className={`font-display text-xl font-bold ${
@@ -1179,7 +1858,9 @@ export function StudentPortal({
                                 </h3>
                                 <p className="text-xs text-[#A1A1AA]">
                                   with {bk.teacherName} ·{' '}
-                                  <span className="text-[#97ECFA]">{billingLabel}</span>
+                                  <span className={bk.paymentStatus === 'charge_failed' ? 'text-[#FCA5A5]' : 'text-[#97ECFA]'}>
+                                    {billingLabel}
+                                  </span>
                                 </p>
                                 {bk.rescheduledFrom && (
                                   <p className="text-[11px] text-[#A1A1AA] mt-0.5">
@@ -1189,6 +1870,17 @@ export function StudentPortal({
                               </div>
 
                               <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                {matchingSched && matchingSched.status === 'failed' && (
+                                  <button
+                                    type="button"
+                                    disabled={retryingScheduleId === matchingSched.id}
+                                    onClick={() => void handleRetrySchedule(matchingSched.id)}
+                                    className="bg-[#FCA5A5] text-[#09090B] px-3 py-2 text-xs font-extrabold cursor-pointer disabled:opacity-50"
+                                  >
+                                    {retryingScheduleId === matchingSched.id ? 'Retrying...' : 'Retry Payment Now'}
+                                  </button>
+                                )}
+
                                 {canReschedule && (
                                   <button
                                     type="button"
@@ -1353,6 +2045,115 @@ export function StudentPortal({
                     </div>
                   )}
                 </div>
+
+                {/* Exact 24-Hour Scheduled Charges & Helcim Payment Ledger */}
+                {(paymentSchedules.length > 0 || paymentTransactions.length > 0) && (
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <div className="bg-[#121216] border border-white/15 p-5 space-y-3">
+                      <div>
+                        <p className="text-xs font-bold uppercase tracking-wider text-[#97ECFA]">
+                          24-Hour Automated Billing Queue
+                        </p>
+                        <h3 className="font-display text-lg font-extrabold text-white">
+                          Scheduled Per-Appointment Charges
+                        </h3>
+                      </div>
+                      {paymentSchedules.length === 0 ? (
+                        <p className="text-xs text-[#A1A1AA]">No recurring 24-hour auto-charges scheduled.</p>
+                      ) : (
+                        <div className="divide-y divide-white/10 border-t border-white/10">
+                          {paymentSchedules.map((sched) => (
+                            <div key={sched.id} className="py-3 text-xs flex items-center justify-between gap-3">
+                              <div>
+                                <p className="font-bold text-white">
+                                  {sched.serviceName} ·{' '}
+                                  <span className="font-mono text-[#DED3BE]">
+                                    {sched.lessonDate} {sched.lessonStartTime}
+                                  </span>
+                                </p>
+                                <p className="text-[#A1A1AA] font-mono text-[11px]">
+                                  Bills 24h Prior: {new Date(sched.scheduledChargeAt).toLocaleString()} ({sched.timeZone})
+                                </p>
+                                {sched.lastError && <p className="text-[#FCA5A5] mt-0.5">{sched.lastError}</p>}
+                              </div>
+                              <div className="text-right shrink-0 space-y-1">
+                                <p className="font-mono font-bold text-white tabular-nums">
+                                  ${sched.amountUsd.toFixed(2)}
+                                </p>
+                                <p
+                                  className={`font-mono text-[11px] uppercase ${
+                                    sched.status === 'paid'
+                                      ? 'text-[#86EFAC]'
+                                      : sched.status === 'failed'
+                                      ? 'text-[#FCA5A5]'
+                                      : sched.status === 'cancelled' || sched.status === 'refunded'
+                                      ? 'text-[#A1A1AA]'
+                                      : 'text-[#97ECFA]'
+                                  }`}
+                                >
+                                  {sched.status}
+                                </p>
+                                {sched.status === 'failed' && (
+                                  <button
+                                    type="button"
+                                    disabled={retryingScheduleId === sched.id}
+                                    onClick={() => void handleRetrySchedule(sched.id)}
+                                    className="bg-[#FCA5A5] text-[#09090B] px-2.5 py-1 font-extrabold cursor-pointer"
+                                  >
+                                    Retry
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="bg-[#121216] border border-white/15 p-5 space-y-3">
+                      <div>
+                        <p className="text-xs font-bold uppercase tracking-wider text-[#DED3BE]">
+                          Helcim Payment History
+                        </p>
+                        <h3 className="font-display text-lg font-extrabold text-white">
+                          Transactions, Credits &amp; Refunds
+                        </h3>
+                      </div>
+                      {paymentTransactions.length === 0 ? (
+                        <p className="text-xs text-[#A1A1AA]">No Helcim payment transactions recorded yet.</p>
+                      ) : (
+                        <div className="divide-y divide-white/10 border-t border-white/10">
+                          {paymentTransactions.slice(0, 20).map((tx) => (
+                            <div key={tx.id} className="py-3 text-xs flex items-center justify-between gap-3">
+                              <div>
+                                <p className="font-bold text-white">{tx.serviceName}</p>
+                                <p className="text-[11px] font-mono text-[#A1A1AA]">
+                                  {new Date(tx.createdAt).toLocaleString()} · {tx.type} · Ref {tx.helcimTransactionId}
+                                </p>
+                              </div>
+                              <div className="text-right shrink-0">
+                                <p className="font-mono font-bold text-white tabular-nums">
+                                  {tx.type === 'refund' ? '-' : ''}${tx.amountUsd.toFixed(2)}
+                                </p>
+                                <p
+                                  className={`font-mono text-[11px] uppercase ${
+                                    tx.status === 'succeeded' || tx.status === 'verified'
+                                      ? 'text-[#86EFAC]'
+                                      : tx.status === 'failed'
+                                      ? 'text-[#FCA5A5]'
+                                      : 'text-[#DED3BE]'
+                                  }`}
+                                >
+                                  {tx.status}
+                                </p>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 

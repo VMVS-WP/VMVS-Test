@@ -11,6 +11,7 @@ import {
   UserCheck,
   Video,
 } from 'lucide-react';
+import { DEFAULT_PUBLIC_SERVICES, DEFAULT_PUBLIC_TEACHERS } from '../data/defaultStudioData.ts';
 import type { AuthUser, BookingRecord, ServiceItem } from '../types.ts';
 import type { PublicTeacher } from './PublicWebsite.tsx';
 import { AlwaysAStudentModal } from './AlwaysAStudentModal.tsx';
@@ -49,9 +50,12 @@ export function BookingFlow({
   onAuthenticatedFromBooking,
   onOpenStudentPortal,
 }: BookingFlowProps) {
+  const serviceList = services.length > 0 ? services : DEFAULT_PUBLIC_SERVICES;
+  const teacherList = teachers.length > 0 ? teachers : DEFAULT_PUBLIC_TEACHERS;
+
   const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(1);
-  const [serviceId, setServiceId] = useState(initialServiceId || services[1]?.id || services[0]?.id || '');
-  const [teacherId, setTeacherId] = useState(initialTeacherId || teachers[0]?.id || 'alize');
+  const [serviceId, setServiceId] = useState(initialServiceId || serviceList[1]?.id || serviceList[0]?.id || 'voice-60');
+  const [teacherId, setTeacherId] = useState(initialTeacherId || teacherList[0]?.id || 'alize');
   const [format, setFormat] = useState<'online' | 'in-person'>('online');
   const [bookingType, setBookingType] = useState<'a_la_carte' | 'pack_5' | 'recurring_weekly'>('a_la_carte');
   const [selectedCreditId, setSelectedCreditId] = useState<string>('');
@@ -89,10 +93,19 @@ export function BookingFlow({
   const [studentPhone, setStudentPhone] = useState(user?.phone || '');
   const [accountPassword, setAccountPassword] = useState('');
   const [street, setStreet] = useState(user?.address?.street || '');
+  const [unit, setUnit] = useState(user?.address?.unit || '');
   const [city, setCity] = useState(user?.address?.city || '');
   const [stateCode, setStateCode] = useState(user?.address?.state || '');
   const [postalCode, setPostalCode] = useState(user?.address?.postalCode || '');
+  const [country, setCountry] = useState(user?.address?.country || 'United States');
   const [notes, setNotes] = useState('');
+  const [recurringConsentAccepted, setRecurringConsentAccepted] = useState(false);
+
+  // Inline Sign-In for existing clients without losing booking state
+  const [showInlineLogin, setShowInlineLogin] = useState(false);
+  const [inlineLoginEmail, setInlineLoginEmail] = useState('');
+  const [inlineLoginPassword, setInlineLoginPassword] = useState('');
+  const [inlineLoginBusy, setInlineLoginBusy] = useState(false);
 
   // Masked Helcim Preview Card Vault state (never transmits raw full PAN/CVV)
   const [cardBrand, setCardBrand] = useState<'Visa' | 'Mastercard' | 'Amex' | 'Discover'>('Visa');
@@ -117,11 +130,11 @@ export function BookingFlow({
   const [confirmedCreditsGranted, setConfirmedCreditsGranted] = useState<number>(0);
   const [showAlwaysModal, setShowAlwaysModal] = useState(false);
 
-  const selectedService = services.find((s) => s.id === serviceId) || services[0];
-  const eligibleTeachers = teachers.filter(
+  const selectedService = serviceList.find((s) => s.id === serviceId) || serviceList[0];
+  const eligibleTeachers = teacherList.filter(
     (t) => !selectedService || selectedService.teacherIds.includes(t.id)
   );
-  const selectedTeacher = teachers.find((t) => t.id === teacherId) || eligibleTeachers[0] || teachers[0];
+  const selectedTeacher = teacherList.find((t) => t.id === teacherId) || eligibleTeachers[0] || teacherList[0];
   const isConsult = selectedService?.id === 'consult-15' || selectedService?.priceUsd === 0;
   const isConsultWithCard = Boolean(selectedService?.requiresCardOnFile) || isConsult;
   const canBeDiscounted = Boolean(selectedService?.recurringPriceUsd && selectedService.priceUsd > 0);
@@ -204,9 +217,11 @@ export function BookingFlow({
       if (!studentEmail) setStudentEmail(user.email || '');
       if (!studentPhone && user.phone) setStudentPhone(user.phone);
       if (!street && user.address?.street) setStreet(user.address.street);
+      if (!unit && user.address?.unit) setUnit(user.address.unit);
       if (!city && user.address?.city) setCity(user.address.city);
       if (!stateCode && user.address?.state) setStateCode(user.address.state);
       if (!postalCode && user.address?.postalCode) setPostalCode(user.address.postalCode);
+      if (!country && user.address?.country) setCountry(user.address.country);
     }
   }, [user]);
 
@@ -219,7 +234,7 @@ export function BookingFlow({
         selectedDate
       )}&duration=${selectedService.durationMinutes}`
     )
-      .then((r) => r.json())
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
       .then((data) => {
         setSlots(Array.isArray(data.slots) ? data.slots : []);
       })
@@ -303,14 +318,53 @@ export function BookingFlow({
     return () => window.removeEventListener('helcimPayResult', handler);
   }, [checkoutState.checkoutToken]);
 
+  const handleInlineLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setInlineLoginBusy(true);
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: inlineLoginEmail, password: inlineLoginPassword }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Sign in failed.');
+      if (data.token && data.user && onAuthenticatedFromBooking) {
+        onAuthenticatedFromBooking(data.token, data.user);
+      }
+      setStudentName(data.user.displayName || `${data.user.firstName} ${data.user.lastName || ''}`.trim());
+      setStudentEmail(data.user.email || '');
+      if (data.user.phone) setStudentPhone(data.user.phone);
+      if (data.user.address) {
+        setStreet(data.user.address.street || '');
+        setUnit(data.user.address.unit || '');
+        setCity(data.user.address.city || '');
+        setStateCode(data.user.address.state || '');
+        setPostalCode(data.user.address.postalCode || '');
+        setCountry(data.user.address.country || 'United States');
+      }
+      setShowInlineLogin(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to sign in.');
+    } finally {
+      setInlineLoginBusy(false);
+    }
+  };
+
   const handleInitializePayment = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    if ((effectiveBookingType === 'recurring_weekly' || isConsultWithCard) && !recurringConsentAccepted) {
+      setError('Please check the authorization box to save your card in Helcim and confirm the 24-hour billing policy.');
+      return;
+    }
     setProcessing(true);
     try {
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
       if (authToken) headers.Authorization = `Bearer ${authToken}`;
 
+      const hasAddress = Boolean(street.trim() && city.trim() && stateCode.trim() && postalCode.trim());
       const res = await fetch('/api/payments/helcim/initialize', {
         method: 'POST',
         headers,
@@ -321,10 +375,10 @@ export function BookingFlow({
           studentEmail,
           studentPhone,
           password: accountPassword || undefined,
-          address:
-            effectiveBookingType === 'recurring_weekly'
-              ? { street, city, state: stateCode, postalCode }
-              : undefined,
+          address: hasAddress
+            ? { street, unit: unit || undefined, city, state: stateCode, postalCode, country }
+            : undefined,
+          recurringConsentAccepted,
           format: effectiveFormat,
           date: selectedDate,
           startTime: selectedTime,
@@ -422,7 +476,7 @@ export function BookingFlow({
                     1. Choose Your Session Length
                   </h2>
                   <div className="divide-y divide-white/12 border-y border-white/12 mb-6">
-                    {services.map((srv) => {
+                    {serviceList.map((srv) => {
                       const active = srv.id === serviceId;
                       const singleShown = getRateFor(srv, effectiveFormat, false);
                       const discShown = getRateFor(srv, effectiveFormat, true);
@@ -432,7 +486,7 @@ export function BookingFlow({
                           type="button"
                           onClick={() => setServiceId(srv.id)}
                           className={`w-full text-left py-4 px-4 flex items-center justify-between gap-4 transition-colors cursor-pointer ${
-                            active ? 'bg-[#97ECFA]/15 border-l-2 border-[#97ECFA]' : 'hover:bg-white/5'
+                            active ? 'bg-[#97ECFA]/15 border border-[#97ECFA]' : 'hover:bg-white/5'
                           }`}
                         >
                           <div>
@@ -680,7 +734,13 @@ export function BookingFlow({
                           </div>
                           <p className="text-xs text-[#A1A1AA]">{t.specialties.slice(0, 3).join(' · ')}</p>
                           <p className="text-[11px] font-bold text-[#DED3BE] mt-2">
-                            {isOnlineOnly ? 'Online Studio Only' : 'In-Person West Philly & Online'}
+                            {t.id === 'alize'
+                              ? 'In-Person West Philly & Online · Ages 15+ (By Audition Only)'
+                              : t.id === 'alan'
+                              ? 'Online Studio Only · All Ages & All Levels Welcome'
+                              : isOnlineOnly
+                              ? 'Online Studio Only'
+                              : 'In-Person West Philly & Online'}
                           </p>
                         </button>
                       );
@@ -1106,86 +1166,139 @@ export function BookingFlow({
                       </div>
                     </div>
                   ) : (
-                    <form onSubmit={handleInitializePayment} className="space-y-4 text-sm">
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div>
-                          <label className="block text-xs font-medium text-[#D4D4D8] mb-1">
-                            Student Full Name *
-                          </label>
-                          <input
-                            required
-                            value={studentName}
-                            onChange={(e) => setStudentName(e.target.value)}
-                            className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-white focus:border-[#97ECFA] focus:outline-none"
-                            placeholder="Maya Reynolds"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-xs font-medium text-[#D4D4D8] mb-1">
-                            Student Email *
-                          </label>
-                          <input
-                            required
-                            type="email"
-                            value={studentEmail}
-                            onChange={(e) => setStudentEmail(e.target.value)}
-                            className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-white focus:border-[#97ECFA] focus:outline-none"
-                            placeholder="maya@example.com"
-                          />
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div>
-                          <label className="block text-xs font-medium text-[#D4D4D8] mb-1">
-                            Cell Phone {requiresCardVerify ? '* (for 1h SMS reminders)' : '(Recommended — 1h SMS reminders)'}
-                          </label>
-                          <input
-                            required={requiresCardVerify}
-                            value={studentPhone}
-                            onChange={(e) => setStudentPhone(e.target.value)}
-                            className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-white focus:border-[#97ECFA] focus:outline-none"
-                            placeholder="(215) 555-0144"
-                          />
-                        </div>
-
-                        {(effectiveBookingType === 'recurring_weekly' ||
-                          (effectiveBookingType === 'pack_5' && !isUsingCredit)) &&
-                          !user && (
-                            <div>
-                              <label className="block text-xs font-medium text-[#D4D4D8] mb-1">
-                                Create Portal Password *
-                              </label>
+                    <div className="space-y-4">
+                      {!user && (
+                        <div className="border border-white/15 bg-[#09090B] p-4 space-y-3 text-xs">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-[#D4D4D8]">
+                              Already have a Vocal Mastery client account? Sign in right here without losing your slot.
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setShowInlineLogin((v) => !v)}
+                              className="border border-[#97ECFA] px-3 py-1 font-bold text-[#97ECFA] hover:bg-[#97ECFA]/15 cursor-pointer"
+                            >
+                              {showInlineLogin ? 'Register New Account Instead' : 'Sign In Existing Client'}
+                            </button>
+                          </div>
+                          {showInlineLogin && (
+                            <form onSubmit={handleInlineLogin} className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-white/10">
                               <input
                                 required
+                                type="email"
+                                value={inlineLoginEmail}
+                                onChange={(e) => setInlineLoginEmail(e.target.value)}
+                                placeholder="Account Email"
+                                className="border border-white/20 bg-[#121216] px-2.5 py-1.5 text-white"
+                              />
+                              <input
+                                required
+                                type="password"
+                                value={inlineLoginPassword}
+                                onChange={(e) => setInlineLoginPassword(e.target.value)}
+                                placeholder="Password"
+                                className="border border-white/20 bg-[#121216] px-2.5 py-1.5 text-white"
+                              />
+                              <button
+                                type="submit"
+                                disabled={inlineLoginBusy}
+                                className="bg-[#97ECFA] text-[#09090B] font-extrabold py-1.5 cursor-pointer"
+                              >
+                                {inlineLoginBusy ? 'Signing In...' : 'Sign In & Prefill'}
+                              </button>
+                            </form>
+                          )}
+                        </div>
+                      )}
+
+                      <form onSubmit={handleInitializePayment} className="space-y-4 text-sm">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          <div>
+                            <label className="block text-xs font-medium text-[#D4D4D8] mb-1">
+                              Student Full Name *
+                            </label>
+                            <input
+                              required
+                              value={studentName}
+                              onChange={(e) => setStudentName(e.target.value)}
+                              className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-white focus:border-[#97ECFA] focus:outline-none"
+                              placeholder="Maya Reynolds"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-medium text-[#D4D4D8] mb-1">
+                              Student Email *
+                            </label>
+                            <input
+                              required
+                              type="email"
+                              value={studentEmail}
+                              onChange={(e) => setStudentEmail(e.target.value)}
+                              className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-white focus:border-[#97ECFA] focus:outline-none"
+                              placeholder="maya@example.com"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          <div>
+                            <label className="block text-xs font-medium text-[#D4D4D8] mb-1">
+                              Cell Phone * (for 1h SMS reminders)
+                            </label>
+                            <input
+                              required
+                              value={studentPhone}
+                              onChange={(e) => setStudentPhone(e.target.value)}
+                              className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-white focus:border-[#97ECFA] focus:outline-none"
+                              placeholder="(215) 555-0144"
+                            />
+                          </div>
+
+                          {!user && (
+                            <div>
+                              <label className="block text-xs font-medium text-[#D4D4D8] mb-1">
+                                Create Client Portal Password {(effectiveBookingType === 'recurring_weekly' || (effectiveBookingType === 'pack_5' && !isUsingCredit)) ? '*' : '(Recommended)'}
+                              </label>
+                              <input
+                                required={effectiveBookingType === 'recurring_weekly' || (effectiveBookingType === 'pack_5' && !isUsingCredit)}
                                 type="password"
                                 minLength={6}
                                 value={accountPassword}
                                 onChange={(e) => setAccountPassword(e.target.value)}
                                 className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-white focus:border-[#97ECFA] focus:outline-none"
-                                placeholder="Min 6 characters (access credits & reschedules)"
+                                placeholder="Min 6 chars (reschedules, notes & portal)"
                               />
                             </div>
                           )}
-                      </div>
+                        </div>
 
-                      {effectiveBookingType === 'recurring_weekly' && (
                         <div className="border border-white/15 bg-[#09090B] p-4 space-y-3">
                           <p className="text-xs font-bold text-[#97ECFA] flex items-center gap-1.5">
                             <UserCheck className="w-3.5 h-3.5" />
                             Billing &amp; Registration Street Address *
                           </p>
-                          <div>
-                            <label className="block text-xs text-[#D4D4D8] mb-1">Street Address *</label>
-                            <input
-                              required
-                              value={street}
-                              onChange={(e) => setStreet(e.target.value)}
-                              className="w-full border border-white/20 bg-[#121216] px-3 py-2 text-white focus:border-[#97ECFA] focus:outline-none"
-                              placeholder="612 S. Conestoga St."
-                            />
-                          </div>
                           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div className="sm:col-span-2">
+                              <label className="block text-xs text-[#D4D4D8] mb-1">Street Address *</label>
+                              <input
+                                required
+                                value={street}
+                                onChange={(e) => setStreet(e.target.value)}
+                                className="w-full border border-white/20 bg-[#121216] px-3 py-2 text-white focus:border-[#97ECFA] focus:outline-none"
+                                placeholder="612 S. Conestoga St."
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-xs text-[#D4D4D8] mb-1">Apt / Unit</label>
+                              <input
+                                value={unit}
+                                onChange={(e) => setUnit(e.target.value)}
+                                className="w-full border border-white/20 bg-[#121216] px-3 py-2 text-white focus:border-[#97ECFA] focus:outline-none"
+                                placeholder="Apt 2B"
+                              />
+                            </div>
+                          </div>
+                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                             <div>
                               <label className="block text-xs text-[#D4D4D8] mb-1">City *</label>
                               <input
@@ -1212,88 +1325,114 @@ export function BookingFlow({
                                 required
                                 value={postalCode}
                                 onChange={(e) => setPostalCode(e.target.value)}
-                                className="w-full border border-white/20 bg-[#121216] px-3 py-2 text-white focus:border-[#97ECFA] focus:outline-none"
+                                className="w-full border border-white/20 bg-[#121216] px-3 py-2 font-mono text-white focus:border-[#97ECFA] focus:outline-none"
                                 placeholder="19143"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-xs text-[#D4D4D8] mb-1">Country *</label>
+                              <input
+                                required
+                                value={country}
+                                onChange={(e) => setCountry(e.target.value)}
+                                className="w-full border border-white/20 bg-[#121216] px-3 py-2 text-white focus:border-[#97ECFA] focus:outline-none"
+                                placeholder="United States"
                               />
                             </div>
                           </div>
                         </div>
-                      )}
 
-                      <div>
-                        <label className="block text-xs font-medium text-[#D4D4D8] mb-1">
-                          Vocal Goals / Repertoire Notes
-                        </label>
-                        <textarea
-                          rows={2}
-                          value={notes}
-                          onChange={(e) => setNotes(e.target.value)}
-                          className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-white focus:border-[#97ECFA] focus:outline-none"
-                          placeholder="Tell your teacher what genres (classical, opera, pop, rock, musical theatre) or goals you are working on..."
-                        />
-                      </div>
-
-                      <div className="border border-white/15 bg-[#09090B] p-4 flex items-start gap-3 text-xs text-[#D4D4D8]">
-                        <ShieldCheck className="w-4 h-4 text-[#97ECFA] shrink-0 mt-0.5" />
                         <div>
-                          <p className="font-bold text-white">
-                            {isUsingCredit
-                              ? 'Redeeming 1 Prepaid 5-Lesson Pack Credit ($0.00 Due)'
-                              : isConsultWithCard
-                              ? 'Mandatory Card on File · $0.00 Consultation ($5.00 No-Show / <24h Fee)'
-                              : effectiveBookingType === 'recurring_weekly'
-                              ? 'Helcim Card Verification · 24-Hour Policy'
-                              : effectiveBookingType === 'pack_5'
-                              ? `5-Lesson Upfront Helcim Pre-Payment ($${discountedUnitRate}/lesson × 5 = $${totalPackPrice})`
-                              : 'Secured by Helcim Credit Card Pre-Payment'}
-                          </p>
-                          <p className="mt-0.5 text-[#A1A1AA] leading-relaxed">
-                            {isUsingCredit
-                              ? 'This session deducts 1 credit from your existing 5-lesson pack balance with zero charge.'
-                              : isConsultWithCard
-                              ? 'Your card is verified in Helcim with $0.00 charged today. A $5.00 cancellation fee is charged only for a no-show or cancellation with less than 24 hours’ notice.'
-                              : effectiveBookingType === 'recurring_weekly'
-                              ? 'Nothing is charged today. Log in anytime more than 24 hours before your lesson to cancel or reschedule free.'
-                              : effectiveBookingType === 'pack_5'
-                              ? `Paying upfront unlocks the recurring discount ($${discountedUnitRate}/lesson ${effectiveFormat}) with zero weekly lock-in. Unscheduled pack lessons remain stored in your Student Portal.`
-                              : `Full ${effectiveFormat} single-lesson rate ($${singleUnitRate}) pre-payment via Helcim reserves your teacher’s calendar slot immediately.`}
-                          </p>
+                          <label className="block text-xs font-medium text-[#D4D4D8] mb-1">
+                            Vocal Goals / Repertoire Notes
+                          </label>
+                          <textarea
+                            rows={2}
+                            value={notes}
+                            onChange={(e) => setNotes(e.target.value)}
+                            className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-white focus:border-[#97ECFA] focus:outline-none"
+                            placeholder="Tell your teacher what genres (classical, opera, pop, rock, musical theatre) or goals you are working on..."
+                          />
                         </div>
-                      </div>
 
-                      {error && (
-                        <p className="text-xs text-[#FCA5A5] bg-[#7F1D1D]/30 border border-[#DC2626]/40 p-2.5">
-                          {error}
-                        </p>
-                      )}
+                        <div className="border border-white/15 bg-[#09090B] p-4 flex items-start gap-3 text-xs text-[#D4D4D8]">
+                          <ShieldCheck className="w-4 h-4 text-[#97ECFA] shrink-0 mt-0.5" />
+                          <div className="space-y-2">
+                            <p className="font-bold text-white">
+                              {isUsingCredit
+                                ? 'Redeeming 1 Prepaid 5-Lesson Pack Credit ($0.00 Due)'
+                                : isConsultWithCard
+                                ? 'Mandatory Card on File · $0.00 Consultation ($5.00 No-Show / <24h Fee)'
+                                : effectiveBookingType === 'recurring_weekly'
+                                ? 'Helcim Card Verification · Exact 24-Hour Per-Appointment Billing'
+                                : effectiveBookingType === 'pack_5'
+                                ? `5-Lesson Upfront Helcim Pre-Payment ($${discountedUnitRate}/lesson × 5 = $${totalPackPrice})`
+                                : 'Secured by Helcim Credit Card Pre-Payment'}
+                            </p>
+                            <p className="text-[#A1A1AA] leading-relaxed">
+                              {isUsingCredit
+                                ? 'This session deducts 1 credit from your existing 5-lesson pack balance with zero charge.'
+                                : isConsultWithCard
+                                ? 'Your card is verified in Helcim with $0.00 charged today. A $5.00 cancellation fee applies only for a no-show or cancellation with less than 24 hours’ notice.'
+                                : effectiveBookingType === 'recurring_weekly'
+                                ? `Nothing is charged today. Each weekly lesson bills automatically to your saved Helcim card exactly 24 hours before that appointment starts. Cancel or reschedule free more than 24 hours ahead.`
+                                : effectiveBookingType === 'pack_5'
+                                ? `Paying upfront unlocks the recurring discount ($${discountedUnitRate}/lesson ${effectiveFormat}) with zero weekly lock-in.`
+                                : `Full ${effectiveFormat} single-lesson rate ($${singleUnitRate}) pre-payment via Helcim reserves your teacher’s calendar slot immediately.`}
+                            </p>
+                            {(effectiveBookingType === 'recurring_weekly' || isConsultWithCard) && (
+                              <label className="flex items-start gap-2.5 text-white font-medium cursor-pointer pt-1">
+                                <input
+                                  type="checkbox"
+                                  required
+                                  checked={recurringConsentAccepted}
+                                  onChange={(e) => setRecurringConsentAccepted(e.target.checked)}
+                                  className="mt-0.5"
+                                />
+                                <span>
+                                  {isConsultWithCard
+                                    ? 'I authorize Vocal Mastery Voice Studio to keep this card on file in Helcim and charge a $5.00 fee only if I miss or cancel with less than 24 hours’ notice.'
+                                    : `I authorize Vocal Mastery Voice Studio to save this card in Helcim and charge $${discountedUnitRate}.00 automatically exactly 24 hours prior to each scheduled weekly lesson unless cancelled or rescheduled >24 hours ahead.`}
+                                </span>
+                              </label>
+                            )}
+                          </div>
+                        </div>
 
-                      <div className="flex items-center gap-3 pt-2">
-                        <button
-                          type="button"
-                          onClick={() => setStep(3)}
-                          className="border border-white/20 px-4 py-2.5 text-sm text-[#D4D4D8] cursor-pointer"
-                        >
-                          Back
-                        </button>
-                        <button
-                          type="submit"
-                          disabled={processing}
-                          className="bg-[#97ECFA] px-6 py-2.5 text-sm font-extrabold text-[#09090B] hover:bg-[#75E2F5] disabled:opacity-50 cursor-pointer"
-                        >
-                          {processing
-                            ? 'Connecting to Helcim...'
-                            : isUsingCredit
-                            ? 'Confirm Booking Using 1 Credit ($0.00)'
-                            : isConsultWithCard
-                            ? 'Continue to Helcim Card Verification ($0.00)'
-                            : effectiveBookingType === 'recurring_weekly'
-                            ? `Register & Save Card with Helcim ($${discountedUnitRate}.00/wk)`
-                            : effectiveBookingType === 'pack_5'
-                            ? `Pre-Pay 5-Lesson Pack ($${totalPackPrice}.00) with Helcim`
-                            : `Pre-Pay $${singleUnitRate}.00 with Helcim`}
-                        </button>
-                      </div>
-                    </form>
+                        {error && (
+                          <p className="text-xs text-[#FCA5A5] bg-[#7F1D1D]/30 border border-[#DC2626]/40 p-2.5">
+                            {error}
+                          </p>
+                        )}
+
+                        <div className="flex items-center gap-3 pt-2">
+                          <button
+                            type="button"
+                            onClick={() => setStep(3)}
+                            className="border border-white/20 px-4 py-2.5 text-sm text-[#D4D4D8] cursor-pointer"
+                          >
+                            Back
+                          </button>
+                          <button
+                            type="submit"
+                            disabled={processing}
+                            className="bg-[#97ECFA] px-6 py-2.5 text-sm font-extrabold text-[#09090B] hover:bg-[#75E2F5] disabled:opacity-50 cursor-pointer"
+                          >
+                            {processing
+                              ? 'Connecting to Helcim...'
+                              : isUsingCredit
+                              ? 'Confirm Booking Using 1 Credit ($0.00)'
+                              : isConsultWithCard
+                              ? 'Continue to Helcim Card Verification ($0.00)'
+                              : effectiveBookingType === 'recurring_weekly'
+                              ? `Register & Save Card with Helcim ($${discountedUnitRate}.00/wk)`
+                              : effectiveBookingType === 'pack_5'
+                              ? `Pre-Pay 5-Lesson Pack ($${totalPackPrice}.00) with Helcim`
+                              : `Pre-Pay $${singleUnitRate}.00 with Helcim`}
+                          </button>
+                        </div>
+                      </form>
+                    </div>
                   )}
                 </div>
               )}
@@ -1309,6 +1448,15 @@ export function BookingFlow({
                         ? `Weekly Recurring Series Confirmed (${confirmedList.length} Weeks)`
                         : 'Session Confirmed'}
                     </h2>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 border border-white/15 bg-[#09090B] px-4 py-3 text-xs font-mono">
+                    <span className="text-[#97ECFA] font-bold">
+                      Confirmation #: {confirmedBooking.confirmationNumber || confirmedBooking.id}
+                    </span>
+                    <span className="text-[#DED3BE]">
+                      Timezone: {confirmedBooking.timeZone || 'America/New_York'}
+                    </span>
                   </div>
 
                   <p className="text-sm text-[#D4D4D8]">
@@ -1342,7 +1490,7 @@ export function BookingFlow({
                       <p className="font-bold text-[#97ECFA] uppercase tracking-wider">
                         {confirmedBooking.bookingType === 'pack_5'
                           ? 'Booked 5-Pack Lesson Dates (Paid Upfront)'
-                          : 'Reserved Weekly Dates & Card Status'}
+                          : 'Reserved Weekly Dates & Exact 24h Card Billing'}
                       </p>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         {confirmedList.map((bk) => (
@@ -1355,7 +1503,7 @@ export function BookingFlow({
                                 ? `$${bk.amountUsd} Paid Upfront`
                                 : bk.paymentStatus === 'charged_24h'
                                 ? 'Charged (within 24h)'
-                                : 'Card on file (24h auto)'}
+                                : 'Billed 24h before start'}
                             </span>
                           </div>
                         ))}

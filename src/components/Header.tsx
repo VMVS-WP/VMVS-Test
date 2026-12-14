@@ -11,9 +11,11 @@ interface HeaderProps {
 }
 
 export function Header({ currentView, user, onNavigate, onOpenAuth }: HeaderProps) {
+  const isFacultyOrAdmin = user?.role === 'teacher' || user?.role === 'owner' || user?.role === 'admin';
+
   const handlePortalClick = () => {
     if (user) {
-      onNavigate(user.role === 'teacher' || user.role === 'owner' ? 'teacher' : 'student');
+      onNavigate(isFacultyOrAdmin ? 'teacher' : 'student');
     } else {
       onOpenAuth('student');
     }
@@ -74,11 +76,7 @@ export function Header({ currentView, user, onNavigate, onOpenAuth }: HeaderProp
           currentView === 'student' || currentView === 'teacher' ? 'text-[#97ECFA] underline underline-offset-4' : ''
         }`}
       >
-        {user
-          ? user.role === 'teacher' || user.role === 'owner'
-            ? 'Faculty Portal'
-            : 'Student Portal'
-          : 'Student Portal'}
+        {isFacultyOrAdmin ? (user?.role === 'owner' || user?.role === 'admin' ? 'Admin & Faculty' : 'Faculty Portal') : 'Student Portal'}
       </button>
     </>
   );

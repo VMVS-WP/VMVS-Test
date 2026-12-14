@@ -1,12 +1,16 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import type {
   AssociateApplication,
+  BookingPoliciesConfig,
   BookingRecord,
   ForumPost,
   GameProgress,
   LessonArchive,
+  PaymentScheduleRecord,
+  PaymentTransactionRecord,
   PracticeLogEntry,
   PrepaidLessonCredit,
   ReminderLog,
@@ -14,6 +18,8 @@ import type {
   ServiceItem,
   StudentAddress,
   StudentNote,
+  StudioIntegrationConfig,
+  StudioNotification,
   TeacherProfile,
   ToolboxVideoSubmission,
   UserRole,
@@ -37,11 +43,33 @@ export interface StoredUser {
   createdAt: string;
 }
 
+export interface StoredGoogleOAuthToken {
+  refreshToken?: string;
+  accessToken?: string;
+  expiresAt?: number;
+  email?: string;
+}
+
+export interface StoredPasswordResetToken {
+  userId: string;
+  email: string;
+  code: string;
+  expiresAt: number;
+}
+
 export interface StudioDatabase {
   users: StoredUser[];
   teachers: TeacherProfile[];
   services: ServiceItem[];
   bookings: BookingRecord[];
+  paymentSchedules: PaymentScheduleRecord[];
+  paymentTransactions: PaymentTransactionRecord[];
+  notifications: StudioNotification[];
+  bookingPolicies: BookingPoliciesConfig;
+  integrationConfig: StudioIntegrationConfig;
+  processedWebhookIds: string[];
+  googleOAuthTokens: Record<string, StoredGoogleOAuthToken>;
+  passwordResetTokens: Record<string, StoredPasswordResetToken>;
   notes: StudentNote[];
   lessonArchives: LessonArchive[];
   forumPosts: ForumPost[];
@@ -52,10 +80,54 @@ export interface StudioDatabase {
   practiceLogs: PracticeLogEntry[];
 }
 
-const DATA_DIR = path.resolve(process.cwd(), 'data');
-const DB_FILE = path.join(DATA_DIR, 'studio-db.json');
+const PRIMARY_DATA_DIR = path.resolve(process.cwd(), 'data');
+const PRIMARY_DB_FILE = path.join(PRIMARY_DATA_DIR, 'studio-db.json');
+const FALLBACK_DATA_DIR = path.join(os.tmpdir(), 'vmvs-data');
 
-const DEFAULT_WEEKLY_HOURS: WeeklyHoursDay[] = [
+function resolveDbPaths(): { dataDir: string; dbFile: string } {
+  const overrideFile = process.env.STUDIO_DATA_FILE?.trim();
+  if (overrideFile) {
+    const resolvedFile = path.resolve(overrideFile);
+    const resolvedDir = path.dirname(resolvedFile);
+    if (!fs.existsSync(resolvedDir)) {
+      fs.mkdirSync(resolvedDir, { recursive: true });
+    }
+    return { dataDir: resolvedDir, dbFile: resolvedFile };
+  }
+  try {
+    if (!fs.existsSync(PRIMARY_DATA_DIR)) {
+      fs.mkdirSync(PRIMARY_DATA_DIR, { recursive: true });
+    }
+    const probe = path.join(PRIMARY_DATA_DIR, `.write-probe-${process.pid}`);
+    fs.writeFileSync(probe, 'ok', 'utf8');
+    fs.unlinkSync(probe);
+    return { dataDir: PRIMARY_DATA_DIR, dbFile: PRIMARY_DB_FILE };
+  } catch {
+    try {
+      if (!fs.existsSync(FALLBACK_DATA_DIR)) {
+        fs.mkdirSync(FALLBACK_DATA_DIR, { recursive: true });
+      }
+      const fallbackDbFile = path.join(FALLBACK_DATA_DIR, 'studio-db.json');
+      if (!fs.existsSync(fallbackDbFile) && fs.existsSync(PRIMARY_DB_FILE)) {
+        fs.copyFileSync(PRIMARY_DB_FILE, fallbackDbFile);
+      }
+      return { dataDir: FALLBACK_DATA_DIR, dbFile: fallbackDbFile };
+    } catch {
+      return { dataDir: FALLBACK_DATA_DIR, dbFile: path.join(FALLBACK_DATA_DIR, 'studio-db.json') };
+    }
+  }
+}
+
+const { dataDir: DATA_DIR, dbFile: DB_FILE } = resolveDbPaths();
+
+function makeWeeklyHours(days: Omit<WeeklyHoursDay, 'periods'>[]): WeeklyHoursDay[] {
+  return days.map((d) => ({
+    ...d,
+    periods: [{ id: `per_${d.dayIndex}_1`, startTime: d.startTime, endTime: d.endTime }],
+  }));
+}
+
+export const DEFAULT_WEEKLY_HOURS: WeeklyHoursDay[] = makeWeeklyHours([
   { dayIndex: 0, dayName: 'Sunday', enabled: false, startTime: '11:00', endTime: '16:00' },
   { dayIndex: 1, dayName: 'Monday', enabled: true, startTime: '10:00', endTime: '19:00' },
   { dayIndex: 2, dayName: 'Tuesday', enabled: true, startTime: '10:00', endTime: '19:00' },
@@ -63,7 +135,24 @@ const DEFAULT_WEEKLY_HOURS: WeeklyHoursDay[] = [
   { dayIndex: 4, dayName: 'Thursday', enabled: true, startTime: '10:00', endTime: '19:00' },
   { dayIndex: 5, dayName: 'Friday', enabled: true, startTime: '10:00', endTime: '17:00' },
   { dayIndex: 6, dayName: 'Saturday', enabled: true, startTime: '10:00', endTime: '15:00' },
-];
+]);
+
+export const DEFAULT_BOOKING_POLICIES: BookingPoliciesConfig = {
+  minAdvanceNoticeHours: 2,
+  maxAdvanceBookingDays: 60,
+  bufferMinutesBetweenLessons: 0,
+  slotIntervalMinutes: 30,
+  cancellationCutoffHours: 24,
+  rescheduleCutoffHours: 24,
+  recurringWeeksPerSeries: 4,
+  consultNoShowFeeUsd: 5,
+  reminderTimings: {
+    studentEmailHours: 48,
+    teacherReportHours: 12,
+    studentSmsHours: 1,
+    teacherAlertHours: 24,
+  },
+};
 
 export function formatShortName(firstName: string, lastName: string): string {
   const cleanFirst = firstName.trim() || 'Student';
@@ -99,6 +188,7 @@ export function getLevelForStars(stars: number): { level: number; title: string 
 function getInitialDatabase(): StudioDatabase {
   const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
   const inTwoDays = new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const nowIso = new Date().toISOString();
 
   return {
     users: [
@@ -109,7 +199,7 @@ function getInitialDatabase(): StudioDatabase {
         lastName: 'Rozsnyai',
         role: 'owner',
         teacherId: 'alize',
-        createdAt: new Date().toISOString(),
+        createdAt: nowIso,
       },
       {
         id: 'user_alan',
@@ -118,7 +208,7 @@ function getInitialDatabase(): StudioDatabase {
         lastName: 'Stentiford',
         role: 'teacher',
         teacherId: 'alan',
-        createdAt: new Date().toISOString(),
+        createdAt: nowIso,
       },
       {
         id: 'user_demo_maya',
@@ -126,7 +216,16 @@ function getInitialDatabase(): StudioDatabase {
         firstName: 'Maya',
         lastName: 'Reynolds',
         role: 'student',
-        createdAt: new Date().toISOString(),
+        phone: '(215) 555-0142',
+        address: {
+          street: '4512 Baltimore Ave',
+          unit: 'Apt 2B',
+          city: 'Philadelphia',
+          state: 'PA',
+          postalCode: '19143',
+          country: 'United States',
+        },
+        createdAt: nowIso,
       },
       {
         id: 'user_demo_julian',
@@ -134,7 +233,7 @@ function getInitialDatabase(): StudioDatabase {
         firstName: 'Julian',
         lastName: 'Keller',
         role: 'student',
-        createdAt: new Date().toISOString(),
+        createdAt: nowIso,
       },
       {
         id: 'user_demo_clara',
@@ -142,7 +241,7 @@ function getInitialDatabase(): StudioDatabase {
         firstName: 'Clara',
         lastName: 'Vance',
         role: 'student',
-        createdAt: new Date().toISOString(),
+        createdAt: nowIso,
       },
     ],
     teachers: [
@@ -150,22 +249,34 @@ function getInitialDatabase(): StudioDatabase {
         id: 'alize',
         name: 'Alize Francheska Rozsnyai',
         shortName: 'Alize R.',
-        title: 'Founder, Owner & Principal Voice Teacher',
-        credentials: 'B.M. & M.M. Vocal Performance & Opera, The Curtis Institute of Music · 14 Years Teaching Experience',
+        title: 'Founder, Owner & Principal Voice Teacher · Rutgers University, Camden Faculty',
+        credentials:
+          'B.M. & M.M. Vocal Performance & Opera, The Curtis Institute of Music · Voice Faculty, Rutgers University, Camden · 14 Years Teaching Experience',
         specialties: [
+          'Ages 15+ · By Audition Only',
+          'Voice Faculty at Rutgers University, Camden',
           'Classical, Opera, Pop, Rock & Musical Theatre',
           'Acting Coaching & Audition Preparation',
-          '14 Years Master Vocal Pedagogy',
-          'Body Mapping Methodology & The Vocal Toolbox',
-          'Diction (6 Languages), Beginner Piano & Theory',
+          'Body Mapping, The Vocal Toolbox & 6-Language Diction',
         ],
-        bio: 'Founder and Owner of Vocal Mastery Voice Studio (est. 2012) with 14 years of dedicated teaching experience and a prestigious B.M. and M.M. in Vocal Performance and Opera from The Curtis Institute of Music. An award-winning American-Hungarian coloratura soprano, Alize teaches every singing style—from classical and opera to pop, rock, and musical theatre—plus acting coaching and audition preparation, uniting Body Mapping methodology, foreign language diction, and conservatory-level vocal artistry for singers of all ages and levels.',
+        bio: 'Founder and Owner of Vocal Mastery Voice Studio (est. 2012) and Voice Faculty at Rutgers University, Camden, with 14 years of dedicated teaching experience and a prestigious B.M. and M.M. in Vocal Performance and Opera from The Curtis Institute of Music (whose motto is “Learn by doing!”). An award-winning American-Hungarian coloratura soprano, Alize accepts students ages 15 and up by audition only—teaching classical, opera, pop, rock, and musical theatre alongside acting coaching, audition preparation, Body Mapping methodology, and foreign language diction.',
         imageUrl: '/studio/alize.jpg',
         calendarEmail: 'AlizeSoprano@gmail.com',
+        timeZone: 'America/New_York',
         googleConnectedEmail: '',
+        googleCalendar: {
+          connected: false,
+          email: '',
+          calendarId: 'primary',
+          calendarName: '',
+          availableCalendars: [],
+          syncStatus: 'not_connected',
+        },
         icalFeedUrl: '',
         phone: '(484) 474-0883',
-        weeklyHours: DEFAULT_WEEKLY_HOURS.map((d) => ({ ...d })),
+        weeklyHours: DEFAULT_WEEKLY_HOURS.map((d) => ({ ...d, periods: d.periods?.map((p) => ({ ...p })) })),
+        breaks: [],
+        timeOff: [],
         blockedSlots: [
           {
             id: 'blk_alize_1',
@@ -177,21 +288,36 @@ function getInitialDatabase(): StudioDatabase {
           },
         ],
         teachesInPerson: true,
+        wizardCompleted: true,
         isActive: true,
       },
       {
         id: 'alan',
         name: 'Alan Stentiford',
         shortName: 'Alan S.',
-        title: 'Associate Voice Teacher (Online Only)',
-        credentials: 'B.F.A. Drama & M.S. Elementary Education, Hofstra University',
-        specialties: ['Musical Theatre & Broadway', 'Acting Through Song', 'Pop & Contemporary', 'Online Audition Coaching'],
-        bio: 'Associate Voice Teacher and Off-Broadway/regional performer (Jekyll & Hyde, Miss Saigon, Frankenstein) who trained with Broadway’s Robert Cuccioli. Teaching exclusively online via our Musician Video Studio, Alan guides musical theatre and contemporary singers in expressive storytelling and confident audition performance.',
+        title: 'Associate Voice Teacher (Online Only · All Ages & All Levels)',
+        credentials: 'B.F.A. Drama & M.S. Elementary Education, Hofstra University · All Ages & All Levels Welcome',
+        specialties: [
+          'All Ages & All Levels Welcome',
+          'Musical Theatre & Broadway',
+          'Acting Through Song',
+          'Pop & Contemporary · Online Audition Coaching',
+        ],
+        bio: 'Associate Voice Teacher welcoming students of all ages and all levels. An Off-Broadway/regional performer (Jekyll & Hyde, Miss Saigon, Frankenstein) who trained with Broadway’s Robert Cuccioli and holds an M.S. in Elementary Education, Alan teaches exclusively online via our Musician Video Studio—guiding children, teens, and adults across musical theatre and contemporary styles in expressive storytelling and confident audition performance.',
         imageUrl: '/studio/alan.png',
         calendarEmail: 'Info@VocalMasteryVoiceStudio.com',
+        timeZone: 'America/New_York',
         googleConnectedEmail: '',
+        googleCalendar: {
+          connected: false,
+          email: '',
+          calendarId: 'primary',
+          calendarName: '',
+          availableCalendars: [],
+          syncStatus: 'not_connected',
+        },
         icalFeedUrl: '',
-        weeklyHours: [
+        weeklyHours: makeWeeklyHours([
           { dayIndex: 0, dayName: 'Sunday', enabled: false, startTime: '11:00', endTime: '16:00' },
           { dayIndex: 1, dayName: 'Monday', enabled: true, startTime: '12:00', endTime: '20:00' },
           { dayIndex: 2, dayName: 'Tuesday', enabled: true, startTime: '12:00', endTime: '20:00' },
@@ -199,9 +325,12 @@ function getInitialDatabase(): StudioDatabase {
           { dayIndex: 4, dayName: 'Thursday', enabled: true, startTime: '12:00', endTime: '20:00' },
           { dayIndex: 5, dayName: 'Friday', enabled: true, startTime: '11:00', endTime: '18:00' },
           { dayIndex: 6, dayName: 'Saturday', enabled: false, startTime: '10:00', endTime: '15:00' },
-        ],
+        ]),
+        breaks: [],
+        timeOff: [],
         blockedSlots: [],
         teachesInPerson: false,
+        wizardCompleted: true,
         isActive: true,
       },
     ],
@@ -212,11 +341,14 @@ function getInitialDatabase(): StudioDatabase {
         durationMinutes: 15,
         priceUsd: 0,
         description:
-          'For brand-new students: meet Founder Alize Francheska Rozsnyai online to assess your goals and assign you to the best-fit voice teacher. Card on file is mandatory ($5 fee for no-shows or cancellations with less than 24h notice).',
+          'For brand-new students: meet Founder Alize Francheska Rozsnyai online to assess your goals, audition for Alize’s 15+ studio, or get placed with Associate Teacher Alan Stentiford (all ages & levels). Card on file is mandatory ($5 fee for no-shows or cancellations with less than 24h notice).',
         format: 'online',
         teacherIds: ['alize'],
         requiresCardOnFile: true,
         noShowFeeUsd: 5,
+        eligibleForPack5: false,
+        eligibleForRecurring: false,
+        isActive: true,
       },
       {
         id: 'voice-60',
@@ -226,10 +358,15 @@ function getInitialDatabase(): StudioDatabase {
         recurringPriceUsd: 80,
         inPersonPriceUsd: 95,
         inPersonRecurringPriceUsd: 90,
+        pack5OnlinePriceUsd: 400,
+        pack5InPersonPriceUsd: 450,
         description:
           'Comprehensive one-on-one voice training incorporating Body Mapping, breath coordination, resonance, and repertoire across all genres ($85 online / $95 in-person à la carte; $80 online / $90 in-person for weekly recurring or 5-lesson upfront packs).',
         format: 'both',
         teacherIds: ['alize', 'alan'],
+        eligibleForPack5: true,
+        eligibleForRecurring: true,
+        isActive: true,
       },
       {
         id: 'voice-45',
@@ -239,10 +376,15 @@ function getInitialDatabase(): StudioDatabase {
         recurringPriceUsd: 60,
         inPersonPriceUsd: 75,
         inPersonRecurringPriceUsd: 70,
+        pack5OnlinePriceUsd: 300,
+        pack5InPersonPriceUsd: 350,
         description:
           'Focused 45-minute vocal coaching session tailored for musical theatre, contemporary repertoire, or ongoing technical maintenance ($65 online / $75 in-person à la carte; $60 online / $70 in-person for weekly recurring or 5-lesson upfront packs).',
         format: 'both',
         teacherIds: ['alize', 'alan'],
+        eligibleForPack5: true,
+        eligibleForRecurring: true,
+        isActive: true,
       },
       {
         id: 'voice-30',
@@ -252,10 +394,15 @@ function getInitialDatabase(): StudioDatabase {
         recurringPriceUsd: 45,
         inPersonPriceUsd: 60,
         inPersonRecurringPriceUsd: 55,
+        pack5OnlinePriceUsd: 225,
+        pack5InPersonPriceUsd: 275,
         description:
           'Focused 30-minute vocal technique session ideal for young voices or targeted tune-ups ($50 online / $60 in-person à la carte; $45 online / $55 in-person for weekly recurring or 5-lesson upfront packs).',
         format: 'both',
         teacherIds: ['alize', 'alan'],
+        eligibleForPack5: true,
+        eligibleForRecurring: true,
+        isActive: true,
       },
       {
         id: 'piano-30',
@@ -265,10 +412,15 @@ function getInitialDatabase(): StudioDatabase {
         recurringPriceUsd: 45,
         inPersonPriceUsd: 60,
         inPersonRecurringPriceUsd: 55,
+        pack5OnlinePriceUsd: 225,
+        pack5InPersonPriceUsd: 275,
         description:
           'Foundational keyboard geography, note reading, and self-accompaniment skills built to support vocalists and young musicians ($50 online / $60 in-person à la carte; $45 online / $55 in-person for weekly recurring or 5-lesson upfront packs).',
         format: 'both',
         teacherIds: ['alize'],
+        eligibleForPack5: true,
+        eligibleForRecurring: true,
+        isActive: true,
       },
       {
         id: 'theory-45',
@@ -278,15 +430,21 @@ function getInitialDatabase(): StudioDatabase {
         recurringPriceUsd: 60,
         inPersonPriceUsd: 75,
         inPersonRecurringPriceUsd: 70,
+        pack5OnlinePriceUsd: 300,
+        pack5InPersonPriceUsd: 350,
         description:
           'Targeted sight-singing, interval recognition, and harmonic ear training for auditions, choir placements, and soloists ($65 online / $75 in-person à la carte; $60 online / $70 in-person for weekly recurring or 5-lesson upfront packs).',
         format: 'both',
         teacherIds: ['alize', 'alan'],
+        eligibleForPack5: true,
+        eligibleForRecurring: true,
+        isActive: true,
       },
     ],
     bookings: [
       {
         id: 'bk_demo_1',
+        confirmationNumber: 'VMVS-DEMO-01',
         roomId: 'vmvs-studio-demo-01',
         serviceId: 'voice-60',
         serviceName: '60-Minute Private Voice Lesson',
@@ -296,6 +454,7 @@ function getInitialDatabase(): StudioDatabase {
         studentName: 'Maya Reynolds',
         studentDisplay: 'Maya R.',
         studentEmail: 'maya.demo@example.com',
+        studentPhone: '(215) 555-0142',
         format: 'online',
         bookingType: 'recurring_weekly',
         recurringSeriesId: 'rec_demo_maya',
@@ -303,13 +462,31 @@ function getInitialDatabase(): StudioDatabase {
         date: tomorrow,
         startTime: '14:00',
         endTime: '15:00',
+        durationMinutes: 60,
+        timeZone: 'America/New_York',
         amountUsd: 80,
         paymentStatus: 'card_on_file_scheduled',
         paymentProcessor: 'helcim_preview',
         remindersSent: { h24: false, h1: false, m10: false },
-        createdAt: new Date().toISOString(),
+        createdAt: nowIso,
       },
     ],
+    paymentSchedules: [],
+    paymentTransactions: [],
+    notifications: [],
+    bookingPolicies: { ...DEFAULT_BOOKING_POLICIES, reminderTimings: { ...DEFAULT_BOOKING_POLICIES.reminderTimings } },
+    integrationConfig: {
+      masterAdminConfigured: false,
+      masterAdminEmail: 'alizesoprano@gmail.com',
+      helcimEnvironment: process.env.HELCIM_ENVIRONMENT === 'production' ? 'production' : 'sandbox',
+      helcimConnected: Boolean(process.env.HELCIM_API_TOKEN),
+      helcimLastTestStatus: 'untested',
+      helcimWebhookConfigured: Boolean(process.env.HELCIM_WEBHOOK_VERIFIER_TOKEN),
+      updatedAt: nowIso,
+    },
+    processedWebhookIds: [],
+    googleOAuthTokens: {},
+    passwordResetTokens: {},
     notes: [],
     lessonArchives: [
       {
@@ -333,7 +510,7 @@ function getInitialDatabase(): StudioDatabase {
         aiTranscript: '',
         aiStructuredNotes: '',
         whiteboards: [],
-        updatedAt: new Date().toISOString(),
+        updatedAt: nowIso,
       },
     ],
     forumPosts: [
@@ -384,7 +561,7 @@ function getInitialDatabase(): StudioDatabase {
         arpeggiosCompleted: 6,
         streak: 6,
         bestStreak: 11,
-        updatedAt: new Date().toISOString(),
+        updatedAt: nowIso,
       },
       {
         userId: 'user_demo_julian',
@@ -401,7 +578,7 @@ function getInitialDatabase(): StudioDatabase {
         arpeggiosCompleted: 4,
         streak: 4,
         bestStreak: 12,
-        updatedAt: new Date().toISOString(),
+        updatedAt: nowIso,
       },
       {
         userId: 'user_demo_clara',
@@ -418,7 +595,7 @@ function getInitialDatabase(): StudioDatabase {
         arpeggiosCompleted: 3,
         streak: 3,
         bestStreak: 7,
-        updatedAt: new Date().toISOString(),
+        updatedAt: nowIso,
       },
     ],
     reminderLogs: [],
@@ -445,77 +622,163 @@ export function loadDb(): StudioDatabase {
     const parsed = JSON.parse(raw) as StudioDatabase;
     let migrated = false;
     const defaults = getInitialDatabase();
-    const defaultAlize = defaults.teachers.find((t) => t.id === 'alize');
-    const defaultAlan = defaults.teachers.find((t) => t.id === 'alan');
 
     if (Array.isArray(parsed.teachers)) {
       parsed.teachers = parsed.teachers.map((t) => {
-        if (t.id === 'alize' && defaultAlize && (t.bio !== defaultAlize.bio || t.title !== defaultAlize.title || t.teachesInPerson !== true || !t.phone)) {
+        let next = { ...t };
+        if (!next.timeZone) {
+          next.timeZone = 'America/New_York';
           migrated = true;
-          return {
-            ...t,
-            title: defaultAlize.title,
-            credentials: defaultAlize.credentials,
-            specialties: defaultAlize.specialties,
-            bio: defaultAlize.bio,
-            imageUrl: defaultAlize.imageUrl,
-            phone: t.phone || defaultAlize.phone,
-            teachesInPerson: true,
-          };
         }
-        if (t.id === 'alan' && defaultAlan && (t.bio !== defaultAlan.bio || t.title !== defaultAlan.title || t.teachesInPerson !== false)) {
+        if (!Array.isArray(next.breaks)) {
+          next.breaks = [];
           migrated = true;
-          return {
-            ...t,
-            title: defaultAlan.title,
-            credentials: defaultAlan.credentials,
-            specialties: defaultAlan.specialties,
-            bio: defaultAlan.bio,
-            imageUrl: defaultAlan.imageUrl,
-            teachesInPerson: false,
-          };
         }
-        return t;
+        if (!Array.isArray(next.timeOff)) {
+          next.timeOff = [];
+          migrated = true;
+        }
+        if (!next.googleCalendar) {
+          next.googleCalendar = {
+            connected: Boolean(next.googleConnectedEmail),
+            email: next.googleConnectedEmail || '',
+            calendarId: 'primary',
+            calendarName: next.googleConnectedEmail ? 'Primary Google Calendar' : '',
+            availableCalendars: [],
+            syncStatus: next.googleConnectedEmail ? 'active' : 'not_connected',
+            lastSyncAt: next.lastCalendarSync,
+          };
+          migrated = true;
+        }
+        if (typeof next.wizardCompleted !== 'boolean') {
+          next.wizardCompleted = true;
+          migrated = true;
+        }
+        if (Array.isArray(next.weeklyHours)) {
+          next.weeklyHours = next.weeklyHours.map((d) => {
+            if (!Array.isArray(d.periods) || d.periods.length === 0) {
+              migrated = true;
+              return {
+                ...d,
+                periods: [{ id: `per_${d.dayIndex}_1`, startTime: d.startTime, endTime: d.endTime }],
+              };
+            }
+            return d;
+          });
+        }
+        return next;
       });
+    } else {
+      parsed.teachers = defaults.teachers;
+      migrated = true;
     }
 
     if (Array.isArray(parsed.bookings)) {
       parsed.bookings = parsed.bookings.map((b) => {
-        if (!b.bookingType || !b.status) {
+        if (!b.bookingType || !b.status || !b.confirmationNumber) {
           migrated = true;
           return {
             ...b,
             bookingType: b.bookingType || 'a_la_carte',
             status: b.status || 'confirmed',
+            confirmationNumber: b.confirmationNumber || `VMVS-${b.id.slice(-6).toUpperCase()}`,
           };
         }
         return b;
       });
-    }
-
-    // Ensure studio pricing, 30-min voice lesson & consult-15 card-on-file/Alize-only rules stay synced
-    const voice60 = parsed.services?.find((s) => s.id === 'voice-60');
-    const consult15 = parsed.services?.find((s) => s.id === 'consult-15');
-    if (
-      !parsed.services?.some((s) => s.id === 'voice-30') ||
-      (voice60 && (voice60.priceUsd !== 85 || voice60.inPersonPriceUsd !== 95)) ||
-      !consult15?.requiresCardOnFile ||
-      consult15.teacherIds.includes('alan')
-    ) {
-      parsed.services = defaults.services;
+    } else {
+      parsed.bookings = defaults.bookings;
       migrated = true;
     }
 
+    // Only seed services if database lacks core service records (preserve Admin price edits!)
+    if (!Array.isArray(parsed.services) || parsed.services.length === 0 || !parsed.services.some((s) => s.id === 'voice-30')) {
+      parsed.services = defaults.services;
+      migrated = true;
+    } else {
+      parsed.services = parsed.services.map((s) => {
+        const def = defaults.services.find((d) => d.id === s.id);
+        if (
+          s.eligibleForPack5 === undefined ||
+          s.eligibleForRecurring === undefined ||
+          s.isActive === undefined
+        ) {
+          migrated = true;
+          return {
+            ...s,
+            pack5OnlinePriceUsd:
+              s.pack5OnlinePriceUsd ?? def?.pack5OnlinePriceUsd ?? (s.recurringPriceUsd ? s.recurringPriceUsd * 5 : undefined),
+            pack5InPersonPriceUsd:
+              s.pack5InPersonPriceUsd ??
+              def?.pack5InPersonPriceUsd ??
+              (s.inPersonRecurringPriceUsd ? s.inPersonRecurringPriceUsd * 5 : undefined),
+            eligibleForPack5: s.eligibleForPack5 ?? (s.priceUsd > 0),
+            eligibleForRecurring: s.eligibleForRecurring ?? (s.priceUsd > 0),
+            isActive: s.isActive ?? true,
+          };
+        }
+        return s;
+      });
+    }
+
+    if (!Array.isArray(parsed.paymentSchedules)) {
+      parsed.paymentSchedules = [];
+      migrated = true;
+    }
+    if (!Array.isArray(parsed.paymentTransactions)) {
+      parsed.paymentTransactions = [];
+      migrated = true;
+    }
+    if (!Array.isArray(parsed.notifications)) {
+      parsed.notifications = [];
+      migrated = true;
+    }
+    if (!parsed.bookingPolicies) {
+      parsed.bookingPolicies = defaults.bookingPolicies;
+      migrated = true;
+    }
+    if (!parsed.integrationConfig) {
+      const alizeUser = parsed.users?.find((u) => u.id === 'user_alize' || u.role === 'owner' || u.role === 'admin');
+      parsed.integrationConfig = {
+        ...defaults.integrationConfig,
+        masterAdminConfigured: Boolean(alizeUser?.passwordHash),
+      };
+      migrated = true;
+    } else {
+      const envMatch = process.env.HELCIM_ENVIRONMENT === 'production' ? 'production' : parsed.integrationConfig.helcimEnvironment;
+      if (parsed.integrationConfig.helcimConnected !== Boolean(process.env.HELCIM_API_TOKEN)) {
+        parsed.integrationConfig.helcimConnected = Boolean(process.env.HELCIM_API_TOKEN);
+        migrated = true;
+      }
+      if (parsed.integrationConfig.helcimWebhookConfigured !== Boolean(process.env.HELCIM_WEBHOOK_VERIFIER_TOKEN)) {
+        parsed.integrationConfig.helcimWebhookConfigured = Boolean(process.env.HELCIM_WEBHOOK_VERIFIER_TOKEN);
+        migrated = true;
+      }
+      if (envMatch && parsed.integrationConfig.helcimEnvironment !== envMatch) {
+        parsed.integrationConfig.helcimEnvironment = envMatch;
+        migrated = true;
+      }
+    }
+    if (!Array.isArray(parsed.processedWebhookIds)) {
+      parsed.processedWebhookIds = [];
+      migrated = true;
+    }
+    if (!parsed.googleOAuthTokens || typeof parsed.googleOAuthTokens !== 'object') {
+      parsed.googleOAuthTokens = {};
+      migrated = true;
+    }
+    if (!parsed.passwordResetTokens || typeof parsed.passwordResetTokens !== 'object') {
+      parsed.passwordResetTokens = {};
+      migrated = true;
+    }
     if (!Array.isArray(parsed.lessonArchives)) {
       parsed.lessonArchives = defaults.lessonArchives;
       migrated = true;
     }
-
     if (!Array.isArray(parsed.toolboxSubmissions)) {
       parsed.toolboxSubmissions = [];
       migrated = true;
     }
-
     if (!Array.isArray(parsed.practiceLogs)) {
       parsed.practiceLogs = [];
       migrated = true;
@@ -534,11 +797,15 @@ export function loadDb(): StudioDatabase {
 }
 
 export function saveDb(db: StudioDatabase): void {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-  }
   dbCache = db;
-  const tmpFile = `${DB_FILE}.tmp`;
-  fs.writeFileSync(tmpFile, JSON.stringify(db, null, 2), 'utf8');
-  fs.renameSync(tmpFile, DB_FILE);
+  try {
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+    }
+    const tmpFile = `${DB_FILE}.tmp`;
+    fs.writeFileSync(tmpFile, JSON.stringify(db, null, 2), 'utf8');
+    fs.renameSync(tmpFile, DB_FILE);
+  } catch (err) {
+    console.warn('Database disk persistence skipped (using in-memory cache):', err instanceof Error ? err.message : err);
+  }
 }
