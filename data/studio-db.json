@@ -1,0 +1,435 @@
+{
+  "users": [
+    {
+      "id": "user_alize",
+      "email": "alizesoprano@gmail.com",
+      "firstName": "Alize",
+      "lastName": "Rozsnyai",
+      "role": "owner",
+      "teacherId": "alize",
+      "createdAt": "2026-12-14T01:45:20.625Z",
+      "passwordHash": "db854eeda8f5dd38800b684ccd750cff:12145ebd5bddff5c619e822596a615c0d280049795b994fd01284a6c5af0064f4d140b3e8d2599bfe2e3502cab73e7ad258f84c750b6206c2ce6c230d1c05dcb"
+    },
+    {
+      "id": "user_alan",
+      "email": "alan@vocalmasteryvoicestudio.com",
+      "firstName": "Alan",
+      "lastName": "Stentiford",
+      "role": "teacher",
+      "teacherId": "alan",
+      "createdAt": "2026-12-14T01:45:20.625Z"
+    },
+    {
+      "id": "user_demo_maya",
+      "email": "maya.demo@example.com",
+      "firstName": "Maya",
+      "lastName": "Reynolds",
+      "role": "student",
+      "createdAt": "2026-12-14T01:45:20.625Z"
+    },
+    {
+      "id": "user_demo_julian",
+      "email": "julian.demo@example.com",
+      "firstName": "Julian",
+      "lastName": "Keller",
+      "role": "student",
+      "createdAt": "2026-12-14T01:45:20.625Z"
+    },
+    {
+      "id": "user_demo_clara",
+      "email": "clara.demo@example.com",
+      "firstName": "Clara",
+      "lastName": "Vance",
+      "role": "student",
+      "createdAt": "2026-12-14T01:45:20.625Z"
+    }
+  ],
+  "teachers": [
+    {
+      "id": "alize",
+      "name": "Alize Francheska Rozsnyai",
+      "shortName": "Alize R.",
+      "title": "Founder, Owner & Principal Voice Teacher",
+      "credentials": "B.M. & M.M. Vocal Performance & Opera, The Curtis Institute of Music · 14 Years Teaching Experience",
+      "specialties": [
+        "Classical, Opera, Pop, Rock & Musical Theatre",
+        "Acting Coaching & Audition Preparation",
+        "14 Years Master Vocal Pedagogy",
+        "Body Mapping Methodology & The Vocal Toolbox",
+        "Diction (6 Languages), Beginner Piano & Theory"
+      ],
+      "bio": "Founder and Owner of Vocal Mastery Voice Studio (est. 2012) with 14 years of dedicated teaching experience and a prestigious B.M. and M.M. in Vocal Performance and Opera from The Curtis Institute of Music. An award-winning American-Hungarian coloratura soprano, Alize teaches every singing style—from classical and opera to pop, rock, and musical theatre—plus acting coaching and audition preparation, uniting Body Mapping methodology, foreign language diction, and conservatory-level vocal artistry for singers of all ages and levels.",
+      "imageUrl": "/studio/alize.jpg",
+      "calendarEmail": "AlizeSoprano@gmail.com",
+      "googleConnectedEmail": "",
+      "icalFeedUrl": "",
+      "weeklyHours": [
+        {
+          "dayIndex": 0,
+          "dayName": "Sunday",
+          "enabled": false,
+          "startTime": "11:00",
+          "endTime": "16:00"
+        },
+        {
+          "dayIndex": 1,
+          "dayName": "Monday",
+          "enabled": true,
+          "startTime": "10:00",
+          "endTime": "19:00"
+        },
+        {
+          "dayIndex": 2,
+          "dayName": "Tuesday",
+          "enabled": true,
+          "startTime": "10:00",
+          "endTime": "19:00"
+        },
+        {
+          "dayIndex": 3,
+          "dayName": "Wednesday",
+          "enabled": true,
+          "startTime": "10:00",
+          "endTime": "19:00"
+        },
+        {
+          "dayIndex": 4,
+          "dayName": "Thursday",
+          "enabled": true,
+          "startTime": "10:00",
+          "endTime": "19:00"
+        },
+        {
+          "dayIndex": 5,
+          "dayName": "Friday",
+          "enabled": true,
+          "startTime": "10:00",
+          "endTime": "17:00"
+        },
+        {
+          "dayIndex": 6,
+          "dayName": "Saturday",
+          "enabled": true,
+          "startTime": "10:00",
+          "endTime": "15:00"
+        }
+      ],
+      "blockedSlots": [
+        {
+          "id": "blk_alize_1",
+          "date": "2026-12-16",
+          "startTime": "12:00",
+          "endTime": "13:00",
+          "reason": "Studio Repertoire Prep",
+          "source": "manual"
+        }
+      ],
+      "isActive": true,
+      "teachesInPerson": true
+    },
+    {
+      "id": "alan",
+      "name": "Alan Stentiford",
+      "shortName": "Alan S.",
+      "title": "Associate Voice Teacher (Online Only)",
+      "credentials": "B.F.A. Drama & M.S. Elementary Education, Hofstra University",
+      "specialties": [
+        "Musical Theatre & Broadway",
+        "Acting Through Song",
+        "Pop & Contemporary",
+        "Online Audition Coaching"
+      ],
+      "bio": "Associate Voice Teacher and Off-Broadway/regional performer (Jekyll & Hyde, Miss Saigon, Frankenstein) who trained with Broadway’s Robert Cuccioli. Teaching exclusively online via our Musician Video Studio, Alan guides musical theatre and contemporary singers in expressive storytelling and confident audition performance.",
+      "imageUrl": "/studio/alan.png",
+      "calendarEmail": "Info@VocalMasteryVoiceStudio.com",
+      "googleConnectedEmail": "",
+      "icalFeedUrl": "",
+      "weeklyHours": [
+        {
+          "dayIndex": 0,
+          "dayName": "Sunday",
+          "enabled": false,
+          "startTime": "11:00",
+          "endTime": "16:00"
+        },
+        {
+          "dayIndex": 1,
+          "dayName": "Monday",
+          "enabled": true,
+          "startTime": "12:00",
+          "endTime": "20:00"
+        },
+        {
+          "dayIndex": 2,
+          "dayName": "Tuesday",
+          "enabled": true,
+          "startTime": "12:00",
+          "endTime": "20:00"
+        },
+        {
+          "dayIndex": 3,
+          "dayName": "Wednesday",
+          "enabled": true,
+          "startTime": "12:00",
+          "endTime": "20:00"
+        },
+        {
+          "dayIndex": 4,
+          "dayName": "Thursday",
+          "enabled": true,
+          "startTime": "12:00",
+          "endTime": "20:00"
+        },
+        {
+          "dayIndex": 5,
+          "dayName": "Friday",
+          "enabled": true,
+          "startTime": "11:00",
+          "endTime": "18:00"
+        },
+        {
+          "dayIndex": 6,
+          "dayName": "Saturday",
+          "enabled": false,
+          "startTime": "10:00",
+          "endTime": "15:00"
+        }
+      ],
+      "blockedSlots": [],
+      "isActive": true,
+      "teachesInPerson": false
+    }
+  ],
+  "services": [
+    {
+      "id": "consult-15",
+      "name": "Complimentary 15-Minute Consultation",
+      "durationMinutes": 15,
+      "priceUsd": 0,
+      "description": "For brand-new students: meet Founder Alize Francheska Rozsnyai online to assess your goals and assign you to the best-fit voice teacher. Card on file is mandatory ($5 fee for no-shows or cancellations with less than 24h notice).",
+      "format": "online",
+      "teacherIds": [
+        "alize"
+      ],
+      "requiresCardOnFile": true,
+      "noShowFeeUsd": 5
+    },
+    {
+      "id": "voice-60",
+      "name": "60-Minute Private Voice Lesson",
+      "durationMinutes": 60,
+      "priceUsd": 85,
+      "recurringPriceUsd": 80,
+      "inPersonPriceUsd": 95,
+      "inPersonRecurringPriceUsd": 90,
+      "description": "Comprehensive one-on-one voice training incorporating Body Mapping, breath coordination, resonance, and repertoire across all genres ($85 online / $95 in-person à la carte; $80 online / $90 in-person for weekly recurring or 5-lesson upfront packs).",
+      "format": "both",
+      "teacherIds": [
+        "alize",
+        "alan"
+      ]
+    },
+    {
+      "id": "voice-45",
+      "name": "45-Minute Private Voice Lesson",
+      "durationMinutes": 45,
+      "priceUsd": 65,
+      "recurringPriceUsd": 60,
+      "inPersonPriceUsd": 75,
+      "inPersonRecurringPriceUsd": 70,
+      "description": "Focused 45-minute vocal coaching session tailored for musical theatre, contemporary repertoire, or ongoing technical maintenance ($65 online / $75 in-person à la carte; $60 online / $70 in-person for weekly recurring or 5-lesson upfront packs).",
+      "format": "both",
+      "teacherIds": [
+        "alize",
+        "alan"
+      ]
+    },
+    {
+      "id": "voice-30",
+      "name": "30-Minute Private Voice Lesson",
+      "durationMinutes": 30,
+      "priceUsd": 50,
+      "recurringPriceUsd": 45,
+      "inPersonPriceUsd": 60,
+      "inPersonRecurringPriceUsd": 55,
+      "description": "Focused 30-minute vocal technique session ideal for young voices or targeted tune-ups ($50 online / $60 in-person à la carte; $45 online / $55 in-person for weekly recurring or 5-lesson upfront packs).",
+      "format": "both",
+      "teacherIds": [
+        "alize",
+        "alan"
+      ]
+    },
+    {
+      "id": "piano-30",
+      "name": "30-Minute Beginner Piano & Musicianship",
+      "durationMinutes": 30,
+      "priceUsd": 50,
+      "recurringPriceUsd": 45,
+      "inPersonPriceUsd": 60,
+      "inPersonRecurringPriceUsd": 55,
+      "description": "Foundational keyboard geography, note reading, and self-accompaniment skills built to support vocalists and young musicians ($50 online / $60 in-person à la carte; $45 online / $55 in-person for weekly recurring or 5-lesson upfront packs).",
+      "format": "both",
+      "teacherIds": [
+        "alize"
+      ]
+    },
+    {
+      "id": "theory-45",
+      "name": "45-Minute Aural Skills & Music Theory",
+      "durationMinutes": 45,
+      "priceUsd": 65,
+      "recurringPriceUsd": 60,
+      "inPersonPriceUsd": 75,
+      "inPersonRecurringPriceUsd": 70,
+      "description": "Targeted sight-singing, interval recognition, and harmonic ear training for auditions, choir placements, and soloists ($65 online / $75 in-person à la carte; $60 online / $70 in-person for weekly recurring or 5-lesson upfront packs).",
+      "format": "both",
+      "teacherIds": [
+        "alize",
+        "alan"
+      ]
+    }
+  ],
+  "bookings": [
+    {
+      "id": "bk_demo_1",
+      "roomId": "vmvs-studio-demo-01",
+      "serviceId": "voice-60",
+      "serviceName": "60-Minute Private Voice Lesson",
+      "teacherId": "alize",
+      "teacherName": "Alize Francheska Rozsnyai",
+      "studentId": "user_demo_maya",
+      "studentName": "Maya Reynolds",
+      "studentDisplay": "Maya R.",
+      "studentEmail": "maya.demo@example.com",
+      "format": "online",
+      "date": "2026-12-15",
+      "startTime": "14:00",
+      "endTime": "15:00",
+      "amountUsd": 65,
+      "paymentStatus": "paid",
+      "paymentProcessor": "helcim_preview",
+      "remindersSent": {
+        "h24": false,
+        "h1": false,
+        "m10": false
+      },
+      "createdAt": "2026-12-14T01:45:20.625Z",
+      "bookingType": "a_la_carte",
+      "status": "confirmed"
+    }
+  ],
+  "notes": [],
+  "forumPosts": [
+    {
+      "id": "fp_1",
+      "authorId": "user_demo_maya",
+      "authorDisplay": "Maya R.",
+      "authorRole": "student",
+      "topic": "Body Mapping",
+      "content": "Mapping the atlanto-occipital joint before warm-ups completely released my jaw tension on high Bb4 phrases today.",
+      "likes": 7,
+      "createdAt": "2026-12-13T07:45:20.625Z"
+    },
+    {
+      "id": "fp_2",
+      "authorId": "user_demo_julian",
+      "authorDisplay": "Julian K.",
+      "authorRole": "student",
+      "topic": "Ear Training",
+      "content": "Hit a 12-interval streak on Major 6ths and Minor 7ths in the Ear Training Studio! Hearing them on the grand piano sound really clicks.",
+      "likes": 5,
+      "createdAt": "2026-12-13T18:45:20.625Z"
+    },
+    {
+      "id": "fp_3",
+      "authorId": "user_alize",
+      "authorDisplay": "Alize R.",
+      "authorRole": "owner",
+      "topic": "Audition Prep",
+      "content": "Reminder for everyone preparing spring auditions: practice singing your opening 8 bars on a gentle lip trill before adding text so your breath flow stays buoyant.",
+      "likes": 11,
+      "createdAt": "2026-12-13T22:45:20.625Z"
+    }
+  ],
+  "gameProgress": [
+    {
+      "userId": "user_demo_maya",
+      "displayName": "Maya R.",
+      "stars": 84,
+      "level": 4,
+      "levelTitle": "Bel Canto Artist",
+      "earTrainingCorrect": 38,
+      "earTrainingAttempts": 44,
+      "pianoIntervalCorrect": 26,
+      "pianoIntervalAttempts": 30,
+      "vocalPitchMatches": 20,
+      "scalesCompleted": 9,
+      "arpeggiosCompleted": 6,
+      "streak": 6,
+      "bestStreak": 11,
+      "updatedAt": "2026-12-14T01:45:20.625Z"
+    },
+    {
+      "userId": "user_demo_julian",
+      "displayName": "Julian K.",
+      "stars": 62,
+      "level": 3,
+      "levelTitle": "Harmonic Soloist",
+      "earTrainingCorrect": 29,
+      "earTrainingAttempts": 36,
+      "pianoIntervalCorrect": 18,
+      "pianoIntervalAttempts": 22,
+      "vocalPitchMatches": 15,
+      "scalesCompleted": 6,
+      "arpeggiosCompleted": 4,
+      "streak": 4,
+      "bestStreak": 12,
+      "updatedAt": "2026-12-14T01:45:20.625Z"
+    },
+    {
+      "userId": "user_demo_clara",
+      "displayName": "Clara V.",
+      "stars": 41,
+      "level": 3,
+      "levelTitle": "Harmonic Soloist",
+      "earTrainingCorrect": 19,
+      "earTrainingAttempts": 25,
+      "pianoIntervalCorrect": 12,
+      "pianoIntervalAttempts": 16,
+      "vocalPitchMatches": 10,
+      "scalesCompleted": 4,
+      "arpeggiosCompleted": 3,
+      "streak": 3,
+      "bestStreak": 7,
+      "updatedAt": "2026-12-14T01:45:20.625Z"
+    }
+  ],
+  "reminderLogs": [],
+  "applications": [],
+  "lessonArchives": [
+    {
+      "roomId": "vmvs-studio-demo-01",
+      "bookingId": "bk_demo_1",
+      "date": "2026-12-15",
+      "serviceName": "60-Minute Private Voice Lesson",
+      "teacherName": "Alize Francheska Rozsnyai",
+      "studentId": "user_demo_maya",
+      "studentEmail": "maya.demo@example.com",
+      "studentDisplay": "Maya R.",
+      "studentNotes": "Notice how freeing the jaw and mapping the head-neck balance keeps the F5 onset effortless.",
+      "teacherRemarks": [
+        {
+          "id": "rem_init_1",
+          "author": "Alize R.",
+          "text": "Great rib expansion today! Practice the 5-tone descending sigh on [u] before singing your chorus.",
+          "createdAt": "2026-12-13T14:15:43.258Z"
+        }
+      ],
+      "aiTranscript": "",
+      "aiStructuredNotes": "",
+      "whiteboards": [],
+      "updatedAt": "2026-12-14T02:15:43.258Z"
+    }
+  ],
+  "toolboxSubmissions": []
+}

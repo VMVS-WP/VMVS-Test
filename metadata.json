@@ -1,0 +1,6 @@
+{
+  "name": "Vocal Mastery Voice Studio",
+  "description": "Chic voice studio platform for Vocal Mastery Voice Studio in West Philadelphia featuring Setmore-style lesson booking, Helcim payments, teacher calendar sync, student progress portal, interactive ear-training and vocal pitch-matching games, and high-fidelity musician video lessons.",
+  "requestFramePermissions": ["camera", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
