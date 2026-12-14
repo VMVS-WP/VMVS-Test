@@ -1,0 +1,172 @@
+// Acoustic Grand Piano Web Audio Synthesizer & Real-time Vocal Pitch Detector
+
+let sharedAudioCtx: AudioContext | null = null;
+
+export function getAudioContext(): AudioContext {
+  if (!sharedAudioCtx) {
+    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    sharedAudioCtx = new AudioCtx();
+  }
+  if (sharedAudioCtx.state === 'suspended') {
+    void sharedAudioCtx.resume();
+  }
+  return sharedAudioCtx;
+}
+
+const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'] as const;
+
+export function midiToFrequency(midi: number): number {
+  return 440 * Math.pow(2, (midi - 69) / 12);
+}
+
+export function midiToNoteName(midi: number): string {
+  const octave = Math.floor(midi / 12) - 1;
+  const note = NOTE_NAMES[((midi % 12) + 12) % 12];
+  return `${note}${octave}`;
+}
+
+export function isBlackKey(midi: number): boolean {
+  const pitchClass = ((midi % 12) + 12) % 12;
+  return [1, 3, 6, 8, 10].includes(pitchClass);
+}
+
+/**
+ * Plays a warm, multi-harmonic acoustic grand piano tone for a given MIDI note.
+ */
+export function playPianoNote(midi: number, durationSec = 1.15, delaySec = 0, volume = 0.34): void {
+  const ctx = getAudioContext();
+  const startTime = ctx.currentTime + delaySec;
+  const freq = midiToFrequency(midi);
+
+  const masterGain = ctx.createGain();
+  masterGain.gain.setValueAtTime(0.0001, startTime);
+  // Crisp piano hammer attack
+  masterGain.gain.linearRampToValueAtTime(volume, startTime + 0.012);
+  // Natural acoustic string decay
+  masterGain.gain.exponentialRampToValueAtTime(volume * 0.42, startTime + 0.24);
+  masterGain.gain.exponentialRampToValueAtTime(0.0001, startTime + durationSec);
+
+  const lowpass = ctx.createBiquadFilter();
+  lowpass.type = 'lowpass';
+  lowpass.frequency.setValueAtTime(Math.min(7200, freq * 8), startTime);
+  lowpass.frequency.exponentialRampToValueAtTime(Math.max(900, freq * 2.5), startTime + durationSec);
+
+  masterGain.connect(lowpass);
+  lowpass.connect(ctx.destination);
+
+  // Fundamental + acoustic overtone series
+  const partials: { ratio: number; amp: number; type: OscillatorType }[] = [
+    { ratio: 1, amp: 1.0, type: 'triangle' },
+    { ratio: 2, amp: 0.42, type: 'sine' },
+    { ratio: 3, amp: 0.2, type: 'sine' },
+    { ratio: 4, amp: 0.09, type: 'sine' },
+    { ratio: 5, amp: 0.04, type: 'sine' },
+  ];
+
+  for (const p of partials) {
+    const osc = ctx.createOscillator();
+    const pGain = ctx.createGain();
+    osc.type = p.type;
+    osc.frequency.setValueAtTime(freq * p.ratio, startTime);
+    // Slight realistic string stretch on upper harmonics
+    if (p.ratio > 1) {
+      osc.detune.setValueAtTime((p.ratio - 1) * 1.2, startTime);
+    }
+    pGain.gain.setValueAtTime(p.amp, startTime);
+    osc.connect(pGain);
+    pGain.connect(masterGain);
+    osc.start(startTime);
+    osc.stop(startTime + durationSec + 0.05);
+  }
+}
+
+export function playPianoSequence(midis: number[], stepSec = 0.55, noteDuration = 0.85): void {
+  midis.forEach((midi, idx) => {
+    playPianoNote(midi, noteDuration, idx * stepSec);
+  });
+}
+
+export interface PitchReading {
+  frequencyHz: number;
+  midiFloat: number;
+  nearestMidi: number;
+  noteName: string;
+  centsOff: number;
+  clarity: number;
+}
+
+/**
+ * Autocorrelation-based vocal pitch detector tuned for human singing range (75 Hz - 1100 Hz).
+ */
+export function detectVocalPitch(buffer: Float32Array, sampleRate: number): PitchReading | null {
+  const size = buffer.length;
+  let rms = 0;
+  for (let i = 0; i < size; i++) {
+    rms += buffer[i] * buffer[i];
+  }
+  rms = Math.sqrt(rms / size);
+  if (rms < 0.015) return null; // Silence / background floor
+
+  const minLag = Math.floor(sampleRate / 1100);
+  const maxLag = Math.min(Math.floor(sampleRate / 75), Math.floor(size / 2));
+
+  let bestLag = -1;
+  let bestCorrelation = 0;
+
+  for (let lag = minLag; lag <= maxLag; lag++) {
+    let numerator = 0;
+    let denomA = 0;
+    let denomB = 0;
+    for (let i = 0; i < size - lag; i++) {
+      const a = buffer[i];
+      const b = buffer[i + lag];
+      numerator += a * b;
+      denomA += a * a;
+      denomB += b * b;
+    }
+    const denom = Math.sqrt(denomA * denomB);
+    const corr = denom > 0 ? numerator / denom : 0;
+    if (corr > bestCorrelation) {
+      bestCorrelation = corr;
+      bestLag = lag;
+    }
+  }
+
+  if (bestLag <= 0 || bestCorrelation < 0.72) return null;
+
+  // Parabolic interpolation around bestLag for sub-sample precision
+  const calcCorr = (lag: number) => {
+    if (lag < minLag || lag > maxLag) return 0;
+    let num = 0;
+    let dA = 0;
+    let dB = 0;
+    for (let i = 0; i < size - lag; i++) {
+      num += buffer[i] * buffer[i + lag];
+      dA += buffer[i] * buffer[i];
+      dB += buffer[i + lag] * buffer[i + lag];
+    }
+    return dA * dB > 0 ? num / Math.sqrt(dA * dB) : 0;
+  };
+
+  const cPrev = calcCorr(bestLag - 1);
+  const cNext = calcCorr(bestLag + 1);
+  const denom = 2 * (2 * bestCorrelation - cPrev - cNext);
+  const shift = denom !== 0 ? (cNext - cPrev) / denom : 0;
+  const refinedLag = bestLag + (Math.abs(shift) < 1 ? shift : 0);
+
+  const frequencyHz = sampleRate / refinedLag;
+  if (frequencyHz < 75 || frequencyHz > 1100) return null;
+
+  const midiFloat = 69 + 12 * Math.log2(frequencyHz / 440);
+  const nearestMidi = Math.round(midiFloat);
+  const centsOff = Math.round((midiFloat - nearestMidi) * 100);
+
+  return {
+    frequencyHz,
+    midiFloat,
+    nearestMidi,
+    noteName: midiToNoteName(nearestMidi),
+    centsOff,
+    clarity: bestCorrelation,
+  };
+}
