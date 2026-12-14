@@ -6,7 +6,6 @@ import dotenv from 'dotenv';
 import express from 'express';
 import { GoogleGenAI } from '@google/genai';
 import nodemailer from 'nodemailer';
-import { createServer as createViteServer } from 'vite';
 import { WebSocket, WebSocketServer } from 'ws';
 import type {
   AuthUser,
@@ -29,6 +28,29 @@ import type {
   WhiteboardSnapshot,
 } from './src/types.ts';
 import {
+  buildAdminChecklist,
+  chargeSavedCardWithHelcim,
+  computeAvailableSlots,
+  createPaymentScheduleForBooking,
+  evaluateDueScheduledPayments,
+  isAdminUser,
+  isFacultyUser,
+  minutesToTime,
+  pushNotification,
+  recordTransaction,
+  timeToMinutes,
+  withTeacherSlotLock,
+} from './server/adminBilling.ts';
+import {
+  buildServerGoogleOAuthUrl,
+  exchangeGoogleAuthCodeForTeacher,
+  fetchTeacherGoogleCalendars,
+  getValidTeacherGoogleAccessToken,
+  hasServerGoogleOAuthConfig,
+  performTwoWayGoogleSync,
+  syncBookingMutationToGoogle,
+} from './server/googleCalendar.ts';
+import {
   formatShortName,
   getLevelForStars,
   hashPassword,
@@ -36,10 +58,17 @@ import {
   saveDb,
   verifyPassword,
 } from './server/store.ts';
+import {
+  addDaysToDateStr,
+  computeExact24hBeforeIso,
+  isValidTimeZone,
+  normalizeTimeZone,
+  zonedWallClockToUtcMs,
+} from './server/timezone.ts';
 
 dotenv.config();
 
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
 const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
 const TOOLBOX_CLIP_PRICE_USD = 15;
 const TOOLBOX_VIDEO_DIR = path.resolve(process.cwd(), 'data', 'toolbox-videos');
@@ -56,11 +85,12 @@ interface PendingCheckout {
   bookingDraft: {
     serviceId: string;
     teacherId: string;
+    studentId?: string;
     studentName: string;
     studentEmail: string;
     studentPhone: string;
     password?: string;
-    address?: StudentAddress;
+    address: StudentAddress;
     format: 'in-person' | 'online';
     date: string;
     startTime: string;
@@ -69,12 +99,15 @@ interface PendingCheckout {
     notes: string;
     bookingType: 'a_la_carte' | 'pack_5' | 'recurring_weekly';
     unitRateUsd: number;
+    recurringConsentAccepted?: boolean;
   };
   amountUsd: number;
   createdAt: number;
 }
 
 const pendingCheckouts = new Map<string, PendingCheckout>();
+const pendingCardUpdates = new Map<string, { userId: string; createdAt: number }>();
+const googleOAuthPendingStates = new Map<string, { teacherId: string; redirectUri: string; createdAt: number }>();
 
 interface PendingToolboxCheckout {
   checkoutToken: string;
@@ -114,15 +147,6 @@ const FAMOUS_SINGER_QUOTES: { text: string; author: string }[] = [
   },
 ];
 
-function getMondayWeekKey(dateStr: string): string {
-  const [y, m, d] = dateStr.split('-').map(Number);
-  const dt = new Date(y, (m || 1) - 1, d || 1);
-  if (Number.isNaN(dt.getTime())) return dateStr;
-  const daysSinceMonday = (dt.getDay() + 6) % 7;
-  dt.setDate(dt.getDate() - daysSinceMonday);
-  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
-}
-
 function getLessonTimestampMs(dateStr: string, timeStr: string): number {
   return new Date(`${dateStr}T${timeStr}:00`).getTime();
 }
@@ -133,6 +157,14 @@ function computeUnitRateUsd(
   bookingType: 'a_la_carte' | 'pack_5' | 'recurring_weekly'
 ): number {
   if (service.priceUsd === 0) return 0;
+  if (bookingType === 'pack_5') {
+    if (format === 'in-person' && typeof service.pack5InPersonPriceUsd === 'number') {
+      return Number((service.pack5InPersonPriceUsd / 5).toFixed(2));
+    }
+    if (format === 'online' && typeof service.pack5OnlinePriceUsd === 'number') {
+      return Number((service.pack5OnlinePriceUsd / 5).toFixed(2));
+    }
+  }
   const getsDiscount = bookingType === 'recurring_weekly' || bookingType === 'pack_5';
   if (format === 'in-person') {
     if (getsDiscount) {
@@ -147,7 +179,7 @@ function computeUnitRateUsd(
 }
 
 function computeStudentPortalAccess(user: AuthUser): PortalAccessStatus {
-  if (user.role === 'teacher' || user.role === 'owner') {
+  if (isFacultyUser(user)) {
     return { locked: false, hasRecurringActive: true };
   }
   const db = loadDb();
@@ -230,11 +262,13 @@ function toAuthUser(userId: string): AuthUser | null {
   const db = loadDb();
   const u = db.users.find((item) => item.id === userId);
   if (!u) return null;
+  const teacher = u.teacherId ? db.teachers.find((t) => t.id === u.teacherId) : undefined;
   return {
     id: u.id,
     email: u.email,
     firstName: u.firstName,
     lastInitial: u.lastName ? u.lastName.charAt(0).toUpperCase() : '',
+    lastName: u.lastName,
     displayName: formatShortName(u.firstName, u.lastName),
     role: u.role,
     teacherId: u.teacherId,
@@ -249,11 +283,13 @@ function toAuthUser(userId: string): AuthUser | null {
           expYear: u.savedPaymentMethod.expYear,
           cardholderName: u.savedPaymentMethod.cardholderName,
           billingAddress: u.savedPaymentMethod.billingAddress,
+          recurringConsentAcceptedAt: u.savedPaymentMethod.recurringConsentAcceptedAt,
           savedAt: u.savedPaymentMethod.savedAt,
         }
       : undefined,
     prepaidCredits: u.prepaidCredits?.filter((c) => c.remainingCount > 0),
     hasCompletedTour: Boolean(u.hasCompletedTour),
+    wizardCompleted: teacher ? Boolean(teacher.wizardCompleted) : undefined,
   };
 }
 
@@ -264,17 +300,6 @@ function getUserFromRequest(req: express.Request): AuthUser | null {
   const verified = verifySessionToken(token);
   if (!verified) return null;
   return toAuthUser(verified.uid);
-}
-
-function timeToMinutes(hhmm: string): number {
-  const [h, m] = hhmm.split(':').map(Number);
-  return (h || 0) * 60 + (m || 0);
-}
-
-function minutesToTime(total: number): string {
-  const h = Math.floor(total / 60);
-  const m = total % 60;
-  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
 
 function parseIcalEvents(icsText: string): BlockedTimeSlot[] {
@@ -343,56 +368,6 @@ function isSafeExternalHttpsUrl(rawUrl: string): boolean {
   }
 }
 
-function computeAvailableSlots(teacher: TeacherProfile, dateStr: string, durationMinutes: number): string[] {
-  const parts = dateStr.split('-').map(Number);
-  if (parts.length !== 3) return [];
-  const targetDate = new Date(parts[0], parts[1] - 1, parts[2]);
-  if (Number.isNaN(targetDate.getTime())) return [];
-
-  const dayOfWeek = targetDate.getDay();
-  const dayRule = teacher.weeklyHours.find((d) => d.dayIndex === dayOfWeek);
-  if (!dayRule || !dayRule.enabled) return [];
-
-  const startMin = timeToMinutes(dayRule.startTime);
-  const endMin = timeToMinutes(dayRule.endTime);
-  const db = loadDb();
-
-  const existingBookings = db.bookings.filter(
-    (b) =>
-      b.teacherId === teacher.id &&
-      b.date === dateStr &&
-      b.status !== 'cancelled' &&
-      b.paymentStatus !== 'pending'
-  );
-  const blocked = teacher.blockedSlots.filter((s) => s.date === dateStr);
-
-  const now = new Date();
-  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  const currentMins = now.getHours() * 60 + now.getMinutes();
-
-  const slots: string[] = [];
-  for (let cursor = startMin; cursor + durationMinutes <= endMin; cursor += 30) {
-    if (dateStr === todayStr && cursor <= currentMins + 30) {
-      continue;
-    }
-    const candidateEnd = cursor + durationMinutes;
-    const overlapsBooking = existingBookings.some((b) => {
-      const bStart = timeToMinutes(b.startTime);
-      const bEnd = timeToMinutes(b.endTime);
-      return cursor < bEnd && candidateEnd > bStart;
-    });
-    const overlapsBlocked = blocked.some((blk) => {
-      const blkStart = timeToMinutes(blk.startTime);
-      const blkEnd = timeToMinutes(blk.endTime);
-      return cursor < blkEnd && candidateEnd > blkStart;
-    });
-    if (!overlapsBooking && !overlapsBlocked) {
-      slots.push(minutesToTime(cursor));
-    }
-  }
-  return slots;
-}
-
 function sanitizeTeacherPublic(t: TeacherProfile) {
   const db = loadDb();
   const teacherUser = db.users.find((u) => u.teacherId === t.id);
@@ -406,8 +381,12 @@ function sanitizeTeacherPublic(t: TeacherProfile) {
     bio: t.bio,
     imageUrl: t.imageUrl,
     weeklyHours: t.weeklyHours,
-    googleConnectedEmail: t.googleConnectedEmail ? 'Connected' : '',
+    timeZone: normalizeTimeZone(t.timeZone),
+    loginEmail: teacherUser?.email || t.calendarEmail,
+    googleConnectedEmail: t.googleCalendar?.connected ? t.googleCalendar.email || t.googleConnectedEmail || 'Connected' : '',
+    googleSyncStatus: t.googleCalendar?.syncStatus || 'not_connected',
     passwordClaimed: Boolean(teacherUser?.passwordHash),
+    wizardCompleted: Boolean(t.wizardCompleted),
     teachesInPerson: t.teachesInPerson !== false,
     phone: t.phone || '',
     isActive: t.isActive,
@@ -886,151 +865,6 @@ async function checkUpcomingReminders() {
   if (modified) saveDb(db);
 }
 
-async function chargeSavedCardWithHelcim(
-  studentUser: { savedPaymentMethod?: SavedPaymentMethod } | undefined,
-  totalUsd: number,
-  prefix: string
-): Promise<{
-  chargeSucceeded: boolean;
-  processor: BookingRecord['paymentProcessor'];
-  transactionId: string;
-}> {
-  const helcimToken = process.env.HELCIM_API_TOKEN;
-  const cardToken = studentUser?.savedPaymentMethod?.helcimCardToken;
-  if (helcimToken && cardToken) {
-    try {
-      const payRes = await fetch('https://api.helcim.com/v2/payment/purchase', {
-        method: 'POST',
-        headers: {
-          accept: 'application/json',
-          'content-type': 'application/json',
-          'api-token': helcimToken,
-        },
-        body: JSON.stringify({
-          amount: totalUsd,
-          currency: 'USD',
-          ipAddress: '127.0.0.1',
-          customerCode: studentUser?.savedPaymentMethod?.helcimCustomerCode,
-          cardData: { cardToken },
-        }),
-      });
-      const payData = (await payRes.json()) as { transactionId?: string | number; status?: string };
-      if (payRes.ok && (payData.status === 'APPROVED' || payData.transactionId)) {
-        return {
-          chargeSucceeded: true,
-          processor: 'helcim',
-          transactionId: String(payData.transactionId || `${prefix}-${Date.now()}`),
-        };
-      }
-      return { chargeSucceeded: false, processor: 'helcim', transactionId: '' };
-    } catch {
-      return { chargeSucceeded: false, processor: 'helcim', transactionId: '' };
-    }
-  }
-  return {
-    chargeSucceeded: true,
-    processor: 'helcim_preview',
-    transactionId: `${prefix}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`,
-  };
-}
-
-/**
- * Automatic 24-hour Helcim credit-card charging with Monday–Sunday week batching:
- * Charges each saved card 24h before the lesson UNLESS the same student has another
- * active lesson later in the same Monday–Sunday week — in which case all uncharged
- * recurring lessons for that week are charged together at the 24h mark of the week's LAST lesson.
- */
-async function evaluateWeeklyAutoCharges(): Promise<{ chargedBatches: number; chargedCount: number }> {
-  const db = loadDb();
-  const nowMs = Date.now();
-  let modified = false;
-  let chargedBatches = 0;
-  let chargedCount = 0;
-
-  const activeUncharged = db.bookings.filter(
-    (b) =>
-      b.status !== 'cancelled' &&
-      b.status !== 'no_show' &&
-      b.paymentStatus === 'card_on_file_scheduled' &&
-      b.amountUsd > 0
-  );
-
-  // Group by studentKey + Monday-Sunday weekKey
-  const groups = new Map<string, BookingRecord[]>();
-  for (const bk of activeUncharged) {
-    const studentKey = bk.studentId || bk.studentEmail.toLowerCase();
-    const weekKey = bk.batchedWeekKey || getMondayWeekKey(bk.date);
-    bk.batchedWeekKey = weekKey;
-    const mapKey = `${studentKey}::${weekKey}`;
-    const list = groups.get(mapKey) || [];
-    list.push(bk);
-    groups.set(mapKey, list);
-  }
-
-  for (const [mapKey, batchBookings] of groups.entries()) {
-    const [studentKey, weekKey] = mapKey.split('::');
-
-    // Consider ALL non-cancelled lessons (recurring or a la carte) for this client in this Mon–Sun week
-    const allClientWeekLessons = db.bookings.filter(
-      (b) =>
-        b.status !== 'cancelled' &&
-        b.status !== 'no_show' &&
-        (b.studentId || b.studentEmail.toLowerCase()) === studentKey &&
-        getMondayWeekKey(b.date) === weekKey
-    );
-
-    let lastLessonStartMs = 0;
-    for (const item of allClientWeekLessons) {
-      const startMs = getLessonTimestampMs(item.date, item.startTime);
-      if (!Number.isNaN(startMs) && startMs > lastLessonStartMs) {
-        lastLessonStartMs = startMs;
-      }
-    }
-    if (lastLessonStartMs === 0) continue;
-
-    // Trigger automatic batch charge at 24 hours prior to the LAST scheduled lesson of the Mon–Sun week
-    const triggerAtMs = lastLessonStartMs - 24 * 60 * 60 * 1000;
-    if (nowMs < triggerAtMs) continue;
-
-    const studentUser = db.users.find(
-      (u) => u.id === studentKey || u.email.toLowerCase() === studentKey
-    );
-    const totalUsd = batchBookings.reduce((sum, b) => sum + b.amountUsd, 0);
-    const { chargeSucceeded, processor, transactionId } = await chargeSavedCardWithHelcim(
-      studentUser,
-      totalUsd,
-      `HX-AUTO-${batchBookings.length}X`
-    );
-
-    const batchIds = batchBookings.map((b) => b.id);
-    const chargedAt = new Date().toISOString();
-    for (const bk of batchBookings) {
-      bk.paymentStatus = chargeSucceeded ? 'charged_24h' : 'charge_failed';
-      bk.paymentProcessor = processor;
-      if (transactionId) bk.helcimTransactionId = transactionId;
-      bk.chargedBatchBookingIds = batchIds;
-      bk.chargedAt = chargedAt;
-    }
-
-    if (studentUser && chargeSucceeded) {
-      const latestDate = batchBookings.reduce((maxD, b) => (b.date > maxD ? b.date : maxD), batchBookings[0].date);
-      studentUser.lastLessonDate = latestDate;
-    }
-
-    modified = true;
-    if (chargeSucceeded) {
-      chargedBatches += 1;
-      chargedCount += batchBookings.length;
-    }
-  }
-
-  if (modified) {
-    saveDb(db);
-    broadcastGlobal({ type: 'billing:auto-charged', chargedBatches, chargedCount });
-  }
-  return { chargedBatches, chargedCount };
-}
-
 function getOrCreateLessonArchive(roomId: string): LessonArchive {
   const db = loadDb();
   let archive = db.lessonArchives.find((a) => a.roomId === roomId);
@@ -1059,7 +893,14 @@ function getOrCreateLessonArchive(roomId: string): LessonArchive {
 
 async function startServer() {
   const app = express();
-  app.use(express.json({ limit: '45mb' }));
+  app.use(
+    express.json({
+      limit: '45mb',
+      verify: (req, _res, buf) => {
+        (req as express.Request & { rawBody?: Buffer }).rawBody = buf;
+      },
+    })
+  );
   app.use(express.urlencoded({ extended: false }));
 
   // --- Public Studio Data ---
@@ -1067,8 +908,14 @@ async function startServer() {
     const db = loadDb();
     res.json({
       teachers: db.teachers.filter((t) => t.isActive).map(sanitizeTeacherPublic),
-      services: db.services,
+      services: db.services.filter((s) => s.isActive !== false),
+      bookingPolicies: db.bookingPolicies,
       helcimConfigured: Boolean(process.env.HELCIM_API_TOKEN),
+      helcimEnvironment: db.integrationConfig?.helcimEnvironment || 'sandbox',
+      masterAdminConfigured: Boolean(
+        db.integrationConfig?.masterAdminConfigured ||
+          db.users.some((u) => (u.role === 'owner' || u.role === 'admin') && Boolean(u.passwordHash))
+      ),
       reviews: [
         {
           id: 'rev_google_1',
@@ -1166,15 +1013,22 @@ async function startServer() {
   app.get('/api/availability', (req, res) => {
     const teacherId = String(req.query.teacherId || '');
     const date = String(req.query.date || '');
-    const duration = Math.max(15, Math.min(120, Number(req.query.duration || 60)));
+    const excludeBookingId = typeof req.query.excludeBookingId === 'string' ? req.query.excludeBookingId : undefined;
+    const duration = Math.max(15, Math.min(180, Number(req.query.duration || 60)));
     const db = loadDb();
     const teacher = db.teachers.find((t) => t.id === teacherId && t.isActive);
     if (!teacher) {
       res.status(404).json({ error: 'Teacher not found' });
       return;
     }
-    const slots = computeAvailableSlots(teacher, date, duration);
-    res.json({ teacherId, date, duration, slots });
+    const slots = computeAvailableSlots(teacher, date, duration, excludeBookingId);
+    res.json({
+      teacherId,
+      date,
+      duration,
+      timeZone: normalizeTimeZone(teacher.timeZone),
+      slots,
+    });
   });
 
   // --- Outbound iCal Feed per Teacher (for 2-way Google Calendar subscription) ---
@@ -1221,7 +1075,80 @@ async function startServer() {
     res.send(ics);
   });
 
-  // --- Authentication (Students + Teachers + Google OAuth Sign-In) ---
+  // --- Master Administrator Bootstrap & Auth Endpoints ---
+  app.get('/api/admin/bootstrap-status', (_req, res) => {
+    const db = loadDb();
+    const adminUser = db.users.find((u) => u.role === 'owner' || u.role === 'admin');
+    const configured = Boolean(db.integrationConfig?.masterAdminConfigured || adminUser?.passwordHash);
+    res.json({
+      masterAdminConfigured: configured,
+      adminEmailHint: adminUser?.email || db.integrationConfig?.masterAdminEmail || 'alizesoprano@gmail.com',
+    });
+  });
+
+  app.post('/api/admin/bootstrap', (req, res) => {
+    const caller = getUserFromRequest(req);
+    const db = loadDb();
+    const adminUser = db.users.find((u) => u.role === 'owner' || u.role === 'admin');
+    const alreadyConfigured = Boolean(db.integrationConfig?.masterAdminConfigured || adminUser?.passwordHash);
+
+    if (alreadyConfigured && !isAdminUser(caller)) {
+      res.status(403).json({
+        error: 'Master Administrator is already configured. Sign in as the Master Administrator to update admin settings.',
+      });
+      return;
+    }
+
+    const { email, password, firstName, lastName } = req.body || {};
+    if (typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      res.status(400).json({ error: 'Enter a valid Master Administrator email address.' });
+      return;
+    }
+    if (typeof password !== 'string' || password.length < 8) {
+      res.status(400).json({ error: 'Master Administrator password must be at least 8 characters.' });
+      return;
+    }
+
+    const cleanEmail = email.trim().toLowerCase();
+    const targetAdmin = caller && isAdminUser(caller)
+      ? db.users.find((u) => u.id === caller.id) || adminUser
+      : adminUser;
+
+    if (targetAdmin) {
+      targetAdmin.email = cleanEmail;
+      if (typeof firstName === 'string' && firstName.trim()) targetAdmin.firstName = firstName.trim();
+      if (typeof lastName === 'string' && lastName.trim()) targetAdmin.lastName = lastName.trim();
+      targetAdmin.passwordHash = hashPassword(password);
+      targetAdmin.role = targetAdmin.role === 'admin' ? 'admin' : 'owner';
+      db.integrationConfig.masterAdminConfigured = true;
+      db.integrationConfig.masterAdminEmail = cleanEmail;
+      db.integrationConfig.updatedAt = new Date().toISOString();
+      saveDb(db);
+      const token = signSessionToken(targetAdmin.id);
+      res.json({ token, user: toAuthUser(targetAdmin.id), masterAdminConfigured: true });
+      return;
+    }
+
+    const id = `usr_admin_${crypto.randomUUID().slice(0, 8)}`;
+    db.users.unshift({
+      id,
+      email: cleanEmail,
+      firstName: typeof firstName === 'string' && firstName.trim() ? firstName.trim() : 'Alize',
+      lastName: typeof lastName === 'string' && lastName.trim() ? lastName.trim() : 'Rozsnyai',
+      role: 'owner',
+      teacherId: 'alize',
+      passwordHash: hashPassword(password),
+      createdAt: new Date().toISOString(),
+    });
+    db.integrationConfig.masterAdminConfigured = true;
+    db.integrationConfig.masterAdminEmail = cleanEmail;
+    db.integrationConfig.updatedAt = new Date().toISOString();
+    saveDb(db);
+    const token = signSessionToken(id);
+    res.json({ token, user: toAuthUser(id), masterAdminConfigured: true });
+  });
+
+  // --- Client & Teacher Authentication + Forgot Password ---
   app.post('/api/auth/register', (req, res) => {
     const { email, password, firstName, lastName, phone, address } = req.body || {};
     if (
@@ -1230,7 +1157,7 @@ async function startServer() {
       typeof firstName !== 'string' ||
       typeof lastName !== 'string'
     ) {
-      res.status(400).json({ error: 'All fields are required.' });
+      res.status(400).json({ error: 'First name, last name, email, and password are required.' });
       return;
     }
     const cleanEmail = email.trim().toLowerCase();
@@ -1248,36 +1175,36 @@ async function startServer() {
       return;
     }
     const id = `usr_${crypto.randomUUID().slice(0, 10)}`;
-    const cleanAddress =
+    const cleanAddress: StudentAddress | undefined =
       address && typeof address === 'object' && address.street
         ? {
-            street: String(address.street || '').trim(),
-            city: String(address.city || '').trim(),
-            state: String(address.state || '').trim(),
-            postalCode: String(address.postalCode || '').trim(),
+            street: String(address.street || '').trim().slice(0, 200),
+            unit: typeof address.unit === 'string' && address.unit.trim() ? address.unit.trim().slice(0, 60) : undefined,
+            city: String(address.city || '').trim().slice(0, 100),
+            state: String(address.state || '').trim().slice(0, 60),
+            postalCode: String(address.postalCode || '').trim().slice(0, 30),
+            country: String(address.country || 'United States').trim().slice(0, 60),
           }
         : undefined;
     const newUser = {
       id,
       email: cleanEmail,
-      firstName: firstName.trim(),
-      lastName: lastName.trim(),
-      role: 'student' as const,
-      phone: typeof phone === 'string' && phone.trim() ? phone.trim() : undefined,
+      firstName: firstName.trim().slice(0, 60),
+      lastName: lastName.trim().slice(0, 60),
+      role: 'student' as const, // Strict privilege check: public registration always creates client/student
+      phone: typeof phone === 'string' && phone.trim() ? phone.trim().slice(0, 40) : undefined,
       address: cleanAddress,
       passwordHash: hashPassword(password),
       createdAt: new Date().toISOString(),
     };
     db.users.push(newUser);
 
-    // Link any previous guest bookings matching this email
     for (const b of db.bookings) {
       if (b.studentEmail.toLowerCase() === cleanEmail && !b.studentId) {
         b.studentId = id;
       }
     }
 
-    // Initialize game progress
     db.gameProgress.push({
       userId: id,
       displayName: formatShortName(newUser.firstName, newUser.lastName),
@@ -1302,22 +1229,228 @@ async function startServer() {
     res.json({ token, user: authUser });
   });
 
-  app.post('/api/auth/login', (req, res) => {
-    const { email, password } = req.body || {};
-    if (typeof email !== 'string' || typeof password !== 'string') {
-      res.status(400).json({ error: 'Email and password are required.' });
+  // Self-service Teacher Account Registration (triggers 8-step onboarding wizard)
+  app.post('/api/auth/register-teacher', (req, res) => {
+    const {
+      fullName,
+      email,
+      phone,
+      password,
+      title,
+      credentials,
+      bio,
+      specialties,
+      imageUrl,
+      serviceIdsOffered,
+      teachesInPerson,
+      timeZone,
+    } = req.body || {};
+
+    if (typeof fullName !== 'string' || !fullName.trim() || typeof email !== 'string' || typeof password !== 'string') {
+      res.status(400).json({ error: 'Full name, email, and password are required to register a teacher account.' });
       return;
     }
     const cleanEmail = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      res.status(400).json({ error: 'Enter a valid email address.' });
+      return;
+    }
+    if (password.length < 6) {
+      res.status(400).json({ error: 'Password must be at least 6 characters.' });
+      return;
+    }
+
     const db = loadDb();
-    const user = db.users.find((u) => u.email.toLowerCase() === cleanEmail);
+    if (db.users.some((u) => u.email.toLowerCase() === cleanEmail)) {
+      res.status(409).json({ error: 'An account with this email already exists. Sign in instead.' });
+      return;
+    }
+
+    const parts = fullName.trim().split(/\s+/);
+    const firstName = parts[0] || 'Faculty';
+    const lastName = parts.slice(1).join(' ');
+    const teacherId = `teacher_${crypto.randomUUID().slice(0, 6)}`;
+    const userId = `usr_${crypto.randomUUID().slice(0, 8)}`;
+    const resolvedTz = normalizeTimeZone(typeof timeZone === 'string' ? timeZone : 'America/New_York');
+
+    const safeImg =
+      typeof imageUrl === 'string' &&
+      (imageUrl.startsWith('/') || imageUrl.startsWith('https://') || imageUrl.startsWith('data:image/'))
+        ? imageUrl.slice(0, 200000)
+        : '/studio/logo.png';
+
+    const newTeacher: TeacherProfile = {
+      id: teacherId,
+      name: fullName.trim().slice(0, 120),
+      shortName: formatShortName(firstName, lastName),
+      title: typeof title === 'string' && title.trim() ? title.trim().slice(0, 140) : 'Voice Faculty',
+      credentials:
+        typeof credentials === 'string' && credentials.trim()
+          ? credentials.trim().slice(0, 240)
+          : 'Vocal Mastery Voice Studio Faculty',
+      specialties: Array.isArray(specialties)
+        ? specialties.map((s) => String(s).trim()).filter(Boolean).slice(0, 8)
+        : ['Voice Lessons', 'Body Mapping'],
+      bio:
+        typeof bio === 'string' && bio.trim()
+          ? bio.trim().slice(0, 1200)
+          : `${fullName.trim()} teaches private vocal instruction at Vocal Mastery Voice Studio.`,
+      imageUrl: safeImg,
+      calendarEmail: cleanEmail,
+      timeZone: resolvedTz,
+      googleConnectedEmail: '',
+      googleCalendar: {
+        connected: false,
+        email: '',
+        calendarId: 'primary',
+        calendarName: '',
+        availableCalendars: [],
+        syncStatus: 'not_connected',
+      },
+      weeklyHours: db.teachers[0]?.weeklyHours.map((d) => ({
+        ...d,
+        periods: d.periods?.map((p) => ({ ...p })) || [{ id: `p_${d.dayIndex}`, startTime: d.startTime, endTime: d.endTime }],
+      })) || [],
+      breaks: [],
+      timeOff: [],
+      blockedSlots: [],
+      teachesInPerson: teachesInPerson !== false,
+      phone: typeof phone === 'string' && phone.trim() ? phone.trim().slice(0, 40) : undefined,
+      wizardCompleted: false,
+      isActive: true,
+    };
+
+    db.teachers.push(newTeacher);
+    db.users.push({
+      id: userId,
+      email: cleanEmail,
+      firstName,
+      lastName,
+      role: 'teacher', // Strictly teacher, never admin/owner
+      teacherId,
+      phone: newTeacher.phone,
+      passwordHash: hashPassword(password),
+      createdAt: new Date().toISOString(),
+    });
+
+    const selectedServiceIds = Array.isArray(serviceIdsOffered)
+      ? serviceIdsOffered.map(String)
+      : db.services.filter((s) => s.id !== 'consult-15' && s.id !== 'piano-30').map((s) => s.id);
+    for (const s of db.services) {
+      if (s.id === 'consult-15') continue; // 15m consultation stays with Founder Alize
+      if (selectedServiceIds.includes(s.id) && !s.teacherIds.includes(teacherId)) {
+        s.teacherIds.push(teacherId);
+      }
+    }
+
+    pushNotification(db, {
+      recipientType: 'admin',
+      category: 'booking_created',
+      title: 'New Teacher Registered',
+      message: `${newTeacher.name} (${cleanEmail}) registered as a teacher and entered onboarding wizard.`,
+    });
+
+    saveDb(db);
+    const token = signSessionToken(userId);
+    res.json({
+      token,
+      user: toAuthUser(userId),
+      teacher: newTeacher,
+    });
+  });
+
+  app.post('/api/auth/forgot-password', async (req, res) => {
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      res.status(400).json({ error: 'Enter a valid account email address.' });
+      return;
+    }
+    const db = loadDb();
+    const user = db.users.find((u) => u.email.toLowerCase() === email);
+    if (!user) {
+      res.json({
+        ok: true,
+        deliveryMethod: 'none',
+        message: 'If an account matches that email, password reset instructions have been issued.',
+      });
+      return;
+    }
+    const code = String(crypto.randomInt(100000, 999999));
+    const resetId = crypto.randomUUID().slice(0, 12);
+    db.passwordResetTokens[email] = {
+      userId: user.id,
+      email,
+      code,
+      expiresAt: Date.now() + 20 * 60 * 1000,
+    };
+    saveDb(db);
+
+    let sentEmail = false;
+    try {
+      sentEmail = await sendSmtpReminderEmail({
+        to: email,
+        subject: 'Vocal Mastery Voice Studio — Password Reset Code',
+        html: `<p>Your Vocal Mastery password reset verification code is: <strong>${code}</strong></p><p>This code expires in 20 minutes.</p>`,
+      });
+    } catch {
+      sentEmail = false;
+    }
+
+    res.json({
+      ok: true,
+      resetId,
+      deliveryMethod: sentEmail ? 'smtp' : 'smtp_not_configured',
+      previewCode: !sentEmail && process.env.NODE_ENV !== 'production' ? code : undefined,
+      message: sentEmail
+        ? `A 6-digit password reset code was emailed to ${email}.`
+        : 'SMTP email is not configured on this server yet; ask the Master Administrator to reset or configure SMTP in Admin Console.',
+    });
+  });
+
+  app.post('/api/auth/reset-password', (req, res) => {
+    const { email, code, newPassword } = req.body || {};
+    const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+    if (!cleanEmail || typeof code !== 'string' || typeof newPassword !== 'string' || newPassword.length < 6) {
+      res.status(400).json({ error: 'Valid email, 6-digit code, and new password (6+ chars) are required.' });
+      return;
+    }
+    const db = loadDb();
+    const tokenRec = db.passwordResetTokens[cleanEmail];
+    if (!tokenRec || tokenRec.expiresAt < Date.now() || tokenRec.code !== code.trim()) {
+      res.status(400).json({ error: 'Invalid or expired reset verification code.' });
+      return;
+    }
+    const user = db.users.find((u) => u.id === tokenRec.userId);
+    if (!user) {
+      res.status(404).json({ error: 'Account not found.' });
+      return;
+    }
+    user.passwordHash = hashPassword(newPassword);
+    delete db.passwordResetTokens[cleanEmail];
+    saveDb(db);
+    const sessionToken = signSessionToken(user.id);
+    res.json({ ok: true, token: sessionToken, user: toAuthUser(user.id) });
+  });
+
+  app.post('/api/auth/login', (req, res) => {
+    const { email, password, teacherId } = req.body || {};
+    if (typeof password !== 'string' || (!email && !teacherId)) {
+      res.status(400).json({ error: 'Email and password are required.' });
+      return;
+    }
+    const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+    const db = loadDb();
+    let user = cleanEmail ? db.users.find((u) => u.email.toLowerCase() === cleanEmail) : undefined;
+    if (!user && typeof teacherId === 'string' && teacherId) {
+      user = db.users.find((u) => u.teacherId === teacherId);
+    }
     if (!user) {
       res.status(401).json({ error: 'Invalid email or password.' });
       return;
     }
     if (!user.passwordHash) {
       res.status(409).json({
-        error: 'This faculty account has not set a studio password yet. Use "Claim Faculty Password" below or sign in with Google.',
+        error: 'This faculty account has not set a studio password yet. Use "Set First-Time Password" below or sign in with Google.',
         needsClaim: true,
         teacherId: user.teacherId,
       });
@@ -1349,6 +1482,11 @@ async function startServer() {
       return;
     }
     user.passwordHash = hashPassword(password);
+    if (user.role === 'owner' || user.role === 'admin') {
+      db.integrationConfig.masterAdminConfigured = true;
+      db.integrationConfig.masterAdminEmail = user.email;
+      db.integrationConfig.updatedAt = new Date().toISOString();
+    }
     saveDb(db);
     const token = signSessionToken(user.id);
     res.json({ token, user: toAuthUser(user.id) });
@@ -1383,11 +1521,11 @@ async function startServer() {
       const cleanEmail = profile.email.toLowerCase();
       const db = loadDb();
 
-      // Match existing user or teacher email
       let user = db.users.find((u) => u.email.toLowerCase() === cleanEmail);
       if (!user && targetTeacherId) {
         const teacher = db.teachers.find((t) => t.id === targetTeacherId);
-        if (teacher) {
+        // Only link if target teacher hasn't been claimed by another email yet OR email matches calendarEmail
+        if (teacher && (!teacher.googleConnectedEmail || teacher.calendarEmail.toLowerCase() === cleanEmail)) {
           teacher.googleConnectedEmail = profile.email;
           teacher.calendarEmail = profile.email;
           user = db.users.find((u) => u.teacherId === teacher.id);
@@ -1395,13 +1533,12 @@ async function startServer() {
         }
       }
       if (!user) {
-        // Check if this matches studio owner email
         const isStudioOwner =
           cleanEmail === 'alizesoprano@gmail.com' || cleanEmail === 'vocalmasteryvoicestudio@gmail.com';
         if (isStudioOwner) {
-          user = db.users.find((u) => u.teacherId === 'alize');
+          user = db.users.find((u) => u.teacherId === 'alize' || u.role === 'owner');
           if (user) {
-            const teacher = db.teachers.find((t) => t.id === 'alize');
+            const teacher = db.teachers.find((t) => t.id === (user!.teacherId || 'alize'));
             if (teacher) {
               teacher.googleConnectedEmail = profile.email;
               saveDb(db);
@@ -1458,7 +1595,7 @@ async function startServer() {
     res.json({ user });
   });
 
-  // --- Booking + Helcim Payment Integration (À La Carte vs 5-Pack Upfront vs Weekly Recurring) ---
+  // --- Booking + Helcim Payment Integration (Mandatory Client Account, Full Billing Details, Exact 24h Pre-Lesson Billing) ---
   app.post('/api/payments/helcim/initialize', async (req, res) => {
     const {
       serviceId,
@@ -1476,6 +1613,7 @@ async function startServer() {
       notes,
       bookingType,
       isRecurring,
+      recurringConsentAccepted,
     } = req.body || {};
 
     let resolvedBookingType: 'a_la_carte' | 'pack_5' | 'recurring_weekly' =
@@ -1485,14 +1623,68 @@ async function startServer() {
         ? 'pack_5'
         : 'a_la_carte';
 
-    if (!serviceId || !teacherId || !studentName || !studentEmail || !date || !startTime) {
-      res.status(400).json({ error: 'Please complete all required booking details.' });
+    if (!serviceId || !teacherId || !studentName || !studentEmail || !studentPhone || !date || !startTime) {
+      res.status(400).json({ error: 'Please complete your name, email, phone number, and selected lesson time.' });
       return;
     }
 
     const cleanEmail = String(studentEmail).trim().toLowerCase();
+    const cleanPhone = String(studentPhone).trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      res.status(400).json({ error: 'Please enter a valid email address.' });
+      return;
+    }
+    if (cleanPhone.replace(/\D/g, '').length < 7) {
+      res.status(400).json({ error: 'Please enter a valid phone number.' });
+      return;
+    }
+
+    const addr = address as Partial<StudentAddress> | undefined;
+    if (
+      !addr?.street?.trim() ||
+      !addr?.city?.trim() ||
+      !addr?.state?.trim() ||
+      !addr?.postalCode?.trim() ||
+      !addr?.country?.trim()
+    ) {
+      res.status(400).json({
+        error: 'Complete billing address (street, city, state/region, postal code, and country) is required.',
+      });
+      return;
+    }
+
+    const cleanAddress: StudentAddress = {
+      street: addr.street.trim().slice(0, 200),
+      unit: addr.unit?.trim() ? addr.unit.trim().slice(0, 60) : undefined,
+      city: addr.city.trim().slice(0, 100),
+      state: addr.state.trim().slice(0, 60),
+      postalCode: addr.postalCode.trim().slice(0, 30),
+      country: addr.country.trim().slice(0, 60),
+    };
+
     const db = loadDb();
-    const service = db.services.find((s) => s.id === serviceId);
+    const loggedUser = getUserFromRequest(req);
+    const existingByEmail = db.users.find((u) => u.email.toLowerCase() === cleanEmail);
+
+    // Require client account authentication or inline new account creation before confirming any booking
+    if (!loggedUser) {
+      if (existingByEmail) {
+        res.status(401).json({
+          error: 'An account already exists for this email. Please sign in to complete your booking.',
+          requiresLogin: true,
+        });
+        return;
+      }
+      if (typeof password !== 'string' || password.length < 6) {
+        res.status(400).json({
+          error: 'Please choose a password (at least 6 characters) to create your Client Account.',
+          requiresAccount: true,
+        });
+        return;
+      }
+    }
+
+    const service = db.services.find((s) => s.id === serviceId && s.isActive !== false);
     const teacher = db.teachers.find((t) => t.id === teacherId && t.isActive);
     if (!service || !teacher) {
       res.status(404).json({ error: 'Selected service or teacher was not found.' });
@@ -1502,8 +1694,21 @@ async function startServer() {
     if (service.priceUsd === 0) {
       resolvedBookingType = 'a_la_carte';
     }
+    if (resolvedBookingType === 'pack_5' && service.eligibleForPack5 === false) {
+      res.status(400).json({ error: '5-lesson upfront pack pricing does not apply to this service.' });
+      return;
+    }
+    if (resolvedBookingType === 'recurring_weekly' && service.eligibleForRecurring === false) {
+      res.status(400).json({ error: 'Weekly recurring booking does not apply to this service.' });
+      return;
+    }
+    if (resolvedBookingType === 'recurring_weekly' && !recurringConsentAccepted) {
+      res.status(400).json({
+        error: 'Please review and authorize the 24-hour automatic recurring billing & cancellation policy.',
+      });
+      return;
+    }
 
-    // Consultations for brand-new studio students are always with Alize online
     if (service.id === 'consult-15' && teacher.id !== 'alize') {
       res.status(400).json({
         error: '15-minute new-student consultations are always with Founder Alize Francheska Rozsnyai.',
@@ -1511,7 +1716,6 @@ async function startServer() {
       return;
     }
 
-    // Alan does not teach in-person
     const requestedFormat: 'in-person' | 'online' =
       service.format === 'online' ? 'online' : format === 'in-person' ? 'in-person' : 'online';
     if (requestedFormat === 'in-person' && teacher.teachesInPerson === false) {
@@ -1526,8 +1730,6 @@ async function startServer() {
       res.status(409).json({ error: 'That time slot is no longer available. Please select another slot.' });
       return;
     }
-
-    const loggedUser = getUserFromRequest(req);
 
     // Case 1: Redeeming a prepaid 5-pack credit at $0.00 due
     if (typeof useCreditId === 'string' && useCreditId) {
@@ -1556,9 +1758,11 @@ async function startServer() {
         bookingDraft: {
           serviceId,
           teacherId,
+          studentId: loggedUser.id,
           studentName: String(studentName).trim(),
           studentEmail: cleanEmail,
-          studentPhone: String(studentPhone || '').trim(),
+          studentPhone: cleanPhone,
+          address: cleanAddress,
           format: requestedFormat,
           date: String(date),
           startTime: String(startTime),
@@ -1580,48 +1784,6 @@ async function startServer() {
       return;
     }
 
-    if (service.requiresCardOnFile && !String(studentPhone || '').trim()) {
-      res.status(400).json({
-        error: 'Please enter a mobile phone number along with your card on file for the 15-minute consultation.',
-      });
-      return;
-    }
-
-    if (resolvedBookingType === 'recurring_weekly') {
-      const cleanPhone = String(studentPhone || '').trim();
-      const addr = address as Partial<StudentAddress> | undefined;
-      if (
-        !cleanPhone ||
-        !addr?.street?.trim() ||
-        !addr?.city?.trim() ||
-        !addr?.state?.trim() ||
-        !addr?.postalCode?.trim()
-      ) {
-        res.status(400).json({
-          error: 'Weekly recurring registration requires your full name, email, phone number, and street address.',
-        });
-        return;
-      }
-      const existingUser = db.users.find((u) => u.email.toLowerCase() === cleanEmail);
-      if (!existingUser && !loggedUser && (typeof password !== 'string' || password.length < 6)) {
-        res.status(400).json({
-          error: 'Please choose a password (at least 6 characters) to register your weekly recurring student account.',
-        });
-        return;
-      }
-    }
-
-    if (resolvedBookingType === 'pack_5') {
-      const existingUser = db.users.find((u) => u.email.toLowerCase() === cleanEmail);
-      if (!existingUser && !loggedUser && (typeof password !== 'string' || password.length < 6)) {
-        res.status(400).json({
-          error: 'Please choose a password (at least 6 characters) so any unscheduled 5-pack credits save to your Student Portal.',
-        });
-        return;
-      }
-    }
-
-    // Validate up to 4 optional extra slots for a 5-lesson pack
     const cleanExtraSlots: { date: string; startTime: string }[] = [];
     if (resolvedBookingType === 'pack_5' && Array.isArray(extraSlots)) {
       const seenKeys = new Set<string>([`${date}::${startTime}`]);
@@ -1648,18 +1810,12 @@ async function startServer() {
     const bookingDraft: PendingCheckout['bookingDraft'] = {
       serviceId,
       teacherId,
+      studentId: loggedUser?.id,
       studentName: String(studentName).trim(),
       studentEmail: cleanEmail,
-      studentPhone: String(studentPhone || '').trim(),
+      studentPhone: cleanPhone,
       password: typeof password === 'string' && password.length >= 6 ? password : undefined,
-      address: address
-        ? {
-            street: String(address.street || '').trim(),
-            city: String(address.city || '').trim(),
-            state: String(address.state || '').trim(),
-            postalCode: String(address.postalCode || '').trim(),
-          }
-        : undefined,
+      address: cleanAddress,
       format: requestedFormat,
       date: String(date),
       startTime: String(startTime),
@@ -1667,9 +1823,9 @@ async function startServer() {
       notes: String(notes || '').slice(0, 500),
       bookingType: resolvedBookingType,
       unitRateUsd,
+      recurringConsentAccepted: Boolean(recurringConsentAccepted),
     };
 
-    // Only skip Helcim if neither upfront payment nor mandatory card-on-file applies
     if (amountUsd === 0 && !requiresCardVerify) {
       const checkoutToken = `free_${crypto.randomUUID()}`;
       pendingCheckouts.set(checkoutToken, {
@@ -1699,15 +1855,13 @@ async function startServer() {
         extraSlotsCount: cleanExtraSlots.length,
         bookingType: resolvedBookingType,
         requiresCardOnFile: requiresCardVerify,
-        noShowFeeUsd: service.noShowFeeUsd || 0,
-        message: 'HELCIM_API_TOKEN is not configured in Secrets yet; Helcim sandbox card checkout/vault is ready.',
+        noShowFeeUsd: db.bookingPolicies?.consultNoShowFeeUsd ?? service.noShowFeeUsd ?? 5,
+        message: 'HELCIM_API_TOKEN is not configured in Secrets yet; Helcim sandbox card checkout/vault is active.',
       });
       return;
     }
 
     try {
-      // Recurring weekly students & 15-min consultations verify & save card on file ($0 immediate charge)
-      // A la carte single lessons & 5-lesson upfront packs purchase immediately via Helcim.
       const helcimRes = await fetch('https://api.helcim.com/v2/helcim-pay/initialize', {
         method: 'POST',
         headers: {
@@ -1724,7 +1878,7 @@ async function startServer() {
           hasConvenienceFee: 0,
         }),
       });
-      const helcimData = (await helcimRes.json()) as { checkoutToken?: string; secretToken?: string; errors?: unknown };
+      const helcimData = (await helcimRes.json()) as { checkoutToken?: string; secretToken?: string };
       if (!helcimRes.ok || !helcimData.checkoutToken) {
         res.status(502).json({ error: 'Helcim checkout initialization failed. Verify HELCIM_API_TOKEN in Secrets.' });
         return;
@@ -1745,7 +1899,7 @@ async function startServer() {
         extraSlotsCount: cleanExtraSlots.length,
         bookingType: resolvedBookingType,
         requiresCardOnFile: requiresCardVerify,
-        noShowFeeUsd: service.noShowFeeUsd || 0,
+        noShowFeeUsd: db.bookingPolicies?.consultNoShowFeeUsd ?? service.noShowFeeUsd ?? 5,
       });
     } catch (err) {
       console.error('Helcim initialize error:', err);
@@ -1754,110 +1908,102 @@ async function startServer() {
   });
 
   app.post('/api/payments/helcim/confirm', async (req, res) => {
-    const { checkoutToken, helcimResponse, savedCardInput } = req.body || {};
+    const { checkoutToken, helcimResponse, savedCardInput, googleCalendarToken } = req.body || {};
     if (typeof checkoutToken !== 'string' || !pendingCheckouts.has(checkoutToken)) {
       res.status(400).json({ error: 'Checkout session expired or invalid.' });
       return;
     }
     const pending = pendingCheckouts.get(checkoutToken)!;
-    const db = loadDb();
-    const service = db.services.find((s) => s.id === pending.bookingDraft.serviceId);
-    const teacher = db.teachers.find((t) => t.id === pending.bookingDraft.teacherId);
-    if (!service || !teacher) {
-      res.status(404).json({ error: 'Service or teacher missing.' });
-      return;
-    }
 
-    // Re-verify primary slot is still open
-    const available = computeAvailableSlots(teacher, pending.bookingDraft.date, service.durationMinutes);
-    if (!available.includes(pending.bookingDraft.startTime)) {
-      res.status(409).json({ error: 'Selected slot was just booked by someone else.' });
-      return;
-    }
+    // Atomic slot-reservation lock per teacher prevents double booking under concurrent load
+    const lockResult = await withTeacherSlotLock(pending.bookingDraft.teacherId, async () => {
+      const db = loadDb();
+      const service = db.services.find((s) => s.id === pending.bookingDraft.serviceId);
+      const teacher = db.teachers.find((t) => t.id === pending.bookingDraft.teacherId && t.isActive);
+      if (!service || !teacher) {
+        return { errorStatus: 404, error: 'Service or teacher missing.' };
+      }
 
-    const isCreditRedemption = Boolean(pending.bookingDraft.useCreditId);
-    const isRecurring = pending.bookingDraft.bookingType === 'recurring_weekly';
-    const isPack5 = pending.bookingDraft.bookingType === 'pack_5' && !isCreditRedemption;
-    const requiresCardVerify = isRecurring || Boolean(service.requiresCardOnFile);
+      const available = computeAvailableSlots(teacher, pending.bookingDraft.date, service.durationMinutes);
+      if (!available.includes(pending.bookingDraft.startTime)) {
+        return { errorStatus: 409, error: 'Selected slot was just booked by someone else. Please pick another time.' };
+      }
 
-    let processor: BookingRecord['paymentProcessor'] = 'none';
-    let paymentStatus: BookingRecord['paymentStatus'] = 'complimentary';
-    let transactionId: string | undefined;
-    let savedPaymentMethod: SavedPaymentMethod | undefined;
+      const isCreditRedemption = Boolean(pending.bookingDraft.useCreditId);
+      const isRecurring = pending.bookingDraft.bookingType === 'recurring_weekly';
+      const isPack5 = pending.bookingDraft.bookingType === 'pack_5' && !isCreditRedemption;
+      const requiresCardVerify = isRecurring || Boolean(service.requiresCardOnFile);
 
-    if (isCreditRedemption) {
-      processor = 'helcim';
-      paymentStatus = 'paid';
-      transactionId = `PACK-CREDIT-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
-    } else if (pending.amountUsd > 0 || requiresCardVerify) {
-      if (checkoutToken.startsWith('preview_') && !process.env.HELCIM_API_TOKEN) {
-        processor = 'helcim_preview';
-        if (requiresCardVerify) {
-          paymentStatus = 'card_on_file_scheduled';
-          const last4Clean = String(savedCardInput?.last4 || '4242').replace(/\D/g, '').slice(-4).padStart(4, '4');
-          savedPaymentMethod = {
-            id: `pm_${crypto.randomUUID().slice(0, 8)}`,
-            brand: String(savedCardInput?.brand || 'Visa').slice(0, 24),
-            last4: last4Clean,
-            expMonth: String(savedCardInput?.expMonth || '09').slice(0, 2),
-            expYear: String(savedCardInput?.expYear || '2029').slice(0, 4),
-            cardholderName: String(savedCardInput?.cardholderName || pending.bookingDraft.studentName).slice(0, 80),
-            helcimCardToken: `hx_vault_${crypto.randomUUID().slice(0, 12)}`,
-            billingAddress: pending.bookingDraft.address || {
-              street: '',
-              city: '',
-              state: '',
-              postalCode: '',
-            },
-            savedAt: new Date().toISOString(),
-          };
-        } else {
-          paymentStatus = 'paid';
-          transactionId = `HX-PREVIEW-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
-        }
-      } else {
-        // Verify Helcim live response
-        const data = helcimResponse?.data || helcimResponse;
-        if (!data || (data.status !== 'APPROVED' && helcimResponse?.status !== 'APPROVED')) {
-          res.status(402).json({ error: 'Helcim payment or card verification was not approved.' });
-          return;
-        }
+      let processor: BookingRecord['paymentProcessor'] = 'none';
+      let paymentStatus: BookingRecord['paymentStatus'] = 'complimentary';
+      let transactionId: string | undefined;
+      let savedPaymentMethod: SavedPaymentMethod | undefined;
+
+      if (isCreditRedemption) {
         processor = 'helcim';
-        if (requiresCardVerify) {
-          paymentStatus = 'card_on_file_scheduled';
-          savedPaymentMethod = {
-            id: `pm_${crypto.randomUUID().slice(0, 8)}`,
-            brand: String(data.cardType || 'Card').slice(0, 24),
-            last4: String(data.cardNumber || '0000').slice(-4),
-            expMonth: String(data.cardExpiry || '1229').slice(0, 2),
-            expYear: `20${String(data.cardExpiry || '1229').slice(2, 4)}`,
-            cardholderName: pending.bookingDraft.studentName,
-            helcimCustomerCode: data.customerCode ? String(data.customerCode) : undefined,
-            helcimCardToken: data.cardToken ? String(data.cardToken) : undefined,
-            billingAddress: pending.bookingDraft.address || {
-              street: '',
-              city: '',
-              state: '',
-              postalCode: '',
-            },
-            savedAt: new Date().toISOString(),
-          };
+        paymentStatus = 'paid';
+        transactionId = `PACK-CREDIT-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
+      } else if (pending.amountUsd > 0 || requiresCardVerify) {
+        if (checkoutToken.startsWith('preview_') && !process.env.HELCIM_API_TOKEN) {
+          processor = 'helcim_preview';
+          if (requiresCardVerify) {
+            paymentStatus = 'card_on_file_scheduled';
+            const last4Clean = String(savedCardInput?.last4 || '4242').replace(/\D/g, '').slice(-4).padStart(4, '4');
+            savedPaymentMethod = {
+              id: `pm_${crypto.randomUUID().slice(0, 8)}`,
+              brand: String(savedCardInput?.brand || 'Visa').slice(0, 24),
+              last4: last4Clean,
+              expMonth: String(savedCardInput?.expMonth || '09').slice(0, 2),
+              expYear: String(savedCardInput?.expYear || '2029').slice(0, 4),
+              cardholderName: String(savedCardInput?.cardholderName || pending.bookingDraft.studentName).slice(0, 80),
+              helcimCardToken: `hx_vault_${crypto.randomUUID().slice(0, 12)}`,
+              billingAddress: pending.bookingDraft.address,
+              recurringConsentAcceptedAt: pending.bookingDraft.recurringConsentAccepted
+                ? new Date().toISOString()
+                : undefined,
+              savedAt: new Date().toISOString(),
+            };
+          } else {
+            paymentStatus = 'paid';
+            transactionId = `HX-PREVIEW-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+          }
         } else {
-          paymentStatus = 'paid';
-          transactionId = String(data.transactionId || data.cardTransactionId || `HX-${Date.now()}`);
+          const data = helcimResponse?.data || helcimResponse;
+          if (!data || (data.status !== 'APPROVED' && helcimResponse?.status !== 'APPROVED')) {
+            return { errorStatus: 402, error: 'Helcim payment or card verification was not approved.' };
+          }
+          processor = 'helcim';
+          if (requiresCardVerify) {
+            paymentStatus = 'card_on_file_scheduled';
+            savedPaymentMethod = {
+              id: `pm_${crypto.randomUUID().slice(0, 8)}`,
+              brand: String(data.cardType || 'Card').slice(0, 24),
+              last4: String(data.cardNumber || '0000').slice(-4),
+              expMonth: String(data.cardExpiry || '1229').slice(0, 2),
+              expYear: `20${String(data.cardExpiry || '1229').slice(2, 4)}`,
+              cardholderName: pending.bookingDraft.studentName,
+              helcimCustomerCode: data.customerCode ? String(data.customerCode) : undefined,
+              helcimCardToken: data.cardToken ? String(data.cardToken) : undefined,
+              billingAddress: pending.bookingDraft.address,
+              recurringConsentAcceptedAt: pending.bookingDraft.recurringConsentAccepted
+                ? new Date().toISOString()
+                : undefined,
+              savedAt: new Date().toISOString(),
+            };
+          } else {
+            paymentStatus = 'paid';
+            transactionId = String(data.transactionId || data.cardTransactionId || `HX-${Date.now()}`);
+          }
         }
       }
-    }
 
-    const nameParts = pending.bookingDraft.studentName.split(' ');
-    const first = nameParts[0] || 'Student';
-    const last = nameParts.slice(1).join(' ');
-    let linkedStudent = db.users.find((u) => u.email.toLowerCase() === pending.bookingDraft.studentEmail);
+      const nameParts = pending.bookingDraft.studentName.split(/\s+/);
+      const first = nameParts[0] || 'Student';
+      const last = nameParts.slice(1).join(' ');
+      let linkedStudent =
+        (pending.bookingDraft.studentId && db.users.find((u) => u.id === pending.bookingDraft.studentId)) ||
+        db.users.find((u) => u.email.toLowerCase() === pending.bookingDraft.studentEmail);
 
-    // Register or update student profile whenever card-on-file OR 5-lesson pack applies
-    let issuedToken: string | undefined;
-    let issuedUser: AuthUser | undefined;
-    if (requiresCardVerify || isPack5) {
       if (!linkedStudent) {
         const newId = `usr_${crypto.randomUUID().slice(0, 10)}`;
         linkedStudent = {
@@ -1901,165 +2047,307 @@ async function startServer() {
           linkedStudent.passwordHash = hashPassword(pending.bookingDraft.password);
         }
       }
-      issuedToken = signSessionToken(linkedStudent.id);
-    } else if (linkedStudent) {
-      linkedStudent.lastLessonDate = pending.bookingDraft.date;
-      if (pending.bookingDraft.studentPhone) linkedStudent.phone = pending.bookingDraft.studentPhone;
-    }
 
-    if (isCreditRedemption && linkedStudent) {
-      const credit = linkedStudent.prepaidCredits?.find((c) => c.id === pending.bookingDraft.useCreditId);
-      if (!credit || credit.remainingCount <= 0) {
-        res.status(400).json({ error: 'Selected prepaid lesson credit is no longer available.' });
-        return;
+      if (isCreditRedemption) {
+        const credit = linkedStudent.prepaidCredits?.find((c) => c.id === pending.bookingDraft.useCreditId);
+        if (!credit || credit.remainingCount <= 0) {
+          return { errorStatus: 400, error: 'Selected prepaid lesson credit is no longer available.' };
+        }
+        credit.remainingCount -= 1;
+        linkedStudent.prepaidCredits = linkedStudent.prepaidCredits?.filter((c) => c.remainingCount > 0);
       }
-      credit.remainingCount -= 1;
-      linkedStudent.prepaidCredits = linkedStudent.prepaidCredits?.filter((c) => c.remainingCount > 0);
-      issuedToken = signSessionToken(linkedStudent.id);
-    }
 
-    const recurringSeriesId = isRecurring ? `rec_${crypto.randomUUID().slice(0, 8)}` : undefined;
-    const packId = isPack5 ? `pack_${crypto.randomUUID().slice(0, 8)}` : undefined;
-    const createdBookings: BookingRecord[] = [];
-    const [baseY, baseM, baseD] = pending.bookingDraft.date.split('-').map(Number);
+      const issuedToken = signSessionToken(linkedStudent.id);
+      const recurringSeriesId = isRecurring ? `rec_${crypto.randomUUID().slice(0, 8)}` : undefined;
+      const packId = isPack5 ? `pack_${crypto.randomUUID().slice(0, 8)}` : undefined;
+      const createdBookings: BookingRecord[] = [];
+      const createdSchedules = [];
+      const tz = normalizeTimeZone(teacher.timeZone);
+      const weeksCount = Math.max(1, Math.min(12, db.bookingPolicies?.recurringWeeksPerSeries || 4));
 
-    // Determine exact slots to reserve right now
-    const slotsToCreate: { date: string; startTime: string }[] = [
-      { date: pending.bookingDraft.date, startTime: pending.bookingDraft.startTime },
-    ];
+      const slotsToCreate: { date: string; startTime: string }[] = [
+        { date: pending.bookingDraft.date, startTime: pending.bookingDraft.startTime },
+      ];
 
-    if (isRecurring) {
-      for (const weekOffset of [1, 2, 3]) {
-        const occDateObj = new Date(baseY, (baseM || 1) - 1, (baseD || 1) + weekOffset * 7);
-        const occDateStr = `${occDateObj.getFullYear()}-${String(occDateObj.getMonth() + 1).padStart(
-          2,
-          '0'
-        )}-${String(occDateObj.getDate()).padStart(2, '0')}`;
-        const weekSlots = computeAvailableSlots(teacher, occDateStr, service.durationMinutes);
-        if (weekSlots.includes(pending.bookingDraft.startTime)) {
-          slotsToCreate.push({ date: occDateStr, startTime: pending.bookingDraft.startTime });
+      if (isRecurring) {
+        for (let weekOffset = 1; weekOffset < weeksCount; weekOffset++) {
+          const occDateStr = addDaysToDateStr(pending.bookingDraft.date, weekOffset * 7);
+          const weekSlots = computeAvailableSlots(teacher, occDateStr, service.durationMinutes);
+          if (weekSlots.includes(pending.bookingDraft.startTime)) {
+            slotsToCreate.push({ date: occDateStr, startTime: pending.bookingDraft.startTime });
+          }
+        }
+      } else if (isPack5 && Array.isArray(pending.bookingDraft.extraSlots)) {
+        for (const ex of pending.bookingDraft.extraSlots.slice(0, 4)) {
+          const exOpen = computeAvailableSlots(teacher, ex.date, service.durationMinutes);
+          if (exOpen.includes(ex.startTime)) {
+            slotsToCreate.push({ date: ex.date, startTime: ex.startTime });
+          }
         }
       }
-    } else if (isPack5 && Array.isArray(pending.bookingDraft.extraSlots)) {
-      for (const ex of pending.bookingDraft.extraSlots.slice(0, 4)) {
-        const exOpen = computeAvailableSlots(teacher, ex.date, service.durationMinutes);
-        if (exOpen.includes(ex.startTime)) {
-          slotsToCreate.push({ date: ex.date, startTime: ex.startTime });
-        }
-      }
-    }
 
-    for (const slot of slotsToCreate) {
-      const endMinutes = timeToMinutes(slot.startTime) + service.durationMinutes;
-      const booking: BookingRecord = {
-        id: `bk_${crypto.randomUUID().slice(0, 10)}`,
-        roomId: `vmvs-${crypto.randomUUID().slice(0, 8)}`,
-        serviceId: service.id,
-        serviceName: service.name,
-        teacherId: teacher.id,
-        teacherName: teacher.name,
-        studentId: linkedStudent?.id,
-        studentName: pending.bookingDraft.studentName,
-        studentDisplay: formatShortName(first, last),
-        studentEmail: pending.bookingDraft.studentEmail,
-        studentPhone: pending.bookingDraft.studentPhone,
-        format: pending.bookingDraft.format,
-        bookingType: pending.bookingDraft.bookingType,
-        recurringSeriesId,
-        packId,
-        status: 'confirmed',
-        date: slot.date,
-        startTime: slot.startTime,
-        endTime: minutesToTime(endMinutes),
-        amountUsd: pending.bookingDraft.unitRateUsd,
-        paymentStatus,
-        paymentProcessor: processor,
-        helcimTransactionId: transactionId,
-        batchedWeekKey: getMondayWeekKey(slot.date),
-        remindersSent: {
-          h24: false,
-          h1: false,
-          m10: false,
-          h12PracticeReport: false,
-          studentEmail48h: false,
-          studentSms1h: false,
-        },
-        notes: pending.bookingDraft.notes,
-        createdAt: new Date().toISOString(),
-      };
-
-      db.bookings.unshift(booking);
-      db.lessonArchives.unshift({
-        roomId: booking.roomId,
-        bookingId: booking.id,
-        date: booking.date,
-        serviceName: booking.serviceName,
-        teacherName: booking.teacherName,
-        studentId: booking.studentId,
-        studentEmail: booking.studentEmail,
-        studentDisplay: booking.studentDisplay,
-        studentNotes: '',
-        teacherRemarks: [],
-        aiTranscript: '',
-        aiStructuredNotes: '',
-        whiteboards: [],
-        updatedAt: new Date().toISOString(),
-      });
-      createdBookings.push(booking);
-    }
-
-    // Grant remaining unscheduled lessons in a 5-pack as Student Portal Prepaid Credits
-    let creditsGranted = 0;
-    if (isPack5 && linkedStudent) {
-      creditsGranted = Math.max(0, 5 - createdBookings.length);
-      if (creditsGranted > 0) {
-        if (!Array.isArray(linkedStudent.prepaidCredits)) linkedStudent.prepaidCredits = [];
-        const creditEntry: PrepaidLessonCredit = {
-          id: `cred_${crypto.randomUUID().slice(0, 8)}`,
+      for (const slot of slotsToCreate) {
+        const endMinutes = timeToMinutes(slot.startTime) + service.durationMinutes;
+        const bookingId = `bk_${crypto.randomUUID().slice(0, 10)}`;
+        const booking: BookingRecord = {
+          id: bookingId,
+          confirmationNumber: `VMVS-${crypto.randomUUID().slice(0, 6).toUpperCase()}`,
+          roomId: `vmvs-${crypto.randomUUID().slice(0, 8)}`,
           serviceId: service.id,
           serviceName: service.name,
+          teacherId: teacher.id,
+          teacherName: teacher.name,
+          studentId: linkedStudent.id,
+          studentName: pending.bookingDraft.studentName,
+          studentDisplay: formatShortName(first, last),
+          studentEmail: pending.bookingDraft.studentEmail,
+          studentPhone: pending.bookingDraft.studentPhone,
+          studentAddress: pending.bookingDraft.address,
           format: pending.bookingDraft.format,
-          remainingCount: creditsGranted,
-          purchasedAt: new Date().toISOString(),
+          bookingType: pending.bookingDraft.bookingType,
+          recurringSeriesId,
+          packId,
+          status: 'confirmed',
+          date: slot.date,
+          startTime: slot.startTime,
+          endTime: minutesToTime(endMinutes),
+          durationMinutes: service.durationMinutes,
+          timeZone: tz,
+          amountUsd: pending.bookingDraft.unitRateUsd,
+          paymentStatus,
+          paymentProcessor: processor,
+          helcimTransactionId: transactionId,
+          remindersSent: {
+            h24: false,
+            h1: false,
+            m10: false,
+            h12PracticeReport: false,
+            studentEmail48h: false,
+            studentSms1h: false,
+          },
+          notes: pending.bookingDraft.notes,
+          createdAt: new Date().toISOString(),
         };
-        linkedStudent.prepaidCredits.push(creditEntry);
+
+        db.bookings.unshift(booking);
+        db.lessonArchives.unshift({
+          roomId: booking.roomId,
+          bookingId: booking.id,
+          date: booking.date,
+          serviceName: booking.serviceName,
+          teacherName: booking.teacherName,
+          studentId: booking.studentId,
+          studentEmail: booking.studentEmail,
+          studentDisplay: booking.studentDisplay,
+          studentNotes: '',
+          teacherRemarks: [],
+          aiTranscript: '',
+          aiStructuredNotes: '',
+          whiteboards: [],
+          updatedAt: new Date().toISOString(),
+        });
+
+        // Create individual 24h pre-appointment PaymentScheduleRecord for recurring weekly lessons
+        if (isRecurring && booking.amountUsd > 0) {
+          const sched = createPaymentScheduleForBooking(db, booking, tz);
+          createdSchedules.push(sched);
+        }
+
+        createdBookings.push(booking);
+      }
+
+      // Record immediate upfront / verify transaction in Payment Ledger
+      if (pending.amountUsd > 0 && !isRecurring && !isCreditRedemption) {
+        recordTransaction(db, {
+          bookingId: createdBookings[0]?.id,
+          studentId: linkedStudent.id,
+          studentName: pending.bookingDraft.studentName,
+          studentEmail: pending.bookingDraft.studentEmail,
+          teacherId: teacher.id,
+          teacherName: teacher.name,
+          serviceName: service.name,
+          type: isPack5 ? 'pack_5' : 'purchase',
+          amountUsd: pending.amountUsd,
+          status: 'succeeded',
+          processor: processor === 'helcim' ? 'helcim' : 'helcim_preview',
+          helcimTransactionId: transactionId || `HX-${Date.now()}`,
+        });
+      } else if (requiresCardVerify && savedPaymentMethod) {
+        recordTransaction(db, {
+          bookingId: createdBookings[0]?.id,
+          studentId: linkedStudent.id,
+          studentName: pending.bookingDraft.studentName,
+          studentEmail: pending.bookingDraft.studentEmail,
+          teacherId: teacher.id,
+          teacherName: teacher.name,
+          serviceName: service.name,
+          type: 'verify',
+          amountUsd: 0,
+          status: 'verified',
+          processor: processor === 'helcim' ? 'helcim' : 'helcim_preview',
+          helcimTransactionId: savedPaymentMethod.id,
+        });
+      }
+
+      let creditsGranted = 0;
+      if (isPack5) {
+        creditsGranted = Math.max(0, 5 - createdBookings.length);
+        if (creditsGranted > 0) {
+          if (!Array.isArray(linkedStudent.prepaidCredits)) linkedStudent.prepaidCredits = [];
+          const creditEntry: PrepaidLessonCredit = {
+            id: `cred_${crypto.randomUUID().slice(0, 8)}`,
+            serviceId: service.id,
+            serviceName: service.name,
+            format: pending.bookingDraft.format,
+            remainingCount: creditsGranted,
+            totalPurchased: 5,
+            packId,
+            purchasedAt: new Date().toISOString(),
+          };
+          linkedStudent.prepaidCredits.push(creditEntry);
+        }
+      }
+
+      pushNotification(db, {
+        recipientType: 'teacher',
+        recipientId: teacher.id,
+        category: 'booking_created',
+        title: `New Booking: ${createdBookings[0]?.studentDisplay}`,
+        message: `${service.name} (${pending.bookingDraft.format}) booked for ${createdBookings.length} session(s) starting ${pending.bookingDraft.date} at ${pending.bookingDraft.startTime}.`,
+        bookingId: createdBookings[0]?.id,
+      });
+
+      saveDb(db);
+      pendingCheckouts.delete(checkoutToken);
+
+      return {
+        ok: true,
+        teacherId: teacher.id,
+        studentId: linkedStudent.id,
+        issuedToken,
+        createdBookings,
+        createdSchedules,
+        creditsGranted,
+      };
+    });
+
+    if ('error' in lockResult) {
+      res.status(lockResult.errorStatus ?? 400).json({ error: lockResult.error });
+      return;
+    }
+
+    // Immediate Google Calendar push if connected + exact 24h billing check
+    const tokenOverride = typeof googleCalendarToken === 'string' ? googleCalendarToken : undefined;
+    for (const bk of lockResult.createdBookings) {
+      await syncBookingMutationToGoogle(lockResult.teacherId, bk, 'upsert', tokenOverride);
+    }
+
+    await evaluateDueScheduledPayments(() => broadcastGlobal({ type: 'billing:auto-charged' }));
+
+    const refreshedBookings = lockResult.createdBookings.map(
+      (b) => loadDb().bookings.find((item) => item.id === b.id) || b
+    );
+    const issuedUser = toAuthUser(lockResult.studentId) || undefined;
+
+    broadcastGlobal({
+      type: 'booking:created',
+      teacherId: lockResult.teacherId,
+      date: pending.bookingDraft.date,
+    });
+
+    res.json({
+      booking: refreshedBookings[0],
+      recurringBookings: refreshedBookings,
+      paymentSchedules: lockResult.createdSchedules,
+      creditsGranted: lockResult.creditsGranted,
+      token: lockResult.issuedToken,
+      user: issuedUser,
+    });
+  });
+
+  // Helcim Payment Webhook with HMAC-SHA256 verification and deduplication
+  app.post('/api/payments/helcim/webhook', (req, res) => {
+    const verifier = process.env.HELCIM_WEBHOOK_VERIFIER_TOKEN;
+    const webhookId = String(req.headers['webhook-id'] || '');
+    const webhookTs = String(req.headers['webhook-timestamp'] || '');
+    const webhookSig = String(req.headers['webhook-signature'] || '');
+    const rawBody = (req as express.Request & { rawBody?: Buffer }).rawBody;
+
+    if (verifier) {
+      if (!webhookId || !webhookTs || !webhookSig || !rawBody) {
+        res.status(400).json({ error: 'Missing required Helcim webhook headers or payload.' });
+        return;
+      }
+      const tsNum = Number(webhookTs);
+      if (Number.isNaN(tsNum) || Math.abs(Date.now() / 1000 - tsNum) > 300) {
+        res.status(401).json({ error: 'Expired webhook timestamp.' });
+        return;
+      }
+      const signedContent = `${webhookId}.${webhookTs}.${rawBody.toString('utf8')}`;
+      const secretBytes = Buffer.from(verifier, 'base64');
+      const expected = crypto.createHmac('sha256', secretBytes).update(signedContent).digest('base64');
+      const candidateSignatures = webhookSig
+        .split(/\s+/)
+        .map((s) => s.replace(/^v\d+,/, ''))
+        .filter(Boolean);
+      const validSig = candidateSignatures.some((sig) => {
+        const a = Buffer.from(sig);
+        const b = Buffer.from(expected);
+        return a.length === b.length && crypto.timingSafeEqual(a, b);
+      });
+      if (!validSig) {
+        res.status(401).json({ error: 'Invalid Helcim webhook signature.' });
+        return;
       }
     }
 
-    saveDb(db);
-    if (linkedStudent && issuedToken) {
-      issuedUser = toAuthUser(linkedStudent.id) || undefined;
+    const db = loadDb();
+    if (webhookId && db.processedWebhookIds.includes(webhookId)) {
+      res.json({ ok: true, duplicate: true });
+      return;
     }
-    pendingCheckouts.delete(checkoutToken);
 
-    // Evaluate auto-charge right away in case a recurring lesson is already within 24 hours
-    await evaluateWeeklyAutoCharges();
+    const payload = req.body || {};
+    const eventType = String(payload.type || payload.event || '').toLowerCase();
+    const txId = String(payload.id || payload.transactionId || payload.data?.transactionId || '');
 
-    const updatedPrimaryBooking =
-      loadDb().bookings.find((b) => b.id === createdBookings[0]?.id) || createdBookings[0];
+    if (txId) {
+      const matchingTx = db.paymentTransactions.find((t) => t.helcimTransactionId === txId);
+      if (matchingTx) {
+        matchingTx.webhookVerified = true;
+        if (eventType.includes('refund')) {
+          matchingTx.status = 'refunded';
+          const bk = matchingTx.bookingId ? db.bookings.find((b) => b.id === matchingTx.bookingId) : undefined;
+          if (bk) {
+            bk.paymentStatus = 'refunded';
+            bk.refundedAt = new Date().toISOString();
+          }
+        }
+      }
+    }
 
-    broadcastGlobal({ type: 'booking:created', teacherId: teacher.id, date: pending.bookingDraft.date });
-    res.json({
-      booking: updatedPrimaryBooking,
-      recurringBookings: createdBookings,
-      creditsGranted,
-      token: issuedToken,
-      user: issuedUser,
-    });
+    if (webhookId) {
+      db.processedWebhookIds.unshift(webhookId);
+      if (db.processedWebhookIds.length > 500) db.processedWebhookIds.length = 500;
+    }
+    db.integrationConfig.helcimWebhookConfigured = Boolean(verifier);
+    db.integrationConfig.updatedAt = new Date().toISOString();
+    saveDb(db);
+    res.json({ ok: true });
   });
 
   // --- Teacher Portal Routes ---
   app.get('/api/teacher/dashboard', (req, res) => {
     const user = getUserFromRequest(req);
-    if (!user || (user.role !== 'teacher' && user.role !== 'owner')) {
+    if (!isFacultyUser(user)) {
       res.status(403).json({ error: 'Teacher authorization required.' });
       return;
     }
     const db = loadDb();
     const targetTeacherId =
-      typeof req.query.teacherId === 'string' && user.role === 'owner'
+      typeof req.query.teacherId === 'string' && isAdminUser(user)
         ? req.query.teacherId
-        : user.teacherId || 'alize';
+        : user!.teacherId || 'alize';
     const teacher = db.teachers.find((t) => t.id === targetTeacherId);
     if (!teacher) {
       res.status(404).json({ error: 'Teacher profile not found.' });
@@ -2068,12 +2356,28 @@ async function startServer() {
 
     const bookings = db.bookings.filter((b) => b.teacherId === teacher.id);
     const bookingRoomIds = new Set(bookings.map((b) => b.roomId));
+    const bookingStudentIds = new Set(bookings.map((b) => b.studentId).filter(Boolean));
+    const bookingStudentEmails = new Set(bookings.map((b) => b.studentEmail.toLowerCase()));
+
     const lessonArchives = db.lessonArchives.filter(
       (a) => bookingRoomIds.has(a.roomId) || a.teacherName === teacher.name || a.roomId === 'vmvs-studio-demo-01'
     );
     const reminderLogs = db.reminderLogs.filter((r) => r.teacherId === teacher.id);
     const studentScores = db.gameProgress.slice().sort((a, b) => b.stars - a.stars);
-    const allTeachers = user.role === 'owner' ? db.teachers.map(sanitizeTeacherPublic) : [sanitizeTeacherPublic(teacher)];
+    const allTeachers = isAdminUser(user) ? db.teachers.map(sanitizeTeacherPublic) : [sanitizeTeacherPublic(teacher)];
+    const teacherPracticeLogs = isAdminUser(user)
+      ? db.practiceLogs
+      : db.practiceLogs.filter(
+          (p) =>
+            (p.studentId && bookingStudentIds.has(p.studentId)) ||
+            bookingStudentEmails.has(p.studentEmail.toLowerCase())
+        );
+    const teacherSchedules = db.paymentSchedules.filter((s) => s.teacherId === teacher.id);
+    const notifications = db.notifications.filter(
+      (n) =>
+        (n.recipientType === 'teacher' && n.recipientId === teacher.id) ||
+        (isAdminUser(user) && n.recipientType === 'admin')
+    );
 
     res.json({
       teacher,
@@ -2082,31 +2386,108 @@ async function startServer() {
       lessonArchives,
       reminderLogs,
       studentScores,
-      applications: user.role === 'owner' ? db.applications : [],
-      toolboxSubmissions: db.toolboxSubmissions,
-      practiceLogs: db.practiceLogs,
+      applications: isAdminUser(user) ? db.applications : [],
+      toolboxSubmissions:
+        user!.teacherId === 'alize' || isAdminUser(user) ? db.toolboxSubmissions : [],
+      practiceLogs: teacherPracticeLogs,
+      paymentSchedules: teacherSchedules,
+      notifications: notifications.slice(0, 60),
+      bookingPolicies: db.bookingPolicies,
+      googleOAuthConfigured: hasServerGoogleOAuthConfig(),
     });
   });
 
   app.put('/api/teacher/schedule', (req, res) => {
     const user = getUserFromRequest(req);
-    if (!user || (user.role !== 'teacher' && user.role !== 'owner')) {
+    if (!isFacultyUser(user)) {
       res.status(403).json({ error: 'Teacher authorization required.' });
       return;
     }
-    const { teacherId, weeklyHours, blockedSlots, calendarEmail, icalFeedUrl, phone } = req.body || {};
-    const targetId = user.role === 'owner' && teacherId ? teacherId : user.teacherId;
+    const {
+      teacherId,
+      weeklyHours,
+      breaks,
+      timeOff,
+      blockedSlots,
+      timeZone,
+      bio,
+      credentials,
+      specialties,
+      imageUrl,
+      teachesInPerson,
+      wizardCompleted,
+      calendarEmail,
+      icalFeedUrl,
+      phone,
+    } = req.body || {};
+
+    const targetId = isAdminUser(user) && typeof teacherId === 'string' && teacherId ? teacherId : user!.teacherId;
     const db = loadDb();
     const teacher = db.teachers.find((t) => t.id === targetId);
     if (!teacher) {
       res.status(404).json({ error: 'Teacher not found.' });
       return;
     }
+
+    if (typeof timeZone === 'string' && isValidTimeZone(timeZone.trim())) {
+      teacher.timeZone = timeZone.trim();
+    }
     if (Array.isArray(weeklyHours) && weeklyHours.length === 7) {
-      teacher.weeklyHours = weeklyHours;
+      teacher.weeklyHours = weeklyHours.map((day, idx) => {
+        const periods = Array.isArray(day.periods) && day.periods.length > 0
+          ? day.periods
+              .slice(0, 5)
+              .map((p: { id?: string; startTime?: string; endTime?: string }, pIdx: number) => ({
+                id: String(p.id || `p_${idx}_${pIdx}`),
+                startTime: String(p.startTime || day.startTime || '10:00'),
+                endTime: String(p.endTime || day.endTime || '18:00'),
+              }))
+          : [
+              {
+                id: `p_${idx}_0`,
+                startTime: String(day.startTime || '10:00'),
+                endTime: String(day.endTime || '18:00'),
+              },
+            ];
+        return {
+          dayIndex: Number.isInteger(day.dayIndex) ? day.dayIndex : idx,
+          dayName: String(day.dayName || ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][idx]),
+          enabled: Boolean(day.enabled),
+          startTime: periods[0].startTime,
+          endTime: periods[periods.length - 1].endTime,
+          periods,
+        };
+      });
+    }
+    if (Array.isArray(breaks)) {
+      teacher.breaks = breaks.slice(0, 100);
+    }
+    if (Array.isArray(timeOff)) {
+      teacher.timeOff = timeOff.slice(0, 100);
     }
     if (Array.isArray(blockedSlots)) {
-      teacher.blockedSlots = blockedSlots.slice(0, 200);
+      teacher.blockedSlots = blockedSlots.slice(0, 250);
+    }
+    if (typeof bio === 'string' && bio.trim()) {
+      teacher.bio = bio.trim().slice(0, 2000);
+    }
+    if (typeof credentials === 'string' && credentials.trim()) {
+      teacher.credentials = credentials.trim().slice(0, 240);
+    }
+    if (Array.isArray(specialties)) {
+      teacher.specialties = specialties.map((s) => String(s).trim()).filter(Boolean).slice(0, 15);
+    }
+    if (typeof imageUrl === 'string' && imageUrl.trim()) {
+      const cleanImg = imageUrl.trim();
+      if (cleanImg.startsWith('/') || cleanImg.startsWith('https://') || cleanImg.startsWith('data:image/')) {
+        teacher.imageUrl = cleanImg.slice(0, 600_000);
+      }
+    }
+    if (typeof teachesInPerson === 'boolean') {
+      teacher.teachesInPerson = teachesInPerson;
+    }
+    if (typeof wizardCompleted === 'boolean') {
+      teacher.wizardCompleted = wizardCompleted;
     }
     if (typeof calendarEmail === 'string' && calendarEmail.includes('@')) {
       teacher.calendarEmail = calendarEmail.trim();
@@ -2116,20 +2497,265 @@ async function startServer() {
     }
     if (typeof phone === 'string') {
       teacher.phone = phone.trim().slice(0, 40);
+      const tUser = db.users.find((u) => u.teacherId === teacher.id);
+      if (tUser) tUser.phone = teacher.phone;
     }
     saveDb(db);
+    broadcastGlobal({ type: 'teacher:updated', teacherId: teacher.id });
     res.json({ teacher });
   });
 
-  // Sync busy blocks pushed from teacher's authenticated Google Calendar session
+  // Google Calendar Server OAuth & Two-Way Sync Routes
+  app.get('/api/teacher/google/oauth-config', (req, res) => {
+    const user = getUserFromRequest(req);
+    if (!isFacultyUser(user)) {
+      res.status(403).json({ error: 'Teacher authorization required.' });
+      return;
+    }
+    const targetId =
+      isAdminUser(user) && typeof req.query.teacherId === 'string' && req.query.teacherId
+        ? req.query.teacherId
+        : user!.teacherId || 'alize';
+    const appBase = process.env.APP_URL || `${req.protocol}://${req.get('host')}`;
+    const redirectUri = `${appBase}/api/auth/google/callback`;
+    const stateNonce = crypto.randomBytes(16).toString('hex');
+    googleOAuthPendingStates.set(`${targetId}:${stateNonce}`, {
+      teacherId: targetId,
+      redirectUri,
+      createdAt: Date.now(),
+    });
+    const authUrl = buildServerGoogleOAuthUrl(targetId, redirectUri, stateNonce);
+    res.json({
+      serverOAuthConfigured: hasServerGoogleOAuthConfig(),
+      authUrl,
+    });
+  });
+
+  app.get('/api/auth/google/callback', async (req, res) => {
+    const code = typeof req.query.code === 'string' ? req.query.code : '';
+    const state = typeof req.query.state === 'string' ? req.query.state : '';
+    const errParam = typeof req.query.error === 'string' ? req.query.error : '';
+
+    if (errParam) {
+      res
+        .status(400)
+        .type('html')
+        .send(
+          `<!doctype html><html><body style="font-family:sans-serif;background:#09090b;color:#fafafa;padding:24px;"><h2>Google Calendar Authorization Cancelled</h2><p>${escapeHtmlText(errParam)}</p><p>You may return to Vocal Mastery Voice Studio.</p></body></html>`
+        );
+      return;
+    }
+
+    const pending = googleOAuthPendingStates.get(state);
+    if (!code || !pending || Date.now() - pending.createdAt > 15 * 60 * 1000) {
+      res.status(400).type('html').send('Invalid or expired Google OAuth state.');
+      return;
+    }
+    googleOAuthPendingStates.delete(state);
+
+    try {
+      const result = await exchangeGoogleAuthCodeForTeacher({
+        teacherId: pending.teacherId,
+        code,
+        redirectUri: pending.redirectUri,
+      });
+      await performTwoWayGoogleSync(pending.teacherId, result.accessToken, result.email);
+      res.type('html').send(`<!doctype html><html><body style="font-family:sans-serif;background:#09090b;color:#fafafa;padding:32px;text-align:center;">
+        <h2>Google Calendar Connected</h2>
+        <p>${escapeHtmlText(result.email || 'Calendar')} is now authorized for two-way synchronization.</p>
+        <script>
+          if (window.opener) {
+            window.opener.postMessage({ type: 'vmvs-google-cal-connected', teacherId: ${JSON.stringify(pending.teacherId)} }, '*');
+            window.close();
+          } else {
+            window.location.href = '/#teacher';
+          }
+        </script>
+      </body></html>`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'OAuth exchange failed.';
+      res.status(502).type('html').send(`<h2>Google Calendar Authorization Failed</h2><p>${escapeHtmlText(msg)}</p>`);
+    }
+  });
+
+  app.post('/api/teacher/google/calendars', async (req, res) => {
+    const user = getUserFromRequest(req);
+    if (!isFacultyUser(user)) {
+      res.status(403).json({ error: 'Teacher authorization required.' });
+      return;
+    }
+    const { teacherId, googleAccessToken } = req.body || {};
+    const targetId = isAdminUser(user) && typeof teacherId === 'string' && teacherId ? teacherId : user!.teacherId;
+    if (!targetId) {
+      res.status(400).json({ error: 'Teacher profile required.' });
+      return;
+    }
+
+    const accessToken = await getValidTeacherGoogleAccessToken(
+      targetId,
+      typeof googleAccessToken === 'string' ? googleAccessToken : undefined
+    );
+    if (!accessToken) {
+      res.status(401).json({ error: 'Google Calendar authorization expired or missing. Please authorize Google Calendar.' });
+      return;
+    }
+
+    try {
+      const calendars = await fetchTeacherGoogleCalendars(accessToken);
+      const db = loadDb();
+      const teacher = db.teachers.find((t) => t.id === targetId);
+      if (teacher) {
+        if (!teacher.googleCalendar) {
+          const primaryCal = calendars.find((c) => c.primary) || calendars[0];
+          teacher.googleCalendar = {
+            connected: true,
+            email: teacher.googleConnectedEmail || teacher.calendarEmail,
+            calendarId: primaryCal?.id || 'primary',
+            calendarName: primaryCal?.summary || 'Primary Calendar',
+            availableCalendars: calendars,
+            syncStatus: 'active',
+          };
+        } else {
+          teacher.googleCalendar.availableCalendars = calendars;
+        }
+        saveDb(db);
+      }
+      res.json({ calendars, teacher });
+    } catch (err) {
+      res.status(502).json({ error: err instanceof Error ? err.message : 'Failed to list Google Calendars.' });
+    }
+  });
+
+  app.post('/api/teacher/google/select-calendar', async (req, res) => {
+    const user = getUserFromRequest(req);
+    if (!isFacultyUser(user)) {
+      res.status(403).json({ error: 'Teacher authorization required.' });
+      return;
+    }
+    const { teacherId, calendarId, calendarName, googleAccessToken } = req.body || {};
+    const targetId = isAdminUser(user) && typeof teacherId === 'string' && teacherId ? teacherId : user!.teacherId;
+    if (!targetId || typeof calendarId !== 'string' || !calendarId.trim()) {
+      res.status(400).json({ error: 'Valid calendarId is required.' });
+      return;
+    }
+    const db = loadDb();
+    const teacher = db.teachers.find((t) => t.id === targetId);
+    if (!teacher) {
+      res.status(404).json({ error: 'Teacher not found.' });
+      return;
+    }
+    if (!teacher.googleCalendar) {
+      teacher.googleCalendar = {
+        connected: true,
+        email: teacher.googleConnectedEmail || teacher.calendarEmail,
+        calendarId: calendarId.trim(),
+        calendarName: String(calendarName || calendarId).trim(),
+        availableCalendars: [],
+        syncStatus: 'active',
+      };
+    } else {
+      teacher.googleCalendar.calendarId = calendarId.trim();
+      if (typeof calendarName === 'string' && calendarName.trim()) {
+        teacher.googleCalendar.calendarName = calendarName.trim();
+      }
+      teacher.googleCalendar.syncToken = undefined;
+    }
+    saveDb(db);
+
+    const syncResult = await performTwoWayGoogleSync(
+      targetId,
+      typeof googleAccessToken === 'string' ? googleAccessToken : undefined
+    );
+    res.json(syncResult);
+  });
+
+  app.post('/api/teacher/google/sync', async (req, res) => {
+    const user = getUserFromRequest(req);
+    if (!isFacultyUser(user)) {
+      res.status(403).json({ error: 'Teacher authorization required.' });
+      return;
+    }
+    const { teacherId, googleAccessToken, googleEmail } = req.body || {};
+    const targetId = isAdminUser(user) && typeof teacherId === 'string' && teacherId ? teacherId : user!.teacherId;
+    if (!targetId) {
+      res.status(400).json({ error: 'Teacher ID required.' });
+      return;
+    }
+
+    const result = await performTwoWayGoogleSync(
+      targetId,
+      typeof googleAccessToken === 'string' ? googleAccessToken : undefined,
+      typeof googleEmail === 'string' ? googleEmail : undefined
+    );
+
+    const db = loadDb();
+    const teacher = db.teachers.find((t) => t.id === targetId);
+    if (teacher?.icalFeedUrl && isSafeExternalHttpsUrl(teacher.icalFeedUrl)) {
+      try {
+        const icsRes = await fetch(teacher.icalFeedUrl);
+        if (icsRes.ok) {
+          const icsText = await icsRes.text();
+          const icalSlots = parseIcalEvents(icsText);
+          const nonIcal = teacher.blockedSlots.filter((s) => s.source !== 'ical');
+          teacher.blockedSlots = [...nonIcal, ...icalSlots.slice(0, 150)];
+          saveDb(db);
+        }
+      } catch {
+        // Ignore transient iCal feed error
+      }
+    }
+
+    if (result.movedBookingsCount > 0) {
+      broadcastGlobal({ type: 'booking:created', teacherId: targetId });
+    }
+
+    const latestDb = loadDb();
+    res.json({
+      ...result,
+      teacher: latestDb.teachers.find((t) => t.id === targetId) || result.teacher,
+      bookings: latestDb.bookings.filter((b) => b.teacherId === targetId),
+    });
+  });
+
+  app.post('/api/teacher/google/disconnect', (req, res) => {
+    const user = getUserFromRequest(req);
+    if (!isFacultyUser(user)) {
+      res.status(403).json({ error: 'Teacher authorization required.' });
+      return;
+    }
+    const { teacherId } = req.body || {};
+    const targetId = isAdminUser(user) && typeof teacherId === 'string' && teacherId ? teacherId : user!.teacherId;
+    const db = loadDb();
+    const teacher = db.teachers.find((t) => t.id === targetId);
+    if (!teacher) {
+      res.status(404).json({ error: 'Teacher not found.' });
+      return;
+    }
+    delete db.googleOAuthTokens[teacher.id];
+    teacher.googleConnectedEmail = undefined;
+    teacher.googleCalendar = {
+      connected: false,
+      email: '',
+      calendarId: 'primary',
+      calendarName: '',
+      availableCalendars: [],
+      syncStatus: 'not_connected',
+      syncedEvents: [],
+    };
+    teacher.blockedSlots = teacher.blockedSlots.filter((b) => b.source !== 'google_calendar');
+    saveDb(db);
+    res.json({ ok: true, teacher });
+  });
+
+  // Legacy client-pushed Google Calendar busy-block sync endpoint (kept compatible)
   app.post('/api/teacher/google-calendar-sync', async (req, res) => {
     const user = getUserFromRequest(req);
-    if (!user || (user.role !== 'teacher' && user.role !== 'owner')) {
+    if (!isFacultyUser(user)) {
       res.status(403).json({ error: 'Teacher authorization required.' });
       return;
     }
     const { teacherId, googleEmail, busyBlocks, bookingGoogleEventUpdates } = req.body || {};
-    const targetId = user.role === 'owner' && teacherId ? teacherId : user.teacherId;
+    const targetId = isAdminUser(user) && teacherId ? teacherId : user!.teacherId;
     const db = loadDb();
     const teacher = db.teachers.find((t) => t.id === targetId);
     if (!teacher) {
@@ -2140,6 +2766,21 @@ async function startServer() {
     if (typeof googleEmail === 'string' && googleEmail.includes('@')) {
       teacher.googleConnectedEmail = googleEmail.trim();
       teacher.calendarEmail = googleEmail.trim();
+      teacher.googleCalendar = {
+        ...(teacher.googleCalendar || {
+          connected: true,
+          email: googleEmail.trim(),
+          calendarId: 'primary',
+          calendarName: 'Primary Calendar',
+          availableCalendars: [],
+          syncStatus: 'active',
+        }),
+        connected: true,
+        email: googleEmail.trim(),
+        syncStatus: 'active',
+        lastSyncAt: new Date().toISOString(),
+        lastError: undefined,
+      };
     }
 
     if (Array.isArray(busyBlocks)) {
@@ -2157,7 +2798,6 @@ async function startServer() {
       }
     }
 
-    // Optional backup iCal URL sync if provided
     if (teacher.icalFeedUrl && isSafeExternalHttpsUrl(teacher.icalFeedUrl)) {
       try {
         const icsRes = await fetch(teacher.icalFeedUrl);
@@ -2177,9 +2817,149 @@ async function startServer() {
     res.json({ teacher, bookings: db.bookings.filter((b) => b.teacherId === teacher.id) });
   });
 
+  app.post('/api/teacher/ical-sync', async (req, res) => {
+    const user = getUserFromRequest(req);
+    if (!isFacultyUser(user)) {
+      res.status(403).json({ error: 'Teacher authorization required.' });
+      return;
+    }
+    const { teacherId, icalFeedUrl } = req.body || {};
+    const targetId = isAdminUser(user) && teacherId ? teacherId : user!.teacherId;
+    const db = loadDb();
+    const teacher = db.teachers.find((t) => t.id === targetId);
+    if (!teacher) {
+      res.status(404).json({ error: 'Teacher not found.' });
+      return;
+    }
+    const feedUrl = typeof icalFeedUrl === 'string' && icalFeedUrl.trim() ? icalFeedUrl.trim() : teacher.icalFeedUrl;
+    if (!feedUrl || !isSafeExternalHttpsUrl(feedUrl)) {
+      res.status(400).json({
+        error: 'Please enter a valid HTTPS Google Calendar, iCloud, or Outlook Secret iCal (.ics) URL.',
+      });
+      return;
+    }
+    teacher.icalFeedUrl = feedUrl;
+    try {
+      const icsRes = await fetch(feedUrl);
+      if (!icsRes.ok) {
+        res.status(502).json({ error: `Calendar feed returned HTTP ${icsRes.status}. Verify your Secret iCal URL.` });
+        return;
+      }
+      const icsText = await icsRes.text();
+      const icalSlots = parseIcalEvents(icsText);
+      const nonIcal = teacher.blockedSlots.filter((s) => s.source !== 'ical');
+      teacher.blockedSlots = [...nonIcal, ...icalSlots.slice(0, 150)];
+      teacher.lastCalendarSync = new Date().toISOString();
+      saveDb(db);
+      res.json({ teacher, importedCount: icalSlots.length });
+    } catch {
+      res.status(502).json({ error: 'Unable to fetch the external iCal URL right now.' });
+    }
+  });
+
+  app.post('/api/teacher/bookings/:bookingId/manage', async (req, res) => {
+    const user = getUserFromRequest(req);
+    if (!isFacultyUser(user)) {
+      res.status(403).json({ error: 'Teacher authorization required.' });
+      return;
+    }
+    const { action, newDate, newStartTime } = req.body || {};
+    const dbPre = loadDb();
+    const existing = dbPre.bookings.find((b) => b.id === req.params.bookingId);
+    if (!existing) {
+      res.status(404).json({ error: 'Booking not found.' });
+      return;
+    }
+    if (!isAdminUser(user) && existing.teacherId !== user!.teacherId) {
+      res.status(403).json({ error: 'Teachers may only manage their own calendar appointments.' });
+      return;
+    }
+
+    const result = await withTeacherSlotLock(existing.teacherId, () => {
+      const db = loadDb();
+      const booking = db.bookings.find((b) => b.id === existing.id);
+      const teacher = db.teachers.find((t) => t.id === existing.teacherId);
+      if (!booking || !teacher) return { errorStatus: 404, error: 'Booking or teacher not found.' };
+
+      if (action === 'cancel') {
+        booking.status = 'cancelled';
+        if (booking.paymentStatus === 'card_on_file_scheduled') booking.paymentStatus = 'cancelled_free';
+        booking.cancelledAt = new Date().toISOString();
+        const sched = db.paymentSchedules.find((s) => s.bookingId === booking.id && s.status === 'scheduled');
+        if (sched) {
+          sched.status = 'cancelled';
+          sched.cancelledAt = booking.cancelledAt;
+          sched.updatedAt = booking.cancelledAt;
+        }
+        pushNotification(db, {
+          recipientType: 'client',
+          recipientId: booking.studentId,
+          recipientEmail: booking.studentEmail,
+          category: 'booking_cancelled',
+          title: 'Lesson Cancelled by Instructor',
+          message: `${booking.serviceName} on ${booking.date} at ${booking.startTime} was cancelled by ${booking.teacherName}.`,
+          bookingId: booking.id,
+        });
+        saveDb(db);
+        return { ok: true, booking, syncAction: 'delete' as const };
+      }
+
+      if (action === 'reschedule') {
+        if (typeof newDate !== 'string' || typeof newStartTime !== 'string' || !newDate || !newStartTime) {
+          return { errorStatus: 400, error: 'New date and startTime are required.' };
+        }
+        const service = db.services.find((s) => s.id === booking.serviceId);
+        const dur = booking.durationMinutes || service?.durationMinutes || 60;
+        const available = computeAvailableSlots(teacher, newDate, dur, booking.id);
+        if (!available.includes(newStartTime)) {
+          return { errorStatus: 409, error: 'Target time slot is not available.' };
+        }
+        const tz = normalizeTimeZone(teacher.timeZone);
+        booking.rescheduledFrom = `${booking.date} ${booking.startTime}`;
+        booking.date = newDate;
+        booking.startTime = newStartTime;
+        booking.endTime = minutesToTime(timeToMinutes(newStartTime) + dur);
+        booking.timeZone = tz;
+
+        const sched = db.paymentSchedules.find((s) => s.bookingId === booking.id && s.status === 'scheduled');
+        if (sched) {
+          sched.lessonDate = newDate;
+          sched.lessonStartTime = newStartTime;
+          sched.timeZone = tz;
+          sched.scheduledChargeAt = computeExact24hBeforeIso(newDate, newStartTime, tz);
+          sched.updatedAt = new Date().toISOString();
+        }
+        const archive = db.lessonArchives.find((a) => a.roomId === booking.roomId);
+        if (archive) archive.date = newDate;
+        pushNotification(db, {
+          recipientType: 'client',
+          recipientId: booking.studentId,
+          recipientEmail: booking.studentEmail,
+          category: 'booking_rescheduled',
+          title: 'Lesson Rescheduled by Instructor',
+          message: `${booking.serviceName} moved to ${newDate} at ${newStartTime} (${tz}).`,
+          bookingId: booking.id,
+        });
+        saveDb(db);
+        return { ok: true, booking, syncAction: 'upsert' as const };
+      }
+
+      return { errorStatus: 400, error: 'Unsupported action.' };
+    });
+
+    if ('error' in result) {
+      res.status(result.errorStatus ?? 400).json({ error: result.error });
+      return;
+    }
+
+    await syncBookingMutationToGoogle(result.booking.teacherId, result.booking, result.syncAction);
+    broadcastGlobal({ type: 'booking:created', teacherId: result.booking.teacherId, date: result.booking.date });
+    res.json({ booking: result.booking });
+  });
+
   app.post('/api/teacher/test-reminder', async (req, res) => {
     const user = getUserFromRequest(req);
-    if (!user || (user.role !== 'teacher' && user.role !== 'owner')) {
+    if (!isFacultyUser(user)) {
       res.status(403).json({ error: 'Teacher authorization required.' });
       return;
     }
@@ -2202,14 +2982,14 @@ async function startServer() {
     res.json({ ok: true, reminderLogs: loadDb().reminderLogs.filter((r) => r.teacherId === booking.teacherId) });
   });
 
-  // Owner can invite/add a future Associate Voice Teacher
+  // Owner / Master Admin can invite/add a future Associate Voice Teacher
   app.post('/api/teacher/add-associate', (req, res) => {
     const user = getUserFromRequest(req);
-    if (!user || user.role !== 'owner') {
-      res.status(403).json({ error: 'Studio owner authorization required.' });
+    if (!isAdminUser(user)) {
+      res.status(403).json({ error: 'Master Administrator authorization required.' });
       return;
     }
-    const { name, email, phone, teachesInPerson, credentials, specialties, bio } = req.body || {};
+    const { name, email, phone, teachesInPerson, credentials, specialties, bio, timeZone, serviceIds } = req.body || {};
     if (typeof name !== 'string' || typeof email !== 'string' || !name.trim() || !email.includes('@')) {
       res.status(400).json({ error: 'Valid name and email are required.' });
       return;
@@ -2220,6 +3000,7 @@ async function startServer() {
     const firstName = parts[0];
     const lastName = parts.slice(1).join(' ');
     const teacherId = `teacher_${crypto.randomUUID().slice(0, 6)}`;
+    const tz = typeof timeZone === 'string' && isValidTimeZone(timeZone) ? timeZone : 'America/New_York';
 
     const newTeacher: TeacherProfile = {
       id: teacherId,
@@ -2231,10 +3012,25 @@ async function startServer() {
       bio: String(bio || 'Associate Voice Teacher at Vocal Mastery Voice Studio in West Philadelphia.'),
       imageUrl: '/studio/logo.png',
       calendarEmail: cleanEmail,
+      timeZone: tz,
+      googleCalendar: {
+        connected: false,
+        email: cleanEmail,
+        calendarId: 'primary',
+        calendarName: '',
+        availableCalendars: [],
+        syncStatus: 'not_connected',
+      },
       phone: typeof phone === 'string' && phone.trim() ? phone.trim().slice(0, 40) : undefined,
       teachesInPerson: teachesInPerson !== false,
-      weeklyHours: db.teachers[0].weeklyHours.map((d) => ({ ...d })),
+      weeklyHours: db.teachers[0].weeklyHours.map((d) => ({
+        ...d,
+        periods: (d.periods || [{ id: `p_${d.dayIndex}`, startTime: d.startTime, endTime: d.endTime }]).map((p) => ({ ...p })),
+      })),
+      breaks: [],
+      timeOff: [],
       blockedSlots: [],
+      wizardCompleted: false,
       isActive: true,
     };
     db.teachers.push(newTeacher);
@@ -2248,8 +3044,11 @@ async function startServer() {
       teacherId,
       createdAt: new Date().toISOString(),
     });
+    const allowedServiceIds = Array.isArray(serviceIds) ? serviceIds : null;
     for (const s of db.services) {
-      if (s.id !== 'piano-30') s.teacherIds.push(teacherId);
+      if (allowedServiceIds ? allowedServiceIds.includes(s.id) : s.id !== 'piano-30') {
+        if (!s.teacherIds.includes(teacherId)) s.teacherIds.push(teacherId);
+      }
     }
     saveDb(db);
     res.json({ teacher: sanitizeTeacherPublic(newTeacher) });
@@ -2280,22 +3079,580 @@ async function startServer() {
 
   app.post('/api/teacher/run-billing-cycle', async (req, res) => {
     const user = getUserFromRequest(req);
-    if (!user || (user.role !== 'teacher' && user.role !== 'owner')) {
+    if (!isFacultyUser(user)) {
       res.status(403).json({ error: 'Teacher authorization required.' });
       return;
     }
-    const result = await evaluateWeeklyAutoCharges();
+    const result = await evaluateDueScheduledPayments(() => broadcastGlobal({ type: 'billing:auto-charged' }));
     res.json({ ok: true, ...result });
   });
 
-  // --- Student Portal: Lessons, Cancel/Reschedule (>24h), Private Notes, Forum, Games & 6-Month Gate ---
+  // --- Master Administrator Console Endpoints ---
+  app.get('/api/admin/overview', (req, res) => {
+    const user = getUserFromRequest(req);
+    if (!isAdminUser(user)) {
+      res.status(403).json({ error: 'Master Administrator authorization required.' });
+      return;
+    }
+    const db = loadDb();
+    const clients = db.users
+      .filter((u) => u.role === 'student')
+      .map((u) => ({
+        id: u.id,
+        email: u.email,
+        firstName: u.firstName,
+        lastName: u.lastName,
+        displayName: formatShortName(u.firstName, u.lastName),
+        phone: u.phone || '',
+        address: u.address || null,
+        savedPaymentMethod: u.savedPaymentMethod
+          ? {
+              id: u.savedPaymentMethod.id,
+              brand: u.savedPaymentMethod.brand,
+              last4: u.savedPaymentMethod.last4,
+              expMonth: u.savedPaymentMethod.expMonth,
+              expYear: u.savedPaymentMethod.expYear,
+              cardholderName: u.savedPaymentMethod.cardholderName,
+              billingAddress: u.savedPaymentMethod.billingAddress,
+              savedAt: u.savedPaymentMethod.savedAt,
+            }
+          : null,
+        prepaidCredits: u.prepaidCredits?.filter((c) => c.remainingCount > 0) || [],
+        lastLessonDate: u.lastLessonDate,
+        createdAt: u.createdAt,
+      }));
+
+    res.json({
+      checklist: buildAdminChecklist(db),
+      integrationConfig: {
+        ...db.integrationConfig,
+        helcimApiTokenPresent: Boolean(process.env.HELCIM_API_TOKEN),
+        helcimWebhookVerifierPresent: Boolean(process.env.HELCIM_WEBHOOK_VERIFIER_TOKEN),
+        googleOAuthConfigured: hasServerGoogleOAuthConfig(),
+        smtpConfigured: Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS),
+        twilioConfigured: Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN),
+      },
+      bookingPolicies: db.bookingPolicies,
+      teachers: db.teachers,
+      services: db.services,
+      clients,
+      bookings: db.bookings,
+      paymentSchedules: db.paymentSchedules,
+      paymentTransactions: db.paymentTransactions,
+      notifications: db.notifications.slice(0, 100),
+      applications: db.applications,
+      reminderLogs: db.reminderLogs.slice(0, 80),
+    });
+  });
+
+  app.put('/api/admin/teachers/:teacherId', (req, res) => {
+    const user = getUserFromRequest(req);
+    if (!isAdminUser(user)) {
+      res.status(403).json({ error: 'Master Administrator authorization required.' });
+      return;
+    }
+    const db = loadDb();
+    const teacher = db.teachers.find((t) => t.id === req.params.teacherId);
+    if (!teacher) {
+      res.status(404).json({ error: 'Teacher not found.' });
+      return;
+    }
+    const {
+      name,
+      title,
+      credentials,
+      specialties,
+      bio,
+      teachesInPerson,
+      isActive,
+      timeZone,
+      calendarEmail,
+      phone,
+      serviceIdsOffered,
+    } = req.body || {};
+
+    if (typeof name === 'string' && name.trim()) {
+      teacher.name = name.trim();
+      const pts = teacher.name.split(' ');
+      teacher.shortName = formatShortName(pts[0], pts.slice(1).join(' '));
+    }
+    if (typeof title === 'string' && title.trim()) teacher.title = title.trim();
+    if (typeof credentials === 'string' && credentials.trim()) teacher.credentials = credentials.trim();
+    if (Array.isArray(specialties)) teacher.specialties = specialties.map((s) => String(s).trim()).filter(Boolean);
+    if (typeof bio === 'string' && bio.trim()) teacher.bio = bio.trim();
+    if (typeof teachesInPerson === 'boolean') teacher.teachesInPerson = teachesInPerson;
+    if (typeof isActive === 'boolean') teacher.isActive = isActive;
+    if (typeof timeZone === 'string' && isValidTimeZone(timeZone.trim())) teacher.timeZone = timeZone.trim();
+    if (typeof calendarEmail === 'string' && calendarEmail.includes('@')) teacher.calendarEmail = calendarEmail.trim();
+    if (typeof phone === 'string') teacher.phone = phone.trim();
+
+    if (Array.isArray(serviceIdsOffered)) {
+      for (const s of db.services) {
+        const shouldHave = serviceIdsOffered.includes(s.id);
+        if (shouldHave && !s.teacherIds.includes(teacher.id)) {
+          s.teacherIds.push(teacher.id);
+        } else if (!shouldHave) {
+          s.teacherIds = s.teacherIds.filter((id) => id !== teacher.id);
+        }
+      }
+    }
+    saveDb(db);
+    broadcastGlobal({ type: 'teacher:updated', teacherId: teacher.id });
+    res.json({ teacher });
+  });
+
+  app.post('/api/admin/services', (req, res) => {
+    const user = getUserFromRequest(req);
+    if (!isAdminUser(user)) {
+      res.status(403).json({ error: 'Master Administrator authorization required.' });
+      return;
+    }
+    const {
+      name,
+      durationMinutes,
+      priceUsd,
+      recurringPriceUsd,
+      inPersonPriceUsd,
+      inPersonRecurringPriceUsd,
+      pack5OnlinePriceUsd,
+      pack5InPersonPriceUsd,
+      description,
+      format,
+      teacherIds,
+      eligibleForPack5,
+      eligibleForRecurring,
+    } = req.body || {};
+
+    if (typeof name !== 'string' || !name.trim()) {
+      res.status(400).json({ error: 'Service name is required.' });
+      return;
+    }
+    const db = loadDb();
+    const id = `svc_${crypto.randomUUID().slice(0, 6)}`;
+    const newService: ServiceItem = {
+      id,
+      name: name.trim().slice(0, 120),
+      durationMinutes: Math.max(15, Math.min(180, Number(durationMinutes || 60))),
+      priceUsd: Math.max(0, Number(priceUsd || 0)),
+      recurringPriceUsd: recurringPriceUsd !== undefined ? Number(recurringPriceUsd) : undefined,
+      inPersonPriceUsd: inPersonPriceUsd !== undefined ? Number(inPersonPriceUsd) : undefined,
+      inPersonRecurringPriceUsd: inPersonRecurringPriceUsd !== undefined ? Number(inPersonRecurringPriceUsd) : undefined,
+      pack5OnlinePriceUsd: pack5OnlinePriceUsd !== undefined ? Number(pack5OnlinePriceUsd) : undefined,
+      pack5InPersonPriceUsd: pack5InPersonPriceUsd !== undefined ? Number(pack5InPersonPriceUsd) : undefined,
+      description: String(description || '').trim().slice(0, 500),
+      format: ['in-person', 'online', 'both'].includes(format) ? format : 'both',
+      teacherIds: Array.isArray(teacherIds) && teacherIds.length > 0 ? teacherIds : db.teachers.map((t) => t.id),
+      eligibleForPack5: Boolean(eligibleForPack5),
+      eligibleForRecurring: eligibleForRecurring !== false,
+      isActive: true,
+    };
+    db.services.push(newService);
+    saveDb(db);
+    res.json({ service: newService });
+  });
+
+  app.put('/api/admin/services/:serviceId', (req, res) => {
+    const user = getUserFromRequest(req);
+    if (!isAdminUser(user)) {
+      res.status(403).json({ error: 'Master Administrator authorization required.' });
+      return;
+    }
+    const db = loadDb();
+    const service = db.services.find((s) => s.id === req.params.serviceId);
+    if (!service) {
+      res.status(404).json({ error: 'Service not found.' });
+      return;
+    }
+    const b = req.body || {};
+    if (typeof b.name === 'string' && b.name.trim()) service.name = b.name.trim().slice(0, 120);
+    if (b.durationMinutes !== undefined) service.durationMinutes = Math.max(15, Math.min(180, Number(b.durationMinutes)));
+    if (b.priceUsd !== undefined) service.priceUsd = Math.max(0, Number(b.priceUsd));
+    if (b.recurringPriceUsd !== undefined) service.recurringPriceUsd = Number(b.recurringPriceUsd);
+    if (b.inPersonPriceUsd !== undefined) service.inPersonPriceUsd = Number(b.inPersonPriceUsd);
+    if (b.inPersonRecurringPriceUsd !== undefined) service.inPersonRecurringPriceUsd = Number(b.inPersonRecurringPriceUsd);
+    if (b.pack5OnlinePriceUsd !== undefined) service.pack5OnlinePriceUsd = Number(b.pack5OnlinePriceUsd);
+    if (b.pack5InPersonPriceUsd !== undefined) service.pack5InPersonPriceUsd = Number(b.pack5InPersonPriceUsd);
+    if (typeof b.description === 'string') service.description = b.description.trim().slice(0, 500);
+    if (['in-person', 'online', 'both'].includes(b.format)) service.format = b.format;
+    if (Array.isArray(b.teacherIds)) service.teacherIds = b.teacherIds;
+    if (typeof b.eligibleForPack5 === 'boolean') service.eligibleForPack5 = b.eligibleForPack5;
+    if (typeof b.eligibleForRecurring === 'boolean') service.eligibleForRecurring = b.eligibleForRecurring;
+    if (typeof b.isActive === 'boolean') service.isActive = b.isActive;
+    saveDb(db);
+    res.json({ service });
+  });
+
+  app.put('/api/admin/policies', (req, res) => {
+    const user = getUserFromRequest(req);
+    if (!isAdminUser(user)) {
+      res.status(403).json({ error: 'Master Administrator authorization required.' });
+      return;
+    }
+    const db = loadDb();
+    const b = req.body || {};
+    db.bookingPolicies = {
+      minAdvanceNoticeHours: Math.max(0, Math.min(168, Number(b.minAdvanceNoticeHours ?? db.bookingPolicies.minAdvanceNoticeHours))),
+      maxAdvanceBookingDays: Math.max(7, Math.min(365, Number(b.maxAdvanceBookingDays ?? db.bookingPolicies.maxAdvanceBookingDays))),
+      bufferMinutesBetweenLessons: Math.max(0, Math.min(60, Number(b.bufferMinutesBetweenLessons ?? db.bookingPolicies.bufferMinutesBetweenLessons))),
+      slotIntervalMinutes: [15, 30, 45, 60].includes(Number(b.slotIntervalMinutes)) ? Number(b.slotIntervalMinutes) : db.bookingPolicies.slotIntervalMinutes,
+      cancellationCutoffHours: Math.max(0, Math.min(168, Number(b.cancellationCutoffHours ?? db.bookingPolicies.cancellationCutoffHours))),
+      rescheduleCutoffHours: Math.max(0, Math.min(168, Number(b.rescheduleCutoffHours ?? db.bookingPolicies.rescheduleCutoffHours))),
+      recurringWeeksPerSeries: Math.max(1, Math.min(12, Number(b.recurringWeeksPerSeries ?? db.bookingPolicies.recurringWeeksPerSeries))),
+      consultNoShowFeeUsd: Math.max(0, Math.min(50, Number(b.consultNoShowFeeUsd ?? db.bookingPolicies.consultNoShowFeeUsd))),
+      reminderTimings: {
+        studentEmailHours: Number(b.reminderTimings?.studentEmailHours ?? db.bookingPolicies.reminderTimings.studentEmailHours),
+        teacherReportHours: Number(b.reminderTimings?.teacherReportHours ?? db.bookingPolicies.reminderTimings.teacherReportHours),
+        studentSmsHours: Number(b.reminderTimings?.studentSmsHours ?? db.bookingPolicies.reminderTimings.studentSmsHours),
+        teacherAlertHours: Number(b.reminderTimings?.teacherAlertHours ?? db.bookingPolicies.reminderTimings.teacherAlertHours),
+      },
+    };
+    saveDb(db);
+    res.json({ bookingPolicies: db.bookingPolicies });
+  });
+
+  app.post('/api/admin/bookings/:bookingId/manage', async (req, res) => {
+    const user = getUserFromRequest(req);
+    if (!isAdminUser(user)) {
+      res.status(403).json({ error: 'Master Administrator authorization required.' });
+      return;
+    }
+    const { action, newDate, newStartTime, cancelSeries } = req.body || {};
+    const preDb = loadDb();
+    const targetBooking = preDb.bookings.find((b) => b.id === req.params.bookingId);
+    if (!targetBooking) {
+      res.status(404).json({ error: 'Appointment not found.' });
+      return;
+    }
+
+    const result = await withTeacherSlotLock(targetBooking.teacherId, async () => {
+      const db = loadDb();
+      const booking = db.bookings.find((b) => b.id === targetBooking.id);
+      const teacher = db.teachers.find((t) => t.id === targetBooking.teacherId);
+      if (!booking || !teacher) return { errorStatus: 404, error: 'Booking or teacher missing.' };
+
+      const affectedForGoogle: { bk: BookingRecord; syncAction: 'upsert' | 'delete' }[] = [];
+
+      if (action === 'cancel') {
+        const targets =
+          cancelSeries && booking.recurringSeriesId
+            ? db.bookings.filter((b) => b.recurringSeriesId === booking.recurringSeriesId && b.status === 'confirmed')
+            : [booking];
+        const nowIso = new Date().toISOString();
+        for (const bk of targets) {
+          bk.status = 'cancelled';
+          if (bk.paymentStatus === 'card_on_file_scheduled') bk.paymentStatus = 'cancelled_free';
+          bk.cancelledAt = nowIso;
+          const sched = db.paymentSchedules.find((s) => s.bookingId === bk.id && s.status === 'scheduled');
+          if (sched) {
+            sched.status = 'cancelled';
+            sched.cancelledAt = nowIso;
+            sched.updatedAt = nowIso;
+          }
+          affectedForGoogle.push({ bk, syncAction: 'delete' });
+        }
+        saveDb(db);
+        return { ok: true, booking, affectedForGoogle };
+      }
+
+      if (action === 'reschedule') {
+        if (typeof newDate !== 'string' || typeof newStartTime !== 'string') {
+          return { errorStatus: 400, error: 'New date and startTime are required.' };
+        }
+        const service = db.services.find((s) => s.id === booking.serviceId);
+        const dur = booking.durationMinutes || service?.durationMinutes || 60;
+        const available = computeAvailableSlots(teacher, newDate, dur, booking.id);
+        if (!available.includes(newStartTime)) {
+          return { errorStatus: 409, error: 'Target time slot conflicts with working hours, breaks, or an existing event.' };
+        }
+        const tz = normalizeTimeZone(teacher.timeZone);
+        booking.rescheduledFrom = `${booking.date} ${booking.startTime}`;
+        booking.date = newDate;
+        booking.startTime = newStartTime;
+        booking.endTime = minutesToTime(timeToMinutes(newStartTime) + dur);
+        booking.timeZone = tz;
+        const sched = db.paymentSchedules.find((s) => s.bookingId === booking.id && s.status === 'scheduled');
+        if (sched) {
+          sched.lessonDate = newDate;
+          sched.lessonStartTime = newStartTime;
+          sched.timeZone = tz;
+          sched.scheduledChargeAt = computeExact24hBeforeIso(newDate, newStartTime, tz);
+          sched.updatedAt = new Date().toISOString();
+        }
+        affectedForGoogle.push({ bk: booking, syncAction: 'upsert' });
+        saveDb(db);
+        return { ok: true, booking, affectedForGoogle };
+      }
+
+      if (action === 'charge_now') {
+        if (booking.amountUsd <= 0) {
+          return { errorStatus: 400, error: 'Lesson amount is $0.00.' };
+        }
+        const studentUser = db.users.find(
+          (u) => u.id === booking.studentId || u.email.toLowerCase() === booking.studentEmail.toLowerCase()
+        );
+        const resCharge = await chargeSavedCardWithHelcim(
+          studentUser,
+          booking.amountUsd,
+          'HX-ADMIN',
+          `vmvs-admin-${booking.id}-${Date.now()}`
+        );
+        if (!resCharge.chargeSucceeded) {
+          return { errorStatus: 502, error: resCharge.errorMessage || 'Helcim charge failed.' };
+        }
+        const nowIso = new Date().toISOString();
+        booking.paymentStatus = 'paid';
+        booking.paymentProcessor = resCharge.processor;
+        booking.helcimTransactionId = resCharge.transactionId;
+        booking.chargedAt = nowIso;
+        const sched = db.paymentSchedules.find((s) => s.bookingId === booking.id);
+        if (sched) {
+          sched.status = 'paid';
+          sched.transactionId = resCharge.transactionId;
+          sched.processor = resCharge.processor;
+          sched.processedAt = nowIso;
+          sched.updatedAt = nowIso;
+        }
+        recordTransaction(db, {
+          bookingId: booking.id,
+          paymentScheduleId: sched?.id,
+          studentId: booking.studentId,
+          studentName: booking.studentName,
+          studentEmail: booking.studentEmail,
+          teacherId: booking.teacherId,
+          teacherName: booking.teacherName,
+          serviceName: booking.serviceName,
+          type: 'purchase',
+          amountUsd: booking.amountUsd,
+          status: 'succeeded',
+          processor: resCharge.processor,
+          helcimTransactionId: resCharge.transactionId,
+        });
+        saveDb(db);
+        return { ok: true, booking, affectedForGoogle };
+      }
+
+      return { errorStatus: 400, error: 'Unsupported admin booking action.' };
+    });
+
+    if ('error' in result) {
+      res.status(result.errorStatus ?? 400).json({ error: result.error });
+      return;
+    }
+
+    for (const item of result.affectedForGoogle) {
+      await syncBookingMutationToGoogle(item.bk.teacherId, item.bk, item.syncAction);
+    }
+    broadcastGlobal({ type: 'booking:created', teacherId: result.booking.teacherId, date: result.booking.date });
+    res.json({ booking: result.booking });
+  });
+
+  app.post('/api/admin/helcim/config', (req, res) => {
+    const user = getUserFromRequest(req);
+    if (!isAdminUser(user)) {
+      res.status(403).json({ error: 'Master Administrator authorization required.' });
+      return;
+    }
+    const { helcimEnvironment } = req.body || {};
+    const db = loadDb();
+    if (helcimEnvironment === 'sandbox' || helcimEnvironment === 'production') {
+      db.integrationConfig.helcimEnvironment = helcimEnvironment;
+    }
+    db.integrationConfig.helcimConnected = Boolean(process.env.HELCIM_API_TOKEN);
+    db.integrationConfig.helcimWebhookConfigured = Boolean(process.env.HELCIM_WEBHOOK_VERIFIER_TOKEN);
+    db.integrationConfig.updatedAt = new Date().toISOString();
+    saveDb(db);
+    res.json({ integrationConfig: db.integrationConfig });
+  });
+
+  app.post('/api/admin/helcim/test', async (req, res) => {
+    const user = getUserFromRequest(req);
+    if (!isAdminUser(user)) {
+      res.status(403).json({ error: 'Master Administrator authorization required.' });
+      return;
+    }
+    const db = loadDb();
+    const helcimToken = process.env.HELCIM_API_TOKEN;
+    const nowIso = new Date().toISOString();
+
+    if (!helcimToken) {
+      db.integrationConfig.helcimConnected = false;
+      db.integrationConfig.helcimLastTestedAt = nowIso;
+      db.integrationConfig.helcimLastTestStatus = 'failed';
+      db.integrationConfig.helcimLastTestMessage =
+        'HELCIM_API_TOKEN is missing from AI Studio Secrets. Cannot reach live Helcim merchant API yet.';
+      db.integrationConfig.updatedAt = nowIso;
+      saveDb(db);
+      res.status(400).json({
+        ok: false,
+        integrationConfig: db.integrationConfig,
+        error: db.integrationConfig.helcimLastTestMessage,
+      });
+      return;
+    }
+
+    try {
+      const testRes = await fetch('https://api.helcim.com/v2/connection-test', {
+        method: 'GET',
+        headers: {
+          accept: 'application/json',
+          'api-token': helcimToken,
+        },
+      });
+      const testBody = (await testRes.json().catch(() => ({}))) as { message?: string; errors?: unknown };
+      if (!testRes.ok) {
+        db.integrationConfig.helcimConnected = false;
+        db.integrationConfig.helcimLastTestedAt = nowIso;
+        db.integrationConfig.helcimLastTestStatus = 'failed';
+        db.integrationConfig.helcimLastTestMessage =
+          testBody?.message || `Helcim returned HTTP ${testRes.status}. Verify HELCIM_API_TOKEN permissions.`;
+        db.integrationConfig.updatedAt = nowIso;
+        saveDb(db);
+        res.status(502).json({
+          ok: false,
+          integrationConfig: db.integrationConfig,
+          error: db.integrationConfig.helcimLastTestMessage,
+        });
+        return;
+      }
+
+      db.integrationConfig.helcimConnected = true;
+      db.integrationConfig.helcimLastTestedAt = nowIso;
+      db.integrationConfig.helcimLastTestStatus = 'passed';
+      db.integrationConfig.helcimLastTestMessage = `Helcim merchant connection verified (${db.integrationConfig.helcimEnvironment}).`;
+      db.integrationConfig.updatedAt = nowIso;
+      saveDb(db);
+      res.json({ ok: true, integrationConfig: db.integrationConfig });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Network error reaching Helcim.';
+      db.integrationConfig.helcimLastTestedAt = nowIso;
+      db.integrationConfig.helcimLastTestStatus = 'failed';
+      db.integrationConfig.helcimLastTestMessage = msg;
+      db.integrationConfig.updatedAt = nowIso;
+      saveDb(db);
+      res.status(502).json({ ok: false, integrationConfig: db.integrationConfig, error: msg });
+    }
+  });
+
+  app.post('/api/admin/payments/:transactionId/refund', async (req, res) => {
+    const user = getUserFromRequest(req);
+    if (!isAdminUser(user)) {
+      res.status(403).json({ error: 'Master Administrator authorization required.' });
+      return;
+    }
+    const db = loadDb();
+    const tx = db.paymentTransactions.find((t) => t.id === req.params.transactionId);
+    if (!tx) {
+      res.status(404).json({ error: 'Transaction not found.' });
+      return;
+    }
+    if (tx.status === 'refunded' || tx.type === 'refund') {
+      res.status(400).json({ error: 'Transaction has already been refunded.' });
+      return;
+    }
+
+    const helcimToken = process.env.HELCIM_API_TOKEN;
+    let refundTxId = `HX-REF-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
+    if (tx.processor === 'helcim' && helcimToken && tx.helcimTransactionId) {
+      try {
+        const refRes = await fetch('https://api.helcim.com/v2/payment/refund', {
+          method: 'POST',
+          headers: {
+            accept: 'application/json',
+            'content-type': 'application/json',
+            'api-token': helcimToken,
+          },
+          body: JSON.stringify({
+            originalTransactionId: Number(tx.helcimTransactionId) || tx.helcimTransactionId,
+            amount: Number(tx.amountUsd.toFixed(2)),
+            ipAddress: '127.0.0.1',
+          }),
+        });
+        const refData = (await refRes.json().catch(() => ({}))) as { transactionId?: string | number; errors?: unknown };
+        if (!refRes.ok) {
+          res.status(502).json({
+            error: refData?.errors ? JSON.stringify(refData.errors) : `Helcim refund failed (HTTP ${refRes.status}).`,
+          });
+          return;
+        }
+        refundTxId = String(refData.transactionId || refundTxId);
+      } catch (err) {
+        res.status(502).json({ error: err instanceof Error ? err.message : 'Unable to reach Helcim for refund.' });
+        return;
+      }
+    }
+
+    const nowIso = new Date().toISOString();
+    tx.status = 'refunded';
+    if (tx.bookingId) {
+      const bk = db.bookings.find((b) => b.id === tx.bookingId);
+      if (bk) {
+        bk.paymentStatus = 'refunded';
+        bk.refundedAt = nowIso;
+      }
+    }
+    if (tx.paymentScheduleId) {
+      const sched = db.paymentSchedules.find((s) => s.id === tx.paymentScheduleId);
+      if (sched) {
+        sched.status = 'refunded';
+        sched.updatedAt = nowIso;
+      }
+    }
+
+    const refundTx = recordTransaction(db, {
+      bookingId: tx.bookingId,
+      paymentScheduleId: tx.paymentScheduleId,
+      studentId: tx.studentId,
+      studentName: tx.studentName,
+      studentEmail: tx.studentEmail,
+      teacherId: tx.teacherId,
+      teacherName: tx.teacherName,
+      serviceName: `Refund: ${tx.serviceName}`,
+      type: 'refund',
+      amountUsd: tx.amountUsd,
+      status: 'refunded',
+      processor: tx.processor,
+      helcimTransactionId: refundTxId,
+    });
+    pushNotification(db, {
+      recipientType: 'client',
+      recipientId: tx.studentId,
+      recipientEmail: tx.studentEmail,
+      category: 'payment_refunded',
+      title: 'Payment Refunded',
+      message: `$${tx.amountUsd.toFixed(2)} for ${tx.serviceName} has been refunded (${refundTxId}).`,
+      bookingId: tx.bookingId,
+    });
+    saveDb(db);
+    res.json({ ok: true, refundTx, originalTx: tx });
+  });
+
+  app.post('/api/admin/notifications/read', (req, res) => {
+    const user = getUserFromRequest(req);
+    if (!isFacultyUser(user)) {
+      res.status(403).json({ error: 'Faculty authorization required.' });
+      return;
+    }
+    const db = loadDb();
+    for (const n of db.notifications) {
+      if (
+        (n.recipientType === 'teacher' && n.recipientId === user!.teacherId) ||
+        (isAdminUser(user) && n.recipientType === 'admin')
+      ) {
+        n.read = true;
+      }
+    }
+    saveDb(db);
+    res.json({ ok: true });
+  });
+
+  // --- Student Portal: Lessons, Cancel/Reschedule (>24h), Billing & Cards, Series, Private Notes, Forum, Games ---
   app.get('/api/student/portal', async (req, res) => {
     const user = getUserFromRequest(req);
     if (!user) {
       res.status(401).json({ error: 'Sign in required.' });
       return;
     }
-    await evaluateWeeklyAutoCharges();
+    await evaluateDueScheduledPayments(() => broadcastGlobal({ type: 'billing:auto-charged' }));
     const db = loadDb();
     const portalAccess = computeStudentPortalAccess(user);
 
@@ -2345,14 +3702,31 @@ async function startServer() {
     const studentReminderLogs = db.reminderLogs.filter(
       (r) => r.recipientType === 'student' && bookingIds.has(r.bookingId)
     );
+    const paymentSchedules = db.paymentSchedules.filter(
+      (s) => s.studentId === user.id || s.studentEmail.toLowerCase() === user.email.toLowerCase()
+    );
+    const paymentTransactions = db.paymentTransactions.filter(
+      (t) => t.studentId === user.id || t.studentEmail.toLowerCase() === user.email.toLowerCase()
+    );
+    const notifications = db.notifications.filter(
+      (n) =>
+        n.recipientType === 'client' &&
+        (n.recipientId === user.id || n.recipientEmail?.toLowerCase() === user.email.toLowerCase())
+    );
 
     res.json({
       portalAccess,
       hasCompletedTour: Boolean(storedUser?.hasCompletedTour),
       studioSmsNumber: STUDIO_SMS_DISPLAY_NUMBER,
+      phone: storedUser?.phone || user.phone || '',
+      address: storedUser?.address || user.address || null,
       savedPaymentMethod: user.savedPaymentMethod || null,
       prepaidCredits: storedUser?.prepaidCredits?.filter((c) => c.remainingCount > 0) || [],
       bookings: myBookings,
+      paymentSchedules,
+      paymentTransactions,
+      notifications: notifications.slice(0, 40),
+      bookingPolicies: db.bookingPolicies,
       toolboxSubmissions: db.toolboxSubmissions.filter(
         (s) => s.studentId === user.id || s.studentEmail.toLowerCase() === user.email.toLowerCase()
       ),
@@ -2364,6 +3738,286 @@ async function startServer() {
       progress,
       leaderboard: portalAccess.locked ? [] : leaderboard,
     });
+  });
+
+  app.put('/api/student/profile', (req, res) => {
+    const user = getUserFromRequest(req);
+    if (!user) {
+      res.status(401).json({ error: 'Sign in required.' });
+      return;
+    }
+    const { firstName, lastName, phone, address } = req.body || {};
+    const db = loadDb();
+    const storedUser = db.users.find((u) => u.id === user.id);
+    if (!storedUser) {
+      res.status(404).json({ error: 'Account not found.' });
+      return;
+    }
+    if (typeof firstName === 'string' && firstName.trim()) storedUser.firstName = firstName.trim().slice(0, 60);
+    if (typeof lastName === 'string') storedUser.lastName = lastName.trim().slice(0, 60);
+    if (typeof phone === 'string' && phone.trim()) storedUser.phone = phone.trim().slice(0, 40);
+    if (address && typeof address === 'object') {
+      const a = address as StudentAddress;
+      if (!a.street?.trim() || !a.city?.trim() || !a.state?.trim() || !a.postalCode?.trim() || !a.country?.trim()) {
+        res.status(400).json({ error: 'Street address, city, state, postal code, and country are required.' });
+        return;
+      }
+      storedUser.address = {
+        street: a.street.trim(),
+        unit: a.unit?.trim() || undefined,
+        city: a.city.trim(),
+        state: a.state.trim(),
+        postalCode: a.postalCode.trim(),
+        country: a.country.trim(),
+      };
+    }
+    saveDb(db);
+    res.json({ user: toAuthUser(storedUser.id) });
+  });
+
+  app.post('/api/student/payment-method/initialize', async (req, res) => {
+    const user = getUserFromRequest(req);
+    if (!user) {
+      res.status(401).json({ error: 'Sign in required.' });
+      return;
+    }
+    const helcimToken = process.env.HELCIM_API_TOKEN;
+    if (!helcimToken) {
+      const checkoutToken = `cardupd_${crypto.randomUUID()}`;
+      pendingCardUpdates.set(checkoutToken, { userId: user.id, createdAt: Date.now() });
+      res.json({ mode: 'helcim_preview', checkoutToken });
+      return;
+    }
+
+    try {
+      const helcimRes = await fetch('https://api.helcim.com/v2/helcim-pay/initialize', {
+        method: 'POST',
+        headers: {
+          accept: 'application/json',
+          'content-type': 'application/json',
+          'api-token': helcimToken,
+        },
+        body: JSON.stringify({
+          paymentType: 'verify',
+          amount: 0,
+          currency: 'USD',
+          paymentMethod: 'cc',
+          confirmationScreen: false,
+          hasConvenienceFee: 0,
+        }),
+      });
+      const helcimData = (await helcimRes.json()) as { checkoutToken?: string };
+      if (!helcimRes.ok || !helcimData.checkoutToken) {
+        res.status(502).json({ error: 'Unable to initialize Helcim card update.' });
+        return;
+      }
+      pendingCardUpdates.set(helcimData.checkoutToken, { userId: user.id, createdAt: Date.now() });
+      res.json({ mode: 'helcim_live', checkoutToken: helcimData.checkoutToken });
+    } catch {
+      res.status(502).json({ error: 'Unable to reach Helcim.' });
+    }
+  });
+
+  app.post('/api/student/payment-method/confirm', (req, res) => {
+    const user = getUserFromRequest(req);
+    if (!user) {
+      res.status(401).json({ error: 'Sign in required.' });
+      return;
+    }
+    const { checkoutToken, helcimResponse, previewCardDetails } = req.body || {};
+    if (typeof checkoutToken !== 'string' || !pendingCardUpdates.has(checkoutToken)) {
+      res.status(400).json({ error: 'Card update session expired or invalid.' });
+      return;
+    }
+    const pending = pendingCardUpdates.get(checkoutToken)!;
+    if (pending.userId !== user.id) {
+      res.status(403).json({ error: 'Session mismatch.' });
+      return;
+    }
+
+    const db = loadDb();
+    const storedUser = db.users.find((u) => u.id === user.id);
+    if (!storedUser) {
+      res.status(404).json({ error: 'User not found.' });
+      return;
+    }
+
+    let savedMethod: SavedPaymentMethod;
+    let processor: 'helcim' | 'helcim_preview' = 'helcim_preview';
+    if (checkoutToken.startsWith('cardupd_') && !process.env.HELCIM_API_TOKEN) {
+      const pCard = previewCardDetails || {};
+      const digits = String(pCard.cardNumber || '').replace(/\D/g, '');
+      if (digits.length < 13) {
+        res.status(400).json({ error: 'Enter a valid credit or debit card number.' });
+        return;
+      }
+      savedMethod = {
+        id: `hc_${crypto.randomUUID().slice(0, 8)}`,
+        brand: digits.startsWith('4') ? 'Visa' : digits.startsWith('5') ? 'Mastercard' : digits.startsWith('3') ? 'Amex' : 'Card',
+        last4: digits.slice(-4),
+        expMonth: String(pCard.expMonth || '09').padStart(2, '0'),
+        expYear: String(pCard.expYear || '2029'),
+        cardholderName: String(pCard.cardholderName || `${storedUser.firstName} ${storedUser.lastName}`).trim(),
+        billingAddress: storedUser.address || {
+          street: 'Philadelphia Studio Client',
+          city: 'Philadelphia',
+          state: 'PA',
+          postalCode: '19104',
+          country: 'US',
+        },
+        recurringConsentAcceptedAt: new Date().toISOString(),
+        savedAt: new Date().toISOString(),
+      };
+    } else {
+      const data = helcimResponse?.data || helcimResponse;
+      if (!data || (data.status !== 'APPROVED' && helcimResponse?.status !== 'APPROVED')) {
+        res.status(402).json({ error: 'Helcim card verification was not approved.' });
+        return;
+      }
+      processor = 'helcim';
+      savedMethod = {
+        id: `hc_${crypto.randomUUID().slice(0, 8)}`,
+        brand: String(data.cardType || 'Card'),
+        last4: String(data.cardNumber || '0000').slice(-4),
+        expMonth: '01',
+        expYear: '2030',
+        cardholderName: `${storedUser.firstName} ${storedUser.lastName}`.trim(),
+        helcimCustomerCode: data.customerCode ? String(data.customerCode) : undefined,
+        helcimCardToken: data.cardToken ? String(data.cardToken) : undefined,
+        billingAddress: storedUser.address || {
+          street: 'Philadelphia Studio Client',
+          city: 'Philadelphia',
+          state: 'PA',
+          postalCode: '19104',
+          country: 'US',
+        },
+        recurringConsentAcceptedAt: new Date().toISOString(),
+        savedAt: new Date().toISOString(),
+      };
+    }
+
+    storedUser.savedPaymentMethod = savedMethod;
+    recordTransaction(db, {
+      studentId: storedUser.id,
+      studentName: `${storedUser.firstName} ${storedUser.lastName}`.trim(),
+      studentEmail: storedUser.email,
+      serviceName: 'Saved Payment Method Update',
+      type: 'verify',
+      amountUsd: 0,
+      status: 'verified',
+      processor,
+      helcimTransactionId: savedMethod.id,
+    });
+    saveDb(db);
+    pendingCardUpdates.delete(checkoutToken);
+    res.json({ user: toAuthUser(storedUser.id), savedPaymentMethod: savedMethod });
+  });
+
+  app.post('/api/student/payment-schedules/:scheduleId/retry', async (req, res) => {
+    const user = getUserFromRequest(req);
+    if (!user) {
+      res.status(401).json({ error: 'Sign in required.' });
+      return;
+    }
+    const db = loadDb();
+    const sched = db.paymentSchedules.find((s) => s.id === req.params.scheduleId);
+    if (!sched) {
+      res.status(404).json({ error: 'Payment schedule not found.' });
+      return;
+    }
+    if (!isAdminUser(user) && sched.studentId !== user.id && sched.studentEmail.toLowerCase() !== user.email.toLowerCase()) {
+      res.status(403).json({ error: 'Not authorized for this payment schedule.' });
+      return;
+    }
+    if (sched.status === 'paid') {
+      res.json({ ok: true, schedule: sched });
+      return;
+    }
+
+    const studentUser = db.users.find(
+      (u) => u.id === sched.studentId || u.email.toLowerCase() === sched.studentEmail.toLowerCase()
+    );
+    if (!studentUser?.savedPaymentMethod) {
+      res.status(400).json({ error: 'No saved card on file. Save a credit card first.' });
+      return;
+    }
+
+    sched.attempts += 1;
+    const chargeRes = await chargeSavedCardWithHelcim(
+      studentUser,
+      sched.amountUsd,
+      'HX-RETRY',
+      `${sched.idempotencyKey}-retry-${sched.attempts}`
+    );
+    const nowIso = new Date().toISOString();
+    const booking = db.bookings.find((b) => b.id === sched.bookingId);
+
+    if (!chargeRes.chargeSucceeded) {
+      sched.status = 'failed';
+      sched.lastError = chargeRes.errorMessage || 'Retry charge declined.';
+      sched.updatedAt = nowIso;
+      saveDb(db);
+      res.status(402).json({ error: sched.lastError });
+      return;
+    }
+
+    sched.status = 'paid';
+    sched.processor = chargeRes.processor;
+    sched.transactionId = chargeRes.transactionId;
+    sched.lastError = undefined;
+    sched.processedAt = nowIso;
+    sched.updatedAt = nowIso;
+    if (booking) {
+      booking.paymentStatus = 'charged_24h';
+      booking.paymentProcessor = chargeRes.processor;
+      booking.helcimTransactionId = chargeRes.transactionId;
+      booking.chargedAt = nowIso;
+    }
+    recordTransaction(db, {
+      bookingId: booking?.id,
+      paymentScheduleId: sched.id,
+      studentId: sched.studentId,
+      studentName: sched.studentName,
+      studentEmail: sched.studentEmail,
+      teacherId: sched.teacherId,
+      teacherName: sched.teacherName,
+      serviceName: sched.serviceName,
+      type: 'scheduled_24h',
+      amountUsd: sched.amountUsd,
+      status: 'succeeded',
+      processor: chargeRes.processor,
+      helcimTransactionId: chargeRes.transactionId,
+    });
+    pushNotification(db, {
+      recipientType: 'client',
+      recipientId: sched.studentId,
+      recipientEmail: sched.studentEmail,
+      category: 'payment_succeeded',
+      title: 'Lesson Payment Retry Succeeded',
+      message: `$${sched.amountUsd.toFixed(2)} processed via Helcim for ${sched.serviceName} (${sched.lessonDate}).`,
+      bookingId: booking?.id,
+    });
+    saveDb(db);
+    res.json({ ok: true, schedule: sched, booking });
+  });
+
+  app.post('/api/student/notifications/read', (req, res) => {
+    const user = getUserFromRequest(req);
+    if (!user) {
+      res.status(401).json({ error: 'Sign in required.' });
+      return;
+    }
+    const db = loadDb();
+    for (const n of db.notifications) {
+      if (
+        n.recipientType === 'client' &&
+        (n.recipientId === user.id || n.recipientEmail?.toLowerCase() === user.email.toLowerCase())
+      ) {
+        n.read = true;
+      }
+    }
+    saveDb(db);
+    res.json({ ok: true });
   });
 
   app.post('/api/student/tour-complete', (req, res) => {
@@ -2439,7 +4093,6 @@ async function startServer() {
     res.json({ ok: true });
   });
 
-  // Allows logged-in student to send a text message formatted to studio SMS number (or save their cell phone for 1h reminders)
   app.post('/api/student/practice-sms-text', (req, res) => {
     const user = getUserFromRequest(req);
     if (!user) {
@@ -2483,7 +4136,6 @@ async function startServer() {
     res.json({ entry, phone: storedUser?.phone });
   });
 
-  // Inbound Twilio SMS webhook: logs practice minutes & questions texted to studio number (484) 474-0883
   app.post('/api/sms/inbound', (req, res) => {
     const fromPhone = String(req.body?.From || req.body?.from || '').trim();
     const bodyText = String(req.body?.Body || req.body?.body || '').trim();
@@ -2494,7 +4146,6 @@ async function startServer() {
       return;
     }
 
-    // Validate Twilio HMAC signature when configured
     const twilioToken = process.env.TWILIO_AUTH_TOKEN;
     const twilioSig = req.headers['x-twilio-signature'];
     if (twilioToken && typeof twilioSig === 'string') {
@@ -2560,7 +4211,7 @@ async function startServer() {
 
   app.post('/api/teacher/bookings/:bookingId/charge-consult-noshow', async (req, res) => {
     const user = getUserFromRequest(req);
-    if (!user || (user.role !== 'teacher' && user.role !== 'owner')) {
+    if (!isFacultyUser(user)) {
       res.status(403).json({ error: 'Faculty authorization required.' });
       return;
     }
@@ -2577,23 +4228,39 @@ async function startServer() {
     const studentUser = db.users.find(
       (u) => u.id === booking.studentId || u.email.toLowerCase() === booking.studentEmail.toLowerCase()
     );
+    const feeUsd = db.bookingPolicies?.consultNoShowFeeUsd ?? 5;
     const { chargeSucceeded, processor, transactionId } = await chargeSavedCardWithHelcim(
       studentUser,
-      5,
-      'HX-NOSHOW5'
+      feeUsd,
+      'HX-NOSHOW5',
+      `vmvs-noshow-${booking.id}`
     );
     if (!chargeSucceeded) {
       booking.paymentStatus = 'charge_failed';
       saveDb(db);
-      res.status(502).json({ error: 'Unable to charge saved card for the $5.00 no-show fee.' });
+      res.status(502).json({ error: `Unable to charge saved card for the $${feeUsd.toFixed(2)} no-show fee.` });
       return;
     }
     booking.status = 'no_show';
     booking.paymentStatus = 'fee_charged_5';
-    booking.amountUsd = 5;
+    booking.amountUsd = feeUsd;
     booking.paymentProcessor = processor;
     booking.helcimTransactionId = transactionId;
     booking.chargedAt = new Date().toISOString();
+    recordTransaction(db, {
+      bookingId: booking.id,
+      studentId: booking.studentId,
+      studentName: booking.studentName,
+      studentEmail: booking.studentEmail,
+      teacherId: booking.teacherId,
+      teacherName: booking.teacherName,
+      serviceName: `${booking.serviceName} (No-Show Fee)`,
+      type: 'no_show_fee',
+      amountUsd: feeUsd,
+      status: 'succeeded',
+      processor: processor === 'helcim' ? 'helcim' : 'helcim_preview',
+      helcimTransactionId: transactionId,
+    });
     saveDb(db);
     res.json({ booking });
   });
@@ -2604,83 +4271,151 @@ async function startServer() {
       res.status(401).json({ error: 'Sign in required.' });
       return;
     }
-    const db = loadDb();
-    const booking = db.bookings.find(
+    const preDb = loadDb();
+    const found = preDb.bookings.find(
       (b) =>
         b.id === req.params.bookingId &&
         (b.studentId === user.id || b.studentEmail.toLowerCase() === user.email.toLowerCase())
     );
-    if (!booking) {
+    if (!found) {
       res.status(404).json({ error: 'Lesson booking not found.' });
       return;
     }
-    if (booking.status === 'cancelled' || booking.status === 'no_show') {
-      res.status(400).json({ error: 'This lesson has already been cancelled.' });
-      return;
-    }
 
-    const hoursUntil = (getLessonTimestampMs(booking.date, booking.startTime) - Date.now()) / (1000 * 60 * 60);
-
-    // 15-minute consultation: free >24h ahead; $5 cancellation fee if <24h notice
-    if (booking.serviceId === 'consult-15') {
-      if (hoursUntil <= 24) {
-        const studentUser = db.users.find(
-          (u) => u.id === booking.studentId || u.email.toLowerCase() === booking.studentEmail.toLowerCase()
-        );
-        const { chargeSucceeded, processor, transactionId } = await chargeSavedCardWithHelcim(
-          studentUser,
-          5,
-          'HX-FEE5'
-        );
-        if (!chargeSucceeded) {
-          booking.paymentStatus = 'charge_failed';
-          saveDb(db);
-          res.status(502).json({ error: 'Could not charge $5.00 late cancellation fee to your saved card.' });
-          return;
-        }
-        booking.status = 'cancelled';
-        booking.paymentStatus = 'fee_charged_5';
-        booking.amountUsd = 5;
-        booking.paymentProcessor = processor;
-        booking.helcimTransactionId = transactionId;
-        booking.chargedAt = new Date().toISOString();
-        booking.cancelledAt = new Date().toISOString();
-        saveDb(db);
-        broadcastGlobal({ type: 'booking:created', teacherId: booking.teacherId, date: booking.date });
-        res.json({
-          booking,
-          feeChargedUsd: 5,
-          message: 'Cancelled with less than 24 hours notice: $5.00 cancellation fee charged to your saved Helcim card.',
-        });
-        return;
+    const result = await withTeacherSlotLock(found.teacherId, async () => {
+      const db = loadDb();
+      const booking = db.bookings.find((b) => b.id === found.id);
+      if (!booking) return { errorStatus: 404, error: 'Lesson booking not found.' };
+      if (booking.status === 'cancelled' || booking.status === 'no_show') {
+        return { errorStatus: 400, error: 'This lesson has already been cancelled.' };
       }
 
+      const teacher = db.teachers.find((t) => t.id === booking.teacherId);
+      const tz = normalizeTimeZone(booking.timeZone || teacher?.timeZone);
+      const startMs = zonedWallClockToUtcMs(booking.date, booking.startTime, tz);
+      const hoursUntil = (startMs - Date.now()) / (1000 * 60 * 60);
+      const cutoffHours = db.bookingPolicies?.cancellationCutoffHours ?? 24;
+      const feeUsd = db.bookingPolicies?.consultNoShowFeeUsd ?? 5;
+
+      if (booking.serviceId === 'consult-15') {
+        if (hoursUntil <= cutoffHours) {
+          const studentUser = db.users.find(
+            (u) => u.id === booking.studentId || u.email.toLowerCase() === booking.studentEmail.toLowerCase()
+          );
+          const { chargeSucceeded, processor, transactionId } = await chargeSavedCardWithHelcim(
+            studentUser,
+            feeUsd,
+            'HX-FEE5',
+            `vmvs-consult-fee-${booking.id}`
+          );
+          if (!chargeSucceeded) {
+            booking.paymentStatus = 'charge_failed';
+            saveDb(db);
+            return { errorStatus: 502, error: `Could not charge $${feeUsd.toFixed(2)} late cancellation fee to your saved card.` };
+          }
+          const nowIso = new Date().toISOString();
+          booking.status = 'cancelled';
+          booking.paymentStatus = 'fee_charged_5';
+          booking.amountUsd = feeUsd;
+          booking.paymentProcessor = processor;
+          booking.helcimTransactionId = transactionId;
+          booking.chargedAt = nowIso;
+          booking.cancelledAt = nowIso;
+          recordTransaction(db, {
+            bookingId: booking.id,
+            studentId: booking.studentId,
+            studentName: booking.studentName,
+            studentEmail: booking.studentEmail,
+            teacherId: booking.teacherId,
+            teacherName: booking.teacherName,
+            serviceName: `${booking.serviceName} (<${cutoffHours}h Fee)`,
+            type: 'no_show_fee',
+            amountUsd: feeUsd,
+            status: 'succeeded',
+            processor: processor === 'helcim' ? 'helcim' : 'helcim_preview',
+            helcimTransactionId: transactionId,
+          });
+          pushNotification(db, {
+            recipientType: 'teacher',
+            recipientId: booking.teacherId,
+            category: 'booking_cancelled',
+            title: `Consultation Cancelled (${booking.studentDisplay})`,
+            message: `Cancelled within ${cutoffHours}h window; $${feeUsd.toFixed(2)} fee charged.`,
+            bookingId: booking.id,
+          });
+          saveDb(db);
+          return {
+            ok: true,
+            booking,
+            feeChargedUsd: feeUsd,
+            message: `Cancelled with less than ${cutoffHours} hours notice: $${feeUsd.toFixed(2)} cancellation fee charged to your saved Helcim card.`,
+          };
+        }
+
+        booking.status = 'cancelled';
+        booking.paymentStatus = 'cancelled_free';
+        booking.cancelledAt = new Date().toISOString();
+        pushNotification(db, {
+          recipientType: 'teacher',
+          recipientId: booking.teacherId,
+          category: 'booking_cancelled',
+          title: `Consultation Cancelled (${booking.studentDisplay})`,
+          message: `${booking.serviceName} on ${booking.date} at ${booking.startTime} was cancelled ahead of cutoff.`,
+          bookingId: booking.id,
+        });
+        saveDb(db);
+        return { ok: true, booking, feeChargedUsd: 0 };
+      }
+
+      if (hoursUntil <= cutoffHours || booking.paymentStatus === 'charged_24h') {
+        return {
+          errorStatus: 403,
+          error: `Less than ${cutoffHours} hours remain before this lesson. Per studio policy, the ${cutoffHours}-hour window has passed and the scheduled charge applies.`,
+        };
+      }
+
+      const nowIso = new Date().toISOString();
       booking.status = 'cancelled';
       booking.paymentStatus = 'cancelled_free';
-      booking.cancelledAt = new Date().toISOString();
-      saveDb(db);
-      broadcastGlobal({ type: 'booking:created', teacherId: booking.teacherId, date: booking.date });
-      res.json({ booking, feeChargedUsd: 0 });
-      return;
-    }
-
-    if (hoursUntil <= 24 || booking.paymentStatus === 'charged_24h') {
-      res.status(403).json({
-        error:
-          'Less than 24 hours remain before this lesson. Per studio policy, the 24-hour window has passed and the card on file is charged automatically.',
+      booking.cancelledAt = nowIso;
+      const sched = db.paymentSchedules.find((s) => s.bookingId === booking.id && s.status === 'scheduled');
+      if (sched) {
+        sched.status = 'cancelled';
+        sched.cancelledAt = nowIso;
+        sched.updatedAt = nowIso;
+      }
+      pushNotification(db, {
+        recipientType: 'teacher',
+        recipientId: booking.teacherId,
+        category: 'booking_cancelled',
+        title: `Lesson Cancelled (${booking.studentDisplay})`,
+        message: `${booking.serviceName} on ${booking.date} at ${booking.startTime} was cancelled (scheduled charge cancelled).`,
+        bookingId: booking.id,
       });
+      pushNotification(db, {
+        recipientType: 'client',
+        recipientId: booking.studentId,
+        recipientEmail: booking.studentEmail,
+        category: 'booking_cancelled',
+        title: 'Lesson Cancelled — No Charge',
+        message: `${booking.serviceName} on ${booking.date} at ${booking.startTime} was cancelled and its scheduled payment cancelled.`,
+        bookingId: booking.id,
+      });
+      saveDb(db);
+      return { ok: true, booking, feeChargedUsd: 0 };
+    });
+
+    if ('error' in result) {
+      res.status(result.errorStatus ?? 400).json({ error: result.error });
       return;
     }
 
-    booking.status = 'cancelled';
-    booking.paymentStatus = 'cancelled_free';
-    booking.cancelledAt = new Date().toISOString();
-    saveDb(db);
-    broadcastGlobal({ type: 'booking:created', teacherId: booking.teacherId, date: booking.date });
-    res.json({ booking, feeChargedUsd: 0 });
+    await syncBookingMutationToGoogle(result.booking.teacherId, result.booking, 'delete');
+    broadcastGlobal({ type: 'booking:created', teacherId: result.booking.teacherId, date: result.booking.date });
+    res.json({ booking: result.booking, feeChargedUsd: result.feeChargedUsd, message: result.message });
   });
 
-  app.post('/api/student/bookings/:bookingId/reschedule', (req, res) => {
+  app.post('/api/student/bookings/:bookingId/reschedule', async (req, res) => {
     const user = getUserFromRequest(req);
     if (!user) {
       res.status(401).json({ error: 'Sign in required.' });
@@ -2692,59 +4427,266 @@ async function startServer() {
       return;
     }
 
-    const db = loadDb();
-    const booking = db.bookings.find(
+    const preDb = loadDb();
+    const found = preDb.bookings.find(
       (b) =>
         b.id === req.params.bookingId &&
         (b.studentId === user.id || b.studentEmail.toLowerCase() === user.email.toLowerCase())
     );
-    if (!booking || booking.status === 'cancelled') {
+    if (!found || found.status === 'cancelled') {
       res.status(404).json({ error: 'Active lesson booking not found.' });
       return;
     }
 
-    const hoursUntil = (getLessonTimestampMs(booking.date, booking.startTime) - Date.now()) / (1000 * 60 * 60);
-    if (hoursUntil <= 24 || booking.paymentStatus === 'charged_24h') {
-      res.status(403).json({
-        error:
-          'Less than 24 hours remain before this lesson. Rescheduling is only available more than 24 hours ahead.',
+    const result = await withTeacherSlotLock(found.teacherId, () => {
+      const db = loadDb();
+      const booking = db.bookings.find((b) => b.id === found.id);
+      if (!booking || booking.status === 'cancelled') {
+        return { errorStatus: 404, error: 'Active lesson booking not found.' };
+      }
+
+      const teacher = db.teachers.find((t) => t.id === booking.teacherId);
+      const service = db.services.find((s) => s.id === booking.serviceId);
+      if (!teacher || !service) {
+        return { errorStatus: 404, error: 'Teacher or service not found.' };
+      }
+
+      const tz = normalizeTimeZone(booking.timeZone || teacher.timeZone);
+      const hoursUntil = (zonedWallClockToUtcMs(booking.date, booking.startTime, tz) - Date.now()) / (1000 * 60 * 60);
+      const cutoffHours = db.bookingPolicies?.rescheduleCutoffHours ?? 24;
+      if (hoursUntil <= cutoffHours || booking.paymentStatus === 'charged_24h') {
+        return {
+          errorStatus: 403,
+          error: `Less than ${cutoffHours} hours remain before this lesson. Rescheduling is only available more than ${cutoffHours} hours ahead.`,
+        };
+      }
+
+      const available = computeAvailableSlots(teacher, newDate, service.durationMinutes, booking.id);
+      if (!available.includes(newStartTime)) {
+        return { errorStatus: 409, error: 'That time slot is no longer available.' };
+      }
+
+      booking.rescheduledFrom = `${booking.date} ${booking.startTime}`;
+      booking.date = newDate;
+      booking.startTime = newStartTime;
+      booking.endTime = minutesToTime(timeToMinutes(newStartTime) + service.durationMinutes);
+      booking.timeZone = tz;
+      booking.remindersSent = {
+        h24: false,
+        h1: false,
+        m10: false,
+        h12PracticeReport: false,
+        studentEmail48h: false,
+        studentSms1h: false,
+      };
+
+      const sched = db.paymentSchedules.find((s) => s.bookingId === booking.id && s.status === 'scheduled');
+      if (sched) {
+        sched.lessonDate = newDate;
+        sched.lessonStartTime = newStartTime;
+        sched.timeZone = tz;
+        sched.scheduledChargeAt = computeExact24hBeforeIso(newDate, newStartTime, tz);
+        sched.updatedAt = new Date().toISOString();
+      }
+
+      const archive = db.lessonArchives.find((a) => a.roomId === booking.roomId);
+      if (archive) archive.date = newDate;
+
+      pushNotification(db, {
+        recipientType: 'teacher',
+        recipientId: teacher.id,
+        category: 'booking_rescheduled',
+        title: `Lesson Rescheduled (${booking.studentDisplay})`,
+        message: `Moved from ${booking.rescheduledFrom} to ${newDate} ${newStartTime}.`,
+        bookingId: booking.id,
       });
+
+      saveDb(db);
+      return { ok: true, booking, teacherId: teacher.id };
+    });
+
+    if ('error' in result) {
+      res.status(result.errorStatus ?? 400).json({ error: result.error });
       return;
     }
 
-    const teacher = db.teachers.find((t) => t.id === booking.teacherId);
-    const service = db.services.find((s) => s.id === booking.serviceId);
-    if (!teacher || !service) {
-      res.status(404).json({ error: 'Teacher or service not found.' });
+    await syncBookingMutationToGoogle(result.teacherId, result.booking, 'upsert');
+    broadcastGlobal({ type: 'booking:created', teacherId: result.teacherId, date: newDate });
+    res.json({ booking: result.booking });
+  });
+
+  app.post('/api/student/series/:seriesId/cancel', async (req, res) => {
+    const user = getUserFromRequest(req);
+    if (!user) {
+      res.status(401).json({ error: 'Sign in required.' });
+      return;
+    }
+    const preDb = loadDb();
+    const seriesMatches = preDb.bookings.filter(
+      (b) =>
+        b.recurringSeriesId === req.params.seriesId &&
+        b.status === 'confirmed' &&
+        (b.studentId === user.id || b.studentEmail.toLowerCase() === user.email.toLowerCase())
+    );
+    if (seriesMatches.length === 0) {
+      res.status(404).json({ error: 'No active upcoming occurrences found for this recurring series.' });
       return;
     }
 
-    const available = computeAvailableSlots(teacher, newDate, service.durationMinutes);
-    if (!available.includes(newStartTime)) {
-      res.status(409).json({ error: 'That time slot is no longer available.' });
+    const teacherId = seriesMatches[0].teacherId;
+    const result = await withTeacherSlotLock(teacherId, () => {
+      const db = loadDb();
+      const teacher = db.teachers.find((t) => t.id === teacherId);
+      const tz = normalizeTimeZone(teacher?.timeZone);
+      const cutoffHours = db.bookingPolicies?.cancellationCutoffHours ?? 24;
+      const nowMs = Date.now();
+      const nowIso = new Date(nowMs).toISOString();
+      const cancelledBookings: BookingRecord[] = [];
+      let skippedWithinCutoffCount = 0;
+
+      for (const bk of db.bookings) {
+        if (
+          bk.recurringSeriesId !== req.params.seriesId ||
+          bk.status !== 'confirmed' ||
+          (bk.studentId !== user.id && bk.studentEmail.toLowerCase() !== user.email.toLowerCase())
+        ) {
+          continue;
+        }
+        const hoursUntil = (zonedWallClockToUtcMs(bk.date, bk.startTime, normalizeTimeZone(bk.timeZone || tz)) - nowMs) / (1000 * 60 * 60);
+        if (hoursUntil <= cutoffHours || bk.paymentStatus === 'charged_24h') {
+          skippedWithinCutoffCount += 1;
+          continue;
+        }
+        bk.status = 'cancelled';
+        bk.paymentStatus = 'cancelled_free';
+        bk.cancelledAt = nowIso;
+        const sched = db.paymentSchedules.find((s) => s.bookingId === bk.id && s.status === 'scheduled');
+        if (sched) {
+          sched.status = 'cancelled';
+          sched.cancelledAt = nowIso;
+          sched.updatedAt = nowIso;
+        }
+        cancelledBookings.push(bk);
+      }
+
+      if (cancelledBookings.length > 0) {
+        pushNotification(db, {
+          recipientType: 'teacher',
+          recipientId: teacherId,
+          category: 'booking_cancelled',
+          title: `Recurring Series Cancelled (${cancelledBookings[0].studentDisplay})`,
+          message: `${cancelledBookings.length} future weekly session(s) cancelled along with their scheduled 24h charges.`,
+        });
+      }
+      saveDb(db);
+      return { cancelledBookings, skippedWithinCutoffCount };
+    });
+
+    for (const bk of result.cancelledBookings) {
+      await syncBookingMutationToGoogle(bk.teacherId, bk, 'delete');
+    }
+    broadcastGlobal({ type: 'booking:created', teacherId });
+    res.json({
+      ok: true,
+      cancelledCount: result.cancelledBookings.length,
+      skippedWithinCutoffCount: result.skippedWithinCutoffCount,
+    });
+  });
+
+  app.post('/api/student/series/:seriesId/reschedule', async (req, res) => {
+    const user = getUserFromRequest(req);
+    if (!user) {
+      res.status(401).json({ error: 'Sign in required.' });
+      return;
+    }
+    const { newStartTime, dayShiftDays } = req.body || {};
+    if (typeof newStartTime !== 'string' || !newStartTime) {
+      res.status(400).json({ error: 'Select a new recurring start time.' });
+      return;
+    }
+    const shiftDays = Number.isFinite(Number(dayShiftDays)) ? Math.max(-6, Math.min(6, Number(dayShiftDays))) : 0;
+
+    const preDb = loadDb();
+    const seriesMatches = preDb.bookings.filter(
+      (b) =>
+        b.recurringSeriesId === req.params.seriesId &&
+        b.status === 'confirmed' &&
+        (b.studentId === user.id || b.studentEmail.toLowerCase() === user.email.toLowerCase())
+    );
+    if (seriesMatches.length === 0) {
+      res.status(404).json({ error: 'Recurring series not found.' });
       return;
     }
 
-    booking.rescheduledFrom = `${booking.date} ${booking.startTime}`;
-    booking.date = newDate;
-    booking.startTime = newStartTime;
-    booking.endTime = minutesToTime(timeToMinutes(newStartTime) + service.durationMinutes);
-    booking.batchedWeekKey = getMondayWeekKey(newDate);
-    booking.remindersSent = {
-      h24: false,
-      h1: false,
-      m10: false,
-      h12PracticeReport: false,
-      studentEmail48h: false,
-      studentSms1h: false,
-    };
+    const teacherId = seriesMatches[0].teacherId;
+    const result = await withTeacherSlotLock(teacherId, () => {
+      const db = loadDb();
+      const teacher = db.teachers.find((t) => t.id === teacherId);
+      const service = db.services.find((s) => s.id === seriesMatches[0].serviceId);
+      if (!teacher || !service) return { errorStatus: 404, error: 'Teacher or service not found.' };
 
-    const archive = db.lessonArchives.find((a) => a.roomId === booking.roomId);
-    if (archive) archive.date = newDate;
+      const tz = normalizeTimeZone(teacher.timeZone);
+      const cutoffHours = db.bookingPolicies?.rescheduleCutoffHours ?? 24;
+      const nowMs = Date.now();
+      const updatable = db.bookings.filter((b) => {
+        if (b.recurringSeriesId !== req.params.seriesId || b.status !== 'confirmed') return false;
+        const hrs = (zonedWallClockToUtcMs(b.date, b.startTime, normalizeTimeZone(b.timeZone || tz)) - nowMs) / (1000 * 60 * 60);
+        return hrs > cutoffHours && b.paymentStatus !== 'charged_24h';
+      });
 
-    saveDb(db);
-    broadcastGlobal({ type: 'booking:created', teacherId: teacher.id, date: newDate });
-    res.json({ booking });
+      if (updatable.length === 0) {
+        return { errorStatus: 403, error: `No future sessions beyond the ${cutoffHours}h cutoff could be moved.` };
+      }
+
+      for (const bk of updatable) {
+        const nextDate = shiftDays === 0 ? bk.date : addDaysToDateStr(bk.date, shiftDays);
+        const available = computeAvailableSlots(teacher, nextDate, service.durationMinutes, bk.id);
+        if (!available.includes(newStartTime)) {
+          return {
+            errorStatus: 409,
+            error: `Slot ${nextDate} at ${newStartTime} is unavailable in ${teacher.name}'s schedule.`,
+          };
+        }
+      }
+
+      for (const bk of updatable) {
+        const nextDate = shiftDays === 0 ? bk.date : addDaysToDateStr(bk.date, shiftDays);
+        bk.rescheduledFrom = `${bk.date} ${bk.startTime}`;
+        bk.date = nextDate;
+        bk.startTime = newStartTime;
+        bk.endTime = minutesToTime(timeToMinutes(newStartTime) + service.durationMinutes);
+        bk.timeZone = tz;
+        const sched = db.paymentSchedules.find((s) => s.bookingId === bk.id && s.status === 'scheduled');
+        if (sched) {
+          sched.lessonDate = nextDate;
+          sched.lessonStartTime = newStartTime;
+          sched.timeZone = tz;
+          sched.scheduledChargeAt = computeExact24hBeforeIso(nextDate, newStartTime, tz);
+          sched.updatedAt = new Date().toISOString();
+        }
+      }
+
+      pushNotification(db, {
+        recipientType: 'teacher',
+        recipientId: teacher.id,
+        category: 'booking_rescheduled',
+        title: `Recurring Schedule Moved (${updatable[0].studentDisplay})`,
+        message: `${updatable.length} upcoming weekly lesson(s) updated to ${newStartTime}.`,
+      });
+      saveDb(db);
+      return { ok: true, updatedBookings: updatable };
+    });
+
+    if ('error' in result) {
+      res.status(result.errorStatus ?? 400).json({ error: result.error });
+      return;
+    }
+
+    for (const bk of result.updatedBookings) {
+      await syncBookingMutationToGoogle(bk.teacherId, bk, 'upsert');
+    }
+    broadcastGlobal({ type: 'booking:created', teacherId });
+    res.json({ ok: true, updatedCount: result.updatedBookings.length, bookings: result.updatedBookings });
   });
 
   app.post('/api/student/notes', (req, res) => {
@@ -2953,7 +4895,7 @@ async function startServer() {
 
   app.post('/api/studio/room/:roomId/archive/remark', (req, res) => {
     const user = getUserFromRequest(req);
-    if (!user || (user.role !== 'teacher' && user.role !== 'owner')) {
+    if (!isFacultyUser(user)) {
       res.status(403).json({ error: 'Only faculty can add official teacher remarks.' });
       return;
     }
@@ -2966,7 +4908,7 @@ async function startServer() {
     const archive = getOrCreateLessonArchive(req.params.roomId);
     const remark: TeacherRemark = {
       id: `rem_${crypto.randomUUID().slice(0, 8)}`,
-      author: user.displayName,
+      author: user!.displayName,
       text: text.slice(0, 2000),
       createdAt: new Date().toISOString(),
     };
@@ -3307,6 +5249,20 @@ async function startServer() {
     };
 
     db.toolboxSubmissions.unshift(submission);
+    recordTransaction(db, {
+      toolboxSubmissionId: submission.id,
+      studentId: submission.studentId,
+      studentName: submission.studentName,
+      studentEmail: submission.studentEmail,
+      teacherId: 'alize',
+      teacherName: 'Alize Francheska Rozsnyai',
+      serviceName: `Vocal Toolbox Critique: ${submission.exerciseTitle}`,
+      type: 'toolbox_15',
+      amountUsd: TOOLBOX_CLIP_PRICE_USD,
+      status: 'succeeded',
+      processor,
+      helcimTransactionId: transactionId,
+    });
     saveDb(db);
     pendingToolboxCheckouts.delete(checkoutToken);
 
@@ -3321,7 +5277,7 @@ async function startServer() {
       return;
     }
     const db = loadDb();
-    if (user.role === 'owner' || user.role === 'teacher') {
+    if (isFacultyUser(user)) {
       res.json({ submissions: db.toolboxSubmissions });
       return;
     }
@@ -3333,7 +5289,7 @@ async function startServer() {
 
   app.post('/api/toolbox/submissions/:submissionId/feedback', (req, res) => {
     const user = getUserFromRequest(req);
-    if (!user || (user.role !== 'owner' && user.role !== 'teacher')) {
+    if (!isFacultyUser(user)) {
       res.status(403).json({ error: 'Faculty authorization required to post critique feedback.' });
       return;
     }
@@ -3378,7 +5334,7 @@ async function startServer() {
       return;
     }
 
-    const isFaculty = user && (user.role === 'owner' || user.role === 'teacher');
+    const isFaculty = isFacultyUser(user);
     const isOwnerStudent =
       user &&
       (submission.studentId === user.id || submission.studentEmail.toLowerCase() === user.email.toLowerCase());
@@ -3543,6 +5499,7 @@ async function startServer() {
       res.sendFile(path.join(distDir, 'index.html'));
     });
   } else {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
@@ -3554,10 +5511,10 @@ async function startServer() {
     console.log(`Vocal Mastery Voice Studio server running on http://0.0.0.0:${PORT}`);
   });
 
-  // Start automated 24h / 1h / 10m lesson reminder scheduler & 24h Helcim auto-charge cycle
+  // Start automated 24h / 1h / 10m lesson reminder scheduler & exact 24h pre-appointment Helcim auto-charge cycle
   setInterval(() => {
     void checkUpcomingReminders();
-    void evaluateWeeklyAutoCharges();
+    void evaluateDueScheduledPayments(() => broadcastGlobal({ type: 'billing:auto-charged' }));
   }, 30 * 1000);
 }
 

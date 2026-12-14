@@ -1,11 +1,39 @@
-export type UserRole = 'student' | 'teacher' | 'owner';
+export type UserRole = 'student' | 'teacher' | 'owner' | 'admin';
+
+export interface WorkingPeriod {
+  id: string;
+  startTime: string; // "09:00"
+  endTime: string;   // "12:00"
+}
 
 export interface WeeklyHoursDay {
   dayIndex: number; // 0 = Sunday ... 6 = Saturday
   dayName: string;
   enabled: boolean;
-  startTime: string; // "09:00"
-  endTime: string;   // "18:00"
+  startTime: string; // Primary start (kept for compatibility)
+  endTime: string;   // Primary end (kept for compatibility)
+  periods?: WorkingPeriod[]; // Setmore-style multiple shifts per day
+}
+
+export interface TeacherBreak {
+  id: string;
+  title: string;
+  isRecurring: boolean;
+  dayIndex?: number; // 0-6 if recurring
+  date?: string;     // YYYY-MM-DD if one-off
+  startTime: string; // "12:30"
+  endTime: string;   // "13:30"
+}
+
+export interface TeacherTimeOff {
+  id: string;
+  title: string;
+  category: 'vacation' | 'holiday' | 'personal' | 'other';
+  startDate: string; // YYYY-MM-DD
+  endDate: string;   // YYYY-MM-DD
+  allDay: boolean;
+  startTime?: string;
+  endTime?: string;
 }
 
 export interface BlockedTimeSlot {
@@ -14,7 +42,42 @@ export interface BlockedTimeSlot {
   startTime: string; // "13:00"
   endTime: string;   // "14:00"
   reason: string;
-  source: 'manual' | 'google_calendar' | 'ical';
+  source: 'manual' | 'google_calendar' | 'ical' | 'break' | 'time_off';
+  googleEventId?: string;
+}
+
+export interface GoogleCalendarSummary {
+  id: string;
+  summary: string;
+  timeZone?: string;
+  primary?: boolean;
+  accessRole?: string;
+}
+
+export interface SyncedCalendarEventMeta {
+  googleEventId: string;
+  summary: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  status: 'confirmed' | 'cancelled';
+  isVmvsBooking: boolean;
+  vmvsBookingId?: string;
+  updatedAt: string;
+}
+
+export interface TeacherGoogleCalendarState {
+  connected: boolean;
+  email: string;
+  calendarId: string;
+  calendarName: string;
+  availableCalendars: GoogleCalendarSummary[];
+  syncStatus: 'not_connected' | 'active' | 'error' | 'expired';
+  lastSyncAt?: string;
+  lastError?: string;
+  syncToken?: string;
+  hasServerRefreshToken?: boolean;
+  syncedEvents?: SyncedCalendarEventMeta[];
 }
 
 export interface TeacherProfile {
@@ -27,12 +90,17 @@ export interface TeacherProfile {
   bio: string;
   imageUrl: string;
   calendarEmail: string;
+  timeZone: string; // e.g. "America/New_York"
   googleConnectedEmail?: string;
+  googleCalendar?: TeacherGoogleCalendarState;
   icalFeedUrl?: string;
   lastCalendarSync?: string;
   weeklyHours: WeeklyHoursDay[];
+  breaks?: TeacherBreak[];
+  timeOff?: TeacherTimeOff[];
   blockedSlots: BlockedTimeSlot[];
   passwordClaimed?: boolean;
+  wizardCompleted?: boolean;
   teachesInPerson?: boolean;
   phone?: string;
   isActive: boolean;
@@ -46,18 +114,25 @@ export interface ServiceItem {
   recurringPriceUsd?: number;
   inPersonPriceUsd?: number;
   inPersonRecurringPriceUsd?: number;
+  pack5OnlinePriceUsd?: number;
+  pack5InPersonPriceUsd?: number;
   description: string;
   format: 'in-person' | 'online' | 'both';
   teacherIds: string[];
   requiresCardOnFile?: boolean;
   noShowFeeUsd?: number;
+  eligibleForPack5?: boolean;
+  eligibleForRecurring?: boolean;
+  isActive?: boolean;
 }
 
 export interface StudentAddress {
   street: string;
+  unit?: string;
   city: string;
   state: string;
   postalCode: string;
+  country?: string;
 }
 
 export interface SavedPaymentMethod {
@@ -70,11 +145,13 @@ export interface SavedPaymentMethod {
   helcimCustomerCode?: string;
   helcimCardToken?: string;
   billingAddress: StudentAddress;
+  recurringConsentAcceptedAt?: string;
   savedAt: string;
 }
 
 export interface BookingRecord {
   id: string;
+  confirmationNumber?: string;
   roomId: string;
   serviceId: string;
   serviceName: string;
@@ -85,6 +162,7 @@ export interface BookingRecord {
   studentDisplay: string;
   studentEmail: string;
   studentPhone?: string;
+  studentAddress?: StudentAddress;
   format: 'in-person' | 'online';
   bookingType: 'a_la_carte' | 'pack_5' | 'recurring_weekly';
   recurringSeriesId?: string;
@@ -93,6 +171,8 @@ export interface BookingRecord {
   date: string;      // YYYY-MM-DD
   startTime: string; // HH:mm
   endTime: string;   // HH:mm
+  durationMinutes?: number;
+  timeZone?: string;
   amountUsd: number;
   paymentStatus:
     | 'paid'
@@ -102,15 +182,20 @@ export interface BookingRecord {
     | 'complimentary'
     | 'pending'
     | 'cancelled_free'
-    | 'charge_failed';
+    | 'charge_failed'
+    | 'refunded';
   paymentProcessor: 'helcim' | 'helcim_preview' | 'none';
   helcimTransactionId?: string;
+  paymentScheduleId?: string;
   batchedWeekKey?: string;
   chargedBatchBookingIds?: string[];
   chargedAt?: string;
   cancelledAt?: string;
+  refundedAt?: string;
   rescheduledFrom?: string;
   googleEventId?: string;
+  googleCalendarId?: string;
+  googleSyncError?: string;
   remindersSent: {
     h24: boolean;
     h1: boolean;
@@ -120,6 +205,113 @@ export interface BookingRecord {
     studentSms1h?: boolean;
   };
   notes?: string;
+  createdAt: string;
+}
+
+export interface PaymentScheduleRecord {
+  id: string;
+  bookingId: string;
+  recurringSeriesId?: string;
+  studentId?: string;
+  studentName: string;
+  studentEmail: string;
+  teacherId: string;
+  teacherName: string;
+  serviceName: string;
+  lessonDate: string;
+  lessonStartTime: string;
+  timeZone: string;
+  amountUsd: number;
+  scheduledChargeAt: string; // Exact UTC ISO = lessonStart(teacherTz) - 24h
+  idempotencyKey: string;
+  status: 'scheduled' | 'processing' | 'paid' | 'failed' | 'cancelled' | 'refunded';
+  attempts: number;
+  transactionId?: string;
+  processor?: 'helcim' | 'helcim_preview';
+  lastError?: string;
+  processedAt?: string;
+  cancelledAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PaymentTransactionRecord {
+  id: string;
+  bookingId?: string;
+  paymentScheduleId?: string;
+  toolboxSubmissionId?: string;
+  studentId?: string;
+  studentName: string;
+  studentEmail: string;
+  teacherId?: string;
+  teacherName?: string;
+  serviceName: string;
+  type: 'purchase' | 'scheduled_24h' | 'pack_5' | 'no_show_fee' | 'toolbox_15' | 'verify' | 'refund' | 'test';
+  amountUsd: number;
+  status: 'succeeded' | 'failed' | 'refunded' | 'verified';
+  processor: 'helcim' | 'helcim_preview';
+  helcimTransactionId: string;
+  idempotencyKey?: string;
+  errorMessage?: string;
+  webhookVerified?: boolean;
+  createdAt: string;
+}
+
+export interface BookingPoliciesConfig {
+  minAdvanceNoticeHours: number;
+  maxAdvanceBookingDays: number;
+  bufferMinutesBetweenLessons: number;
+  slotIntervalMinutes: number;
+  cancellationCutoffHours: number;
+  rescheduleCutoffHours: number;
+  recurringWeeksPerSeries: number;
+  consultNoShowFeeUsd: number;
+  reminderTimings: {
+    studentEmailHours: number;
+    teacherReportHours: number;
+    studentSmsHours: number;
+    teacherAlertHours: number;
+  };
+}
+
+export interface StudioIntegrationConfig {
+  masterAdminConfigured: boolean;
+  masterAdminEmail?: string;
+  helcimEnvironment: 'sandbox' | 'production';
+  helcimConnected: boolean;
+  helcimLastTestedAt?: string;
+  helcimLastTestStatus?: 'passed' | 'failed' | 'untested';
+  helcimLastTestMessage?: string;
+  helcimWebhookConfigured?: boolean;
+  updatedAt: string;
+}
+
+export interface AdminChecklistItem {
+  key: string;
+  title: string;
+  status: 'not_configured' | 'needs_attention' | 'successfully_configured';
+  summary: string;
+  manualStep?: string;
+}
+
+export interface StudioNotification {
+  id: string;
+  recipientType: 'admin' | 'teacher' | 'client';
+  recipientId?: string;
+  recipientEmail?: string;
+  category:
+    | 'booking_created'
+    | 'booking_cancelled'
+    | 'booking_rescheduled'
+    | 'payment_succeeded'
+    | 'payment_failed'
+    | 'payment_refunded'
+    | 'calendar_sync_error'
+    | 'upcoming_lesson';
+  title: string;
+  message: string;
+  bookingId?: string;
+  read: boolean;
   createdAt: string;
 }
 
@@ -202,6 +394,8 @@ export interface PrepaidLessonCredit {
   serviceName: string;
   format: 'in-person' | 'online';
   remainingCount: number;
+  totalPurchased?: number;
+  packId?: string;
   purchasedAt: string;
 }
 
@@ -210,6 +404,7 @@ export interface AuthUser {
   email: string;
   firstName: string;
   lastInitial: string;
+  lastName?: string;
   displayName: string;
   role: UserRole;
   teacherId?: string;
@@ -218,6 +413,7 @@ export interface AuthUser {
   savedPaymentMethod?: SavedPaymentMethod;
   prepaidCredits?: PrepaidLessonCredit[];
   hasCompletedTour?: boolean;
+  wizardCompleted?: boolean;
 }
 
 export interface PortalAccessStatus {
@@ -325,5 +521,3 @@ export interface PracticeLogEntry {
   practicedAt: string;
   includedInReportBookingId?: string;
 }
-
-
