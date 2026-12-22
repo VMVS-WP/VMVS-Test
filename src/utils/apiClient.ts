@@ -22,6 +22,20 @@ export function resolveApiUrl(path: string): string {
   return rawBase ? `${rawBase}${normalizedPath}` : normalizedPath;
 }
 
+export function resolveWsUrl(path = '/ws'): string {
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  const rawBase =
+    typeof import.meta !== 'undefined' && import.meta.env && typeof import.meta.env.VITE_API_BASE_URL === 'string'
+      ? import.meta.env.VITE_API_BASE_URL.trim().replace(/\/+$/, '')
+      : '';
+  if (rawBase && /^https?:\/\//i.test(rawBase)) {
+    const wsBase = rawBase.replace(/^https:/i, 'wss:').replace(/^http:/i, 'ws:');
+    return `${wsBase}${normalizedPath}`;
+  }
+  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  return `${protocol}//${window.location.host}${normalizedPath}`;
+}
+
 function looksLikeHtml(text: string): boolean {
   const sample = text.trimStart().slice(0, 256).toLowerCase();
   return sample.startsWith('<!doctype') || sample.startsWith('<html') || sample.startsWith('<head') || sample.startsWith('<body');

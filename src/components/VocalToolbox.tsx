@@ -17,7 +17,7 @@ import {
   VideoOff,
 } from 'lucide-react';
 import type { AuthUser, ToolboxVideoSubmission } from '../types.ts';
-import { ApiUnavailableError, safeFetchJson } from '../utils/apiClient.ts';
+import { ApiUnavailableError, resolveApiUrl, resolveWsUrl, safeFetchJson } from '../utils/apiClient.ts';
 import { isFirebaseSessionToken } from '../utils/firebaseAuthService.ts';
 import { AlwaysAStudentModal } from './AlwaysAStudentModal.tsx';
 import {
@@ -247,8 +247,7 @@ export function VocalToolbox({
     if (!authToken || isFirebaseSessionToken(authToken)) return;
     let ws: WebSocket | null = null;
     try {
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
+      ws = new WebSocket(resolveWsUrl('/ws'));
       ws.onmessage = (ev) => {
       try {
         const msg = JSON.parse(ev.data);
@@ -1453,7 +1452,7 @@ export function VocalToolbox({
                 {submissions.map((sub) => {
                   const videoSrc =
                     sub.videoUrl.startsWith('/api/toolbox/video/') && authToken
-                      ? `${sub.videoUrl}?accessToken=${encodeURIComponent(authToken)}`
+                      ? `${resolveApiUrl(sub.videoUrl)}?accessToken=${encodeURIComponent(authToken)}`
                       : sub.videoUrl;
 
                   return (

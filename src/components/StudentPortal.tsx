@@ -43,7 +43,7 @@ import type {
   ToolboxVideoSubmission,
 } from '../types.ts';
 import { buildWhiteboardSvgMarkup, downloadLessonNotesPackage } from '../utils/lessonPackage.ts';
-import { ApiUnavailableError, safeFetchJson } from '../utils/apiClient.ts';
+import { ApiUnavailableError, resolveApiUrl, resolveWsUrl, safeFetchJson } from '../utils/apiClient.ts';
 import { isFirebaseSessionToken } from '../utils/firebaseAuthService.ts';
 import { MusicianshipGames } from './MusicianshipGames.tsx';
 import { StudentPortalTourModal } from './StudentPortalTourModal.tsx';
@@ -293,8 +293,7 @@ export function StudentPortal({
     if (isFirebaseSessionToken(token)) return;
     let ws: WebSocket;
     try {
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
+      ws = new WebSocket(resolveWsUrl('/ws'));
     } catch {
       return;
     }
@@ -2232,7 +2231,7 @@ export function StudentPortal({
                     <div className="space-y-4">
                       {toolboxSubmissions.map((sub) => {
                         const videoSrc = sub.videoUrl.startsWith('/api/toolbox/video/')
-                          ? `${sub.videoUrl}?accessToken=${encodeURIComponent(token)}`
+                          ? `${resolveApiUrl(sub.videoUrl)}?accessToken=${encodeURIComponent(token)}`
                           : sub.videoUrl;
                         return (
                           <article key={sub.id} className="bg-[#0E121A] border border-white/15 p-5 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">

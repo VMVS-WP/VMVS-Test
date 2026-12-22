@@ -38,7 +38,7 @@ import type {
   WeeklyHoursDay,
   WorkingPeriod,
 } from '../types.ts';
-import { ApiUnavailableError, safeFetchJson } from '../utils/apiClient.ts';
+import { ApiUnavailableError, resolveApiUrl, resolveWsUrl, safeFetchJson } from '../utils/apiClient.ts';
 import {
   firebaseLoadTeacherDashboardFallback,
   firebaseSaveTeacherSchedule,
@@ -276,8 +276,7 @@ export function TeacherDashboard({
     if (isFirebaseSessionToken(token)) return;
     let ws: WebSocket | null = null;
     try {
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
+      ws = new WebSocket(resolveWsUrl('/ws'));
       ws.onmessage = async (ev) => {
         try {
           const msg = JSON.parse(ev.data);
@@ -2007,7 +2006,7 @@ export function TeacherDashboard({
                   const rawUrl = sub.videoUrl || '';
                   const isLocalStream = rawUrl.startsWith('/api/toolbox/video/');
                   const streamUrl = isLocalStream
-                    ? `${rawUrl}?accessToken=${encodeURIComponent(token)}`
+                    ? `${resolveApiUrl(rawUrl)}?accessToken=${encodeURIComponent(token)}`
                     : rawUrl;
                   const paidAmt = typeof sub.amountUsd === 'number' ? sub.amountUsd : 15;
                   const turnaround = sub.turnaroundHours || (sub.isAsyncCourse ? 48 : 24);

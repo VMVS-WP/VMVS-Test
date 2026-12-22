@@ -25,7 +25,7 @@ import type {
 } from '../types.ts';
 import { playPianoNote } from '../utils/pianoAudio.ts';
 import { downloadLessonNotesPackage } from '../utils/lessonPackage.ts';
-import { safeFetchJson } from '../utils/apiClient.ts';
+import { resolveWsUrl, safeFetchJson } from '../utils/apiClient.ts';
 import { isFirebaseSessionToken } from '../utils/firebaseAuthService.ts';
 import {
   createVirtualStudioBackgroundProcessor,
@@ -259,8 +259,7 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
         };
 
         if (!isFirebaseSessionToken(token)) {
-          const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-          const ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
+          const ws = new WebSocket(resolveWsUrl('/ws'));
           wsRef.current = ws;
 
           pc.onicecandidate = (ev) => {
