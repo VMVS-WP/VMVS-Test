@@ -90,11 +90,11 @@ export const DEFAULT_PUBLIC_SERVICES: ServiceItem[] = [
     durationMinutes: 15,
     priceUsd: 0,
     description:
-      'For brand-new students: meet Founder Alize Francheska Rozsnyai online to assess your goals, audition for Alize’s 15+ studio, or get matched with Associate Teacher Alan Stentiford (all ages & levels). Card on file is mandatory ($5 fee for no-shows or cancellations with less than 24h notice).',
+      'For brand-new students: meet with Founder Alize Rozsnyai, or an Associate Voice Teacher of your choosing to discuss new lessons. For advice on which teacher may be the best fit, email Alize at Alize@VocalMasteryVoiceStudio.com, or schedule your consultation with her directly. Cancellations or reschedules of the consultation require 24-hour advance notice.',
     format: 'online',
-    teacherIds: ['alize'],
-    requiresCardOnFile: true,
-    noShowFeeUsd: 5,
+    teacherIds: ['alize', 'alan'],
+    requiresCardOnFile: false,
+    noShowFeeUsd: 0,
   },
   {
     id: 'voice-60',
@@ -160,6 +160,21 @@ export const DEFAULT_PUBLIC_SERVICES: ServiceItem[] = [
       'Targeted sight-singing, interval recognition, and harmonic ear training for auditions, choir placements, and soloists ($65 online / $75 in-person à la carte; $60 online / $70 in-person for weekly recurring or 5-lesson upfront packs).',
     format: 'both',
     teacherIds: ['alize', 'alan'],
+  },
+  {
+    id: 'async-vocal-studies',
+    name: 'Asynchronous Vocal Studies Course (Video & Feedback)',
+    durationMinutes: 10,
+    priceUsd: 50,
+    description:
+      'Ideal for singers in other time zones or with busy schedules—no fixed lesson time required. Record up to 10 minutes of a song excerpt or vocalizes, submit a YouTube, Google Drive (accessible without a password), or Vimeo link, pay $50 up front, and receive a thorough part-by-part breakdown and feedback from Alize within 48 hours.',
+    format: 'online',
+    teacherIds: ['alize'],
+    eligibleForPack5: false,
+    eligibleForRecurring: false,
+    isAsyncVideoCourse: true,
+    turnaroundHours: 48,
+    maxVideoMinutes: 10,
   },
 ];
 

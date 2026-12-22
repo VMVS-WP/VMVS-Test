@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Award, CheckCircle2, Mic, MicOff, Play, RotateCcw, Star, Volume2, XCircle } from 'lucide-react';
 import type { GameProgress } from '../types.ts';
+import { safeFetchJson } from '../utils/apiClient.ts';
+import { isFirebaseSessionToken } from '../utils/firebaseAuthService.ts';
 import {
   detectVocalPitch,
   midiToNoteName,
@@ -69,19 +71,20 @@ export function MusicianshipGames({
     starsEarned: number;
     completedPattern?: 'scale' | 'arpeggio';
   }) => {
+    if (isFirebaseSessionToken(token)) return;
     try {
-      const res = await fetch('/api/games/record', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(payload),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        onProgressUpdated(data.progress, data.leaderboard);
-      }
+      const data = await safeFetchJson<{ progress: GameProgress; leaderboard: GameProgress[] }>(
+        '/api/games/record',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(payload),
+        }
+      );
+      onProgressUpdated(data.progress, data.leaderboard);
     } catch {
       // Keep playing locally
     }

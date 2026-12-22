@@ -43,6 +43,8 @@ import type {
   ToolboxVideoSubmission,
 } from '../types.ts';
 import { buildWhiteboardSvgMarkup, downloadLessonNotesPackage } from '../utils/lessonPackage.ts';
+import { ApiUnavailableError, safeFetchJson } from '../utils/apiClient.ts';
+import { isFirebaseSessionToken } from '../utils/firebaseAuthService.ts';
 import { MusicianshipGames } from './MusicianshipGames.tsx';
 import { StudentPortalTourModal } from './StudentPortalTourModal.tsx';
 
@@ -179,11 +181,37 @@ export function StudentPortal({
   }, []);
 
   const loadPortal = useCallback(async () => {
+    if (isFirebaseSessionToken(token)) {
+      setPortalAccess({ locked: false, hasRecurringActive: false });
+      setHasCompletedTour(true);
+      setLoading(false);
+      return;
+    }
     try {
-      const r = await fetch('/api/student/portal', {
+      const data = await safeFetchJson<{
+        portalAccess?: PortalAccessStatus;
+        hasCompletedTour?: boolean;
+        studioSmsNumber?: string;
+        phone?: string;
+        address?: StudentAddress;
+        savedPaymentMethod?: SavedPaymentMethod | null;
+        prepaidCredits?: PrepaidLessonCredit[];
+        bookings?: BookingRecord[];
+        paymentSchedules?: PaymentScheduleRecord[];
+        paymentTransactions?: PaymentTransactionRecord[];
+        notifications?: StudioNotification[];
+        bookingPolicies?: BookingPoliciesConfig | null;
+        toolboxSubmissions?: ToolboxVideoSubmission[];
+        practiceLogs?: PracticeLogEntry[];
+        studentReminderLogs?: ReminderLog[];
+        notes?: StudentNote[];
+        lessonArchives?: LessonArchive[];
+        forumPosts?: ForumPost[];
+        progress?: GameProgress | null;
+        leaderboard?: GameProgress[];
+      }>('/api/student/portal', {
         headers: { Authorization: `Bearer ${token}` },
       });
-      const data = await r.json();
       setPortalAccess(data.portalAccess || null);
       const completed = Boolean(data.hasCompletedTour);
       setHasCompletedTour(completed);
@@ -223,6 +251,10 @@ export function StudentPortal({
       setForumPosts(data.forumPosts || []);
       setProgress(data.progress || null);
       setLeaderboard(data.leaderboard || []);
+    } catch (err) {
+      if (err instanceof ApiUnavailableError) {
+        setPortalAccess({ locked: false, hasRecurringActive: false });
+      }
     } finally {
       setLoading(false);
     }
@@ -247,20 +279,25 @@ export function StudentPortal({
     setRescheduleSlotsLoading(true);
     setRescheduleTime('');
     const dur = durationFromBooking(rescheduleTarget);
-    fetch(
+    safeFetchJson<{ slots?: string[] }>(
       `/api/availability?teacherId=${encodeURIComponent(
         rescheduleTarget.teacherId
       )}&date=${encodeURIComponent(rescheduleDate)}&duration=${dur}`
     )
-      .then((r) => r.json())
       .then((d) => setRescheduleSlots(Array.isArray(d.slots) ? d.slots : []))
       .catch(() => setRescheduleSlots([]))
       .finally(() => setRescheduleSlotsLoading(false));
   }, [rescheduleTarget?.id, rescheduleDate]);
 
   useEffect(() => {
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
+    if (isFirebaseSessionToken(token)) return;
+    let ws: WebSocket;
+    try {
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
+    } catch {
+      return;
+    }
     ws.onmessage = (ev) => {
       try {
         const msg = JSON.parse(ev.data);
@@ -303,19 +340,20 @@ export function StudentPortal({
       }
     };
     return () => ws.close();
-  }, [user.id, user.email, user.phone, studentPhone]);
+  }, [token, user.id, user.email, user.phone, studentPhone]);
 
   const handleCancelBooking = async (bookingId: string) => {
     setBookingActionBusy(true);
     setBookingActionErr('');
     setBookingActionMsg('');
     try {
-      const res = await fetch(`/api/student/bookings/${encodeURIComponent(bookingId)}/cancel`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Could not cancel booking.');
+      const data = await safeFetchJson<{ message?: string; feeChargedUsd?: number }>(
+        `/api/student/bookings/${encodeURIComponent(bookingId)}/cancel`,
+        {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` },
+        }
+      );
       setConfirmCancelId(null);
       setBookingActionMsg(
         data.message ||
@@ -337,7 +375,7 @@ export function StudentPortal({
     setBookingActionErr('');
     setBookingActionMsg('');
     try {
-      const res = await fetch(
+      await safeFetchJson(
         `/api/student/bookings/${encodeURIComponent(rescheduleTarget.id)}/reschedule`,
         {
           method: 'POST',
@@ -348,8 +386,6 @@ export function StudentPortal({
           body: JSON.stringify({ newDate: rescheduleDate, newStartTime: rescheduleTime }),
         }
       );
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Could not reschedule lesson.');
       setRescheduleTarget(null);
       setBookingActionMsg(`Rescheduled to ${rescheduleDate} at ${rescheduleTime}.`);
       await loadPortal();
@@ -366,7 +402,7 @@ export function StudentPortal({
     setBookingActionErr('');
     setBookingActionMsg('');
     try {
-      const res = await fetch('/api/student/profile', {
+      const data = await safeFetchJson<{ user?: AuthUser }>('/api/student/profile', {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -384,8 +420,6 @@ export function StudentPortal({
           },
         }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Could not save billing address & phone.');
       if (data.user && onUserUpdated) onUserUpdated(data.user);
       setStudentPhone(editPhone);
       setShowProfileEditor(false);
@@ -409,7 +443,7 @@ export function StudentPortal({
         cardholderName: string;
       }
     ) => {
-      const res = await fetch('/api/student/payment-method/confirm', {
+      const data = await safeFetchJson<{ user?: AuthUser }>('/api/student/payment-method/confirm', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -417,8 +451,6 @@ export function StudentPortal({
         },
         body: JSON.stringify({ checkoutToken: checkoutTokenVal, helcimResponse, previewCardDetails }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Could not update saved card.');
       if (data.user && onUserUpdated) onUserUpdated(data.user);
       setCardUpdateOpen(false);
       setCardCheckoutToken('');
@@ -456,12 +488,13 @@ export function StudentPortal({
     setBookingActionErr('');
     setBookingActionMsg('');
     try {
-      const res = await fetch('/api/student/payment-method/initialize', {
+      const data = await safeFetchJson<{
+        checkoutToken: string;
+        mode: 'helcim_live' | 'helcim_preview';
+      }>('/api/student/payment-method/initialize', {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Could not initialize Helcim card update.');
       setCardCheckoutToken(data.checkoutToken);
       setCardUpdateMode(data.mode);
       setCardUpdateOpen(true);
@@ -499,12 +532,10 @@ export function StudentPortal({
     setBookingActionErr('');
     setBookingActionMsg('');
     try {
-      const res = await fetch(`/api/student/payment-schedules/${encodeURIComponent(scheduleId)}/retry`, {
+      await safeFetchJson(`/api/student/payment-schedules/${encodeURIComponent(scheduleId)}/retry`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Payment retry failed.');
       setBookingActionMsg('Scheduled lesson payment succeeded via Helcim.');
       await loadPortal();
     } catch (err) {
@@ -516,7 +547,7 @@ export function StudentPortal({
 
   const handleMarkNotificationsRead = async () => {
     try {
-      await fetch('/api/student/notifications/read', {
+      await safeFetchJson('/api/student/notifications/read', {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -533,12 +564,11 @@ export function StudentPortal({
     setSeriesSlotsLoading(true);
     try {
       const dur = durationFromBooking(nextBooking);
-      const r = await fetch(
+      const d = await safeFetchJson<{ slots?: string[] }>(
         `/api/availability?teacherId=${encodeURIComponent(nextBooking.teacherId)}&date=${encodeURIComponent(
           nextBooking.date
         )}&duration=${dur}`
       );
-      const d = await r.json();
       setSeriesOpenSlots(Array.isArray(d.slots) ? d.slots : []);
     } catch {
       setSeriesOpenSlots([]);
@@ -553,16 +583,17 @@ export function StudentPortal({
     setBookingActionErr('');
     setBookingActionMsg('');
     try {
-      const res = await fetch(`/api/student/series/${encodeURIComponent(seriesId)}/reschedule`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ newStartTime: seriesNewTime }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Could not move recurring weekly series.');
+      const data = await safeFetchJson<{ updatedCount?: number }>(
+        `/api/student/series/${encodeURIComponent(seriesId)}/reschedule`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ newStartTime: seriesNewTime }),
+        }
+      );
       setSeriesRescheduleId(null);
       setBookingActionMsg(
         `Updated ${data.updatedCount || 0} future recurring lesson(s) to ${seriesNewTime} and shifted 24h billing schedules.`
@@ -580,12 +611,13 @@ export function StudentPortal({
     setBookingActionErr('');
     setBookingActionMsg('');
     try {
-      const res = await fetch(`/api/student/series/${encodeURIComponent(seriesId)}/cancel`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Could not cancel recurring series.');
+      const data = await safeFetchJson<{ cancelledCount?: number; skippedWithinCutoffCount?: number }>(
+        `/api/student/series/${encodeURIComponent(seriesId)}/cancel`,
+        {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` },
+        }
+      );
       setSeriesConfirmCancelId(null);
       setBookingActionMsg(
         `Cancelled ${data.cancelledCount || 0} future recurring session(s) and their upcoming 24h charges.${
@@ -603,85 +635,96 @@ export function StudentPortal({
   };
 
   const handleSaveArchiveNotes = async (roomId: string) => {
-    const res = await fetch(`/api/studio/room/${encodeURIComponent(roomId)}/archive/student-notes`, {
-      method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ studentNotes: archiveDrafts[roomId] || '' }),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      setLessonArchives((prev) =>
-        prev.map((a) => (a.roomId === roomId ? data.archive : a))
+    try {
+      const data = await safeFetchJson<{ archive: LessonArchive }>(
+        `/api/studio/room/${encodeURIComponent(roomId)}/archive/student-notes`,
+        {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ studentNotes: archiveDrafts[roomId] || '' }),
+        }
       );
+      setLessonArchives((prev) => prev.map((a) => (a.roomId === roomId ? data.archive : a)));
       setArchiveSaveStatus((prev) => ({ ...prev, [roomId]: 'Saved' }));
       setTimeout(() => setArchiveSaveStatus((prev) => ({ ...prev, [roomId]: '' })), 2500);
+    } catch {
+      // ignore on static host
     }
   };
 
   const handleAddNote = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await fetch('/api/student/notes', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ title: noteTitle, content: noteContent, category: noteCategory }),
-    });
-    if (res.ok) {
-      const data = await res.json();
+    try {
+      const data = await safeFetchJson<{ note: StudentNote }>('/api/student/notes', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ title: noteTitle, content: noteContent, category: noteCategory }),
+      });
       setNotes((prev) => [data.note, ...prev]);
       setNoteTitle('');
       setNoteContent('');
+    } catch {
+      // ignore
     }
   };
 
   const handleDeleteNote = async (noteId: string) => {
-    const res = await fetch(`/api/student/notes/${noteId}`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (res.ok) {
+    try {
+      await safeFetchJson(`/api/student/notes/${encodeURIComponent(noteId)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      });
       setNotes((prev) => prev.filter((n) => n.id !== noteId));
+    } catch {
+      // ignore
     }
   };
 
   const handleCreatePost = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await fetch('/api/forum/posts', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ topic: forumTopic, content: forumContent }),
-    });
-    if (res.ok) {
-      const data = await res.json();
+    try {
+      const data = await safeFetchJson<{ post: ForumPost }>('/api/forum/posts', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ topic: forumTopic, content: forumContent }),
+      });
       setForumPosts((prev) => (prev.some((p) => p.id === data.post.id) ? prev : [data.post, ...prev]));
       setForumContent('');
+    } catch {
+      // ignore
     }
   };
 
   const handleLikePost = async (postId: string) => {
-    const res = await fetch(`/api/forum/posts/${postId}/like`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (res.ok) {
-      const data = await res.json();
+    try {
+      const data = await safeFetchJson<{ post: ForumPost }>(
+        `/api/forum/posts/${encodeURIComponent(postId)}/like`,
+        {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` },
+        }
+      );
       setForumPosts((prev) => prev.map((p) => (p.id === postId ? data.post : p)));
+    } catch {
+      // ignore
     }
   };
 
   const handleCompleteTour = async () => {
     setShowTourModal(false);
     setHasCompletedTour(true);
+    if (isFirebaseSessionToken(token)) return;
     try {
-      await fetch('/api/student/tour-complete', {
+      await safeFetchJson('/api/student/tour-complete', {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -696,21 +739,22 @@ export function StudentPortal({
     setPracticeMsg('');
     setPracticeErr('');
     try {
-      const res = await fetch('/api/student/practice-logs', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          minutesPracticed: practiceMinutes,
-          focusSummary: practiceFocus,
-          questionsForTeacher: practiceQuestion,
-          phone: studentPhone,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Could not log practice time.');
+      const data = await safeFetchJson<{ entry: PracticeLogEntry; phone?: string }>(
+        '/api/student/practice-logs',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            minutesPracticed: practiceMinutes,
+            focusSummary: practiceFocus,
+            questionsForTeacher: practiceQuestion,
+            phone: studentPhone,
+          }),
+        }
+      );
       setPracticeLogs((prev) => (prev.some((p) => p.id === data.entry.id) ? prev : [data.entry, ...prev]));
       if (data.phone) setStudentPhone(data.phone);
       setPracticeFocus('');
@@ -729,19 +773,20 @@ export function StudentPortal({
     setPracticeMsg('');
     setPracticeErr('');
     try {
-      const res = await fetch('/api/student/practice-sms-text', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          messageBody: smsDraftBody,
-          cellPhone: studentPhone,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Could not log practice text.');
+      const data = await safeFetchJson<{ entry: PracticeLogEntry; phone?: string }>(
+        '/api/student/practice-sms-text',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            messageBody: smsDraftBody,
+            cellPhone: studentPhone,
+          }),
+        }
+      );
       setPracticeLogs((prev) => (prev.some((p) => p.id === data.entry.id) ? prev : [data.entry, ...prev]));
       if (data.phone) setStudentPhone(data.phone);
       setSmsDraftBody('');
@@ -754,12 +799,14 @@ export function StudentPortal({
   };
 
   const handleDeletePracticeLog = async (logId: string) => {
-    const res = await fetch(`/api/student/practice-logs/${encodeURIComponent(logId)}`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (res.ok) {
+    try {
+      await safeFetchJson(`/api/student/practice-logs/${encodeURIComponent(logId)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      });
       setPracticeLogs((prev) => prev.filter((p) => p.id !== logId));
+    } catch {
+      // ignore
     }
   };
 
@@ -1422,9 +1469,10 @@ export function StudentPortal({
                         Recurring appointments bill automatically via Helcim exactly{' '}
                         <strong>{bookingPolicies?.cancellationCutoffHours ?? 24} hours</strong> before each individual
                         lesson start time. Cancel or reschedule free more than{' '}
-                        <strong>{bookingPolicies?.rescheduleCutoffHours ?? 24} hours</strong> ahead; free 15-minute
-                        consultations carry a <strong>${bookingPolicies?.consultNoShowFeeUsd ?? 5}.00</strong> fee for
-                        no-shows or cancellations under {bookingPolicies?.cancellationCutoffHours ?? 24} hours.
+                        <strong>{bookingPolicies?.rescheduleCutoffHours ?? 24} hours</strong> ahead; cancellations or
+                        reschedules of the complimentary 15-minute consultation require{' '}
+                        <strong>{bookingPolicies?.cancellationCutoffHours ?? 24}-hour advance notice</strong> (no card
+                        on file required).
                       </p>
                       {(editStreet || editPhone) && (
                         <p className="text-[11px] font-mono text-[#DED3BE]">
@@ -1808,7 +1856,8 @@ export function StudentPortal({
                         const canCancel =
                           !isCancelled &&
                           bk.paymentStatus !== 'charged_24h' &&
-                          (hrsLeft > (bookingPolicies?.cancellationCutoffHours ?? 24) || (isConsult && hrsLeft > 0));
+                          (hrsLeft > (bookingPolicies?.cancellationCutoffHours ?? 24) ||
+                            (isConsult && bk.paymentStatus === 'card_on_file_scheduled' && hrsLeft > 0));
 
                         const matchingSched = paymentSchedules.find(
                           (s) => s.bookingId === bk.id || (bk.paymentScheduleId && s.id === bk.paymentScheduleId)
@@ -1935,7 +1984,7 @@ export function StudentPortal({
                             {confirmCancelId === bk.id && (
                               <div className="border border-[#FCA5A5]/40 bg-[#09090B] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
                                 <p className="text-[#D4D4D8]">
-                                  {hrsLeft <= 24 && isConsult ? (
+                                  {hrsLeft <= 24 && isConsult && bk.paymentStatus === 'card_on_file_scheduled' ? (
                                     <>
                                       Less than 24 hours remain before your <strong>15-Minute Consultation</strong>.
                                       Cancelling now charges the <strong className="text-[#FCA5A5]">$5.00 fee</strong>{' '}

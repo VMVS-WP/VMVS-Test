@@ -1,13 +1,6 @@
-import { GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
+import { GoogleAuthProvider, signInWithPopup, type User as FirebaseUser } from 'firebase/auth';
 import type { BlockedTimeSlot, BookingRecord, GoogleCalendarSummary } from '../types.ts';
 import { auth, syncSignedInUserToFirestore } from './firebase.ts';
-
-const LOGIN_AND_WORKSPACE_SCOPES = [
-  'https://www.googleapis.com/auth/calendar.events',
-  'https://www.googleapis.com/auth/calendar.freebusy',
-  'https://www.googleapis.com/auth/calendar.readonly',
-  'https://www.googleapis.com/auth/userinfo.email',
-];
 
 const CALENDAR_SYNC_SCOPES = [
   'https://www.googleapis.com/auth/calendar.events',
@@ -15,6 +8,20 @@ const CALENDAR_SYNC_SCOPES = [
   'https://www.googleapis.com/auth/calendar.readonly',
   'https://www.googleapis.com/auth/userinfo.email',
 ];
+
+export const GOOGLE_CALENDAR_OAUTH_DIAGNOSTICS = {
+  projectId: 'gen-lang-client-0919892193',
+  authDomain: 'gen-lang-client-0919892193.firebaseapp.com',
+  redirectUri: 'https://gen-lang-client-0919892193.firebaseapp.com/__/auth/handler',
+  scopes: [
+    'openid',
+    'userinfo.email',
+    'userinfo.profile',
+    'calendar.events',
+    'calendar.freebusy',
+    'calendar.readonly',
+  ],
+};
 
 // Keep Google OAuth access token strictly in JS memory (never localStorage/sessionStorage)
 let memoryGoogleAccessToken: string | null = null;
@@ -34,74 +41,93 @@ export function clearGoogleWorkspaceSession(): void {
   void auth.signOut();
 }
 
-function mapFirebaseGoogleError(err: unknown): Error {
+export function mapFirebaseGoogleError(err: unknown): Error {
   const code = typeof err === 'object' && err && 'code' in err ? String((err as { code?: unknown }).code) : '';
-  const msg = err instanceof Error ? err.message : '';
+  const msg = err instanceof Error ? err.message : String(err || '');
+  const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+  const suffix = code ? ` [${code}]` : '';
+
   if (code === 'auth/popup-blocked') {
     return new Error(
-      'Pop-up blocked by your browser. Allow pop-ups for this site or sign in with your Studio Email & Password.'
+      `Pop-up blocked by your browser${suffix}. Allow pop-ups for ${host} and try again, or sign in with your Studio Email & Password.`
     );
   }
   if (code === 'auth/unauthorized-domain') {
     return new Error(
-      `This domain (${window.location.hostname}) is not in Firebase Authorized Domains yet. Sign in with Studio Email & Password, or add this domain in Firebase Console -> Authentication -> Settings.`
+      `Domain "${host}" is not authorized in Firebase${suffix}. Add "${host}" in Firebase Console → Authentication → Settings → Authorized domains (Project: ${GOOGLE_CALENDAR_OAUTH_DIAGNOSTICS.projectId}).`
     );
+  }
+  if (code === 'auth/operation-not-allowed') {
+    return new Error(
+      `Google Sign-In is disabled${suffix}. Enable Google in Firebase Console → Authentication → Sign-in method (Project: ${GOOGLE_CALENDAR_OAUTH_DIAGNOSTICS.projectId}).`
+    );
+  }
+  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+    return new Error(`Google sign-in popup was closed before completing${suffix}.`);
   }
   if (
+    code === 'auth/internal-error' ||
     msg.toLowerCase().includes('access blocked') ||
     msg.toLowerCase().includes('verification') ||
-    code === 'auth/cancelled-popup-request' ||
-    code === 'auth/popup-closed-by-user'
+    msg.toLowerCase().includes('org_internal') ||
+    msg.toLowerCase().includes('redirect_uri_mismatch')
   ) {
     return new Error(
-      'Google OAuth is in Testing mode (unverified Workspace scopes). Use Studio Email & Password right away, or add your Gmail address under Test Users in Google Cloud Console -> OAuth Consent Screen.'
+      `Google OAuth blocked${suffix}: ${msg || 'Unverified sensitive Calendar scopes in Testing mode'}. ` +
+        `Check Google Cloud Console (project ${GOOGLE_CALENDAR_OAUTH_DIAGNOSTICS.projectId}): ` +
+        `1) Enable Google Calendar API, ` +
+        `2) Under OAuth consent screen → Test users, add AlizeSoprano@gmail.com (and any teacher Gmail), ` +
+        `3) Confirm Authorized Redirect URI includes ${GOOGLE_CALENDAR_OAUTH_DIAGNOSTICS.redirectUri}, ` +
+        `4) Or submit the app for Google OAuth verification.`
     );
   }
-  return err instanceof Error ? err : new Error('Google sign-in failed.');
+  return new Error(`${msg || 'Google sign-in failed.'}${suffix}`);
 }
 
 /**
- * Prompts Google account picker to sign in and/or connect Google Workspace.
+ * Standard Google Sign-In via Firebase Auth ONLY (profile + email).
+ * Never requests sensitive Calendar/Gmail scopes during login so Google never blocks sign-in for unverified Workspace scopes.
  */
-export async function connectGoogleWorkspaceAccount(loginHint?: string): Promise<{
-  accessToken: string;
+export async function signInWithGoogleAuthOnly(loginHint?: string): Promise<{
+  firebaseUser: FirebaseUser;
+  idToken: string;
   email: string;
+  displayName: string;
+  accessToken?: string;
 }> {
   const provider = new GoogleAuthProvider();
-  for (const scope of LOGIN_AND_WORKSPACE_SCOPES) {
-    provider.addScope(scope);
-  }
+  provider.addScope('email');
+  provider.addScope('profile');
   provider.setCustomParameters({
-    prompt: 'select_account consent',
+    prompt: 'select_account',
     ...(loginHint ? { login_hint: loginHint } : {}),
   });
 
   try {
     const result = await signInWithPopup(auth, provider);
     const credential = GoogleAuthProvider.credentialFromResult(result);
-    if (!credential?.accessToken) {
-      throw new Error('Google sign-in did not return an OAuth access token.');
+    const idToken = await result.user.getIdToken();
+    const email = result.user.email || loginHint || '';
+    memoryGoogleEmail = email || memoryGoogleEmail;
+    if (credential?.accessToken) {
+      memoryGoogleAccessToken = credential.accessToken;
     }
-
-    memoryGoogleAccessToken = credential.accessToken;
-    memoryGoogleEmail = result.user.email || loginHint || '';
-    void syncSignedInUserToFirestore(result.user);
     return {
-      accessToken: credential.accessToken,
-      email: memoryGoogleEmail,
+      firebaseUser: result.user,
+      idToken,
+      email,
+      displayName: result.user.displayName || email.split('@')[0] || 'Studio Member',
+      accessToken: credential?.accessToken,
     };
   } catch (err: unknown) {
     throw mapFirebaseGoogleError(err);
   }
 }
 
-/**
- * Explicit Google Calendar authorization step for teachers & onboarding wizard.
- */
-export async function connectGoogleCalendarAccount(loginHint?: string): Promise<{
+async function requestGoogleCalendarAccess(loginHint?: string): Promise<{
   accessToken: string;
   email: string;
-  calendars: GoogleCalendarSummary[];
+  firebaseUser: FirebaseUser;
 }> {
   const provider = new GoogleAuthProvider();
   for (const scope of CALENDAR_SYNC_SCOPES) {
@@ -116,19 +142,45 @@ export async function connectGoogleCalendarAccount(loginHint?: string): Promise<
     const result = await signInWithPopup(auth, provider);
     const credential = GoogleAuthProvider.credentialFromResult(result);
     if (!credential?.accessToken) {
-      throw new Error('Google Calendar authorization did not return an access token.');
+      throw new Error(
+        'Google Calendar authorization completed without returning an OAuth access token. Ensure Google Calendar API is enabled and all requested scopes are granted.'
+      );
     }
     memoryGoogleAccessToken = credential.accessToken;
     memoryGoogleEmail = result.user.email || loginHint || '';
-    const calendars = await fetchUserGoogleCalendars(credential.accessToken).catch(() => []);
     return {
       accessToken: credential.accessToken,
       email: memoryGoogleEmail,
-      calendars,
+      firebaseUser: result.user,
     };
   } catch (err: unknown) {
     throw mapFirebaseGoogleError(err);
   }
+}
+
+/**
+ * Prompts Google account picker with Calendar permissions for Teacher Calendar Sync.
+ */
+export async function connectGoogleWorkspaceAccount(loginHint?: string): Promise<{
+  accessToken: string;
+  email: string;
+}> {
+  const res = await requestGoogleCalendarAccess(loginHint);
+  void syncSignedInUserToFirestore(res.firebaseUser);
+  return { accessToken: res.accessToken, email: res.email };
+}
+
+/**
+ * Explicit Google Calendar authorization step for teachers & onboarding wizard.
+ */
+export async function connectGoogleCalendarAccount(loginHint?: string): Promise<{
+  accessToken: string;
+  email: string;
+  calendars: GoogleCalendarSummary[];
+}> {
+  const res = await requestGoogleCalendarAccess(loginHint);
+  const calendars = await fetchUserGoogleCalendars(res.accessToken).catch(() => []);
+  return { accessToken: res.accessToken, email: res.email, calendars };
 }
 
 /**

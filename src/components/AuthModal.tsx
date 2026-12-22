@@ -1,18 +1,34 @@
 import { useEffect, useState } from 'react';
 import { KeyRound, ShieldCheck, UserPlus, X } from 'lucide-react';
 import { DEFAULT_PUBLIC_TEACHERS } from '../data/defaultStudioData.ts';
-import type { AuthUser } from '../types.ts';
-import { connectGoogleWorkspaceAccount } from '../utils/googleWorkspace.ts';
+import type { AuthUser, TeacherProfile } from '../types.ts';
+import { ApiUnavailableError, safeFetchJson } from '../utils/apiClient.ts';
+import {
+  firebaseRegisterStudent,
+  firebaseRegisterTeacher,
+  firebaseSendPasswordReset,
+  firebaseSignInOrRegisterWithGoogle,
+  firebaseSignInWithEmail,
+} from '../utils/firebaseAuthService.ts';
 import type { PublicTeacher } from './PublicWebsite.tsx';
 
 interface AuthModalProps {
   initialMode: 'student' | 'teacher';
   teachers: (PublicTeacher & { passwordClaimed?: boolean })[];
+  initialResetToken?: string;
+  initialResetEmail?: string;
   onClose: () => void;
-  onAuthenticated: (token: string, user: AuthUser) => void;
+  onAuthenticated: (token: string, user: AuthUser, createdTeacher?: TeacherProfile) => void;
 }
 
-export function AuthModal({ initialMode, teachers, onClose, onAuthenticated }: AuthModalProps) {
+export function AuthModal({
+  initialMode,
+  teachers,
+  initialResetToken,
+  initialResetEmail,
+  onClose,
+  onAuthenticated,
+}: AuthModalProps) {
   const teacherOptions = teachers.length > 0 ? teachers : DEFAULT_PUBLIC_TEACHERS;
 
   const [portalType, setPortalType] = useState<'student' | 'teacher'>(initialMode);
@@ -50,19 +66,31 @@ export function AuthModal({ initialMode, teachers, onClose, onAuthenticated }: A
   const [teacherImageUrl, setTeacherImageUrl] = useState('/studio/logo.png');
 
   // Forgot Password / Reset state
-  const [resetEmail, setResetEmail] = useState('');
-  const [resetCodeSent, setResetCodeSent] = useState(false);
+  const [resetEmail, setResetEmail] = useState(initialResetEmail || '');
+  const [resetToken, setResetToken] = useState(initialResetToken || '');
+  const [resetCodeSent, setResetCodeSent] = useState(Boolean(initialResetToken && initialResetEmail));
   const [resetCode, setResetCode] = useState('');
   const [resetNewPassword, setResetNewPassword] = useState('');
   const [resetNotice, setResetNotice] = useState('');
+  const [previewResetUrl, setPreviewResetUrl] = useState('');
+  const [showForgotPrompt, setShowForgotPrompt] = useState(false);
 
   const [claimMode, setClaimMode] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    fetch('/api/admin/bootstrap-status')
-      .then((r) => (r.ok ? r.json() : null))
+    if (initialResetToken && initialResetEmail) {
+      setResetToken(initialResetToken);
+      setResetEmail(initialResetEmail);
+      setResetCodeSent(true);
+      setStudentAction('forgot');
+      setPortalType('student');
+    }
+  }, [initialResetToken, initialResetEmail]);
+
+  useEffect(() => {
+    safeFetchJson<{ masterAdminConfigured?: boolean; adminEmailHint?: string }>('/api/admin/bootstrap-status')
       .then((d) => {
         if (d) {
           setBootstrapStatus({
@@ -71,7 +99,9 @@ export function AuthModal({ initialMode, teachers, onClose, onAuthenticated }: A
           });
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        // Static hosting (GitHub Pages) has no /api server — keep default configured state
+      });
   }, []);
 
   const selectedTeacher = teacherOptions.find((t) => t.id === selectedTeacherId) || teacherOptions[0];
@@ -105,31 +135,62 @@ export function AuthModal({ initialMode, teachers, onClose, onAuthenticated }: A
     setError('');
     setLoading(true);
     try {
-      // Master Admin First-Run Bootstrap
+      // Master Admin First-Run Bootstrap (requires live Express backend)
       if (portalType === 'teacher' && teacherAction === 'bootstrap_admin') {
-        const res = await fetch('/api/admin/bootstrap', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            email,
-            password,
-            firstName: firstName || 'Alize',
-            lastName: lastName || 'Rozsnyai',
-          }),
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Could not initialize Master Administrator.');
-        onAuthenticated(data.token, data.user);
+        try {
+          const data = await safeFetchJson<{ token: string; user: AuthUser }>('/api/admin/bootstrap', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              email,
+              password,
+              firstName: firstName || 'Alize',
+              lastName: lastName || 'Rozsnyai',
+            }),
+          });
+          onAuthenticated(data.token, data.user);
+        } catch (err) {
+          if (err instanceof ApiUnavailableError) {
+            throw new Error(
+              'Studio admin bootstrap requires the full-stack Node backend, or click "Continue with Google" with your verified studio email.'
+            );
+          }
+          throw err;
+        }
         return;
       }
 
       // Self-Service New Teacher Account Registration
       if (portalType === 'teacher' && teacherAction === 'register_teacher') {
         const fullName = `${firstName} ${lastName}`.trim();
-        const res = await fetch('/api/auth/register-teacher', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
+        const specialtiesList = teacherSpecialties
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean);
+
+        try {
+          const data = await safeFetchJson<{ token: string; user: AuthUser; teacher?: TeacherProfile }>(
+            '/api/auth/register-teacher',
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                fullName,
+                email,
+                phone,
+                password,
+                title: teacherTitle,
+                credentials: teacherCredentials,
+                bio: teacherBio,
+                specialties: specialtiesList,
+                imageUrl: teacherImageUrl,
+                teachesInPerson: teacherInPerson,
+                timeZone: teacherTimeZone,
+              }),
+            }
+          );
+          // Best-effort sync into Firebase Auth + Firestore if Email/Password is enabled
+          void firebaseRegisterTeacher({
             fullName,
             email,
             phone,
@@ -137,73 +198,139 @@ export function AuthModal({ initialMode, teachers, onClose, onAuthenticated }: A
             title: teacherTitle,
             credentials: teacherCredentials,
             bio: teacherBio,
-            specialties: teacherSpecialties
-              .split(',')
-              .map((s) => s.trim())
-              .filter(Boolean),
+            specialties: specialtiesList,
             imageUrl: teacherImageUrl,
             teachesInPerson: teacherInPerson,
             timeZone: teacherTimeZone,
-          }),
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Teacher account creation failed.');
-        onAuthenticated(data.token, data.user);
-        return;
+          }).catch(() => {});
+          onAuthenticated(data.token, data.user, data.teacher);
+          return;
+        } catch (err) {
+          if (!(err instanceof ApiUnavailableError)) {
+            throw err;
+          }
+          // Static host fallback -> register directly in Firebase Auth & Firestore
+          const fbSession = await firebaseRegisterTeacher({
+            fullName,
+            email,
+            phone,
+            password,
+            title: teacherTitle,
+            credentials: teacherCredentials,
+            bio: teacherBio,
+            specialties: specialtiesList,
+            imageUrl: teacherImageUrl,
+            teachesInPerson: teacherInPerson,
+            timeZone: teacherTimeZone,
+          });
+          onAuthenticated(fbSession.token, fbSession.user, fbSession.teacher);
+          return;
+        }
       }
 
       // Student Account Registration
       if (portalType === 'student' && studentAction === 'register') {
-        const res = await fetch('/api/auth/register', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
+        const cleanAddress = street.trim()
+          ? { street, unit, city, state: stateCode, postalCode, country }
+          : undefined;
+        try {
+          const data = await safeFetchJson<{ token: string; user: AuthUser }>('/api/auth/register', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              email,
+              password,
+              firstName,
+              lastName,
+              phone,
+              address: cleanAddress,
+            }),
+          });
+          onAuthenticated(data.token, data.user);
+          return;
+        } catch (err) {
+          if (!(err instanceof ApiUnavailableError)) {
+            throw err;
+          }
+          const fbSession = await firebaseRegisterStudent({
             email,
             password,
             firstName,
             lastName,
             phone,
-            address: street.trim()
-              ? { street, unit, city, state: stateCode, postalCode, country }
-              : undefined,
-          }),
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Registration failed.');
-        onAuthenticated(data.token, data.user);
-        return;
+            address: cleanAddress,
+          });
+          onAuthenticated(fbSession.token, fbSession.user);
+          return;
+        }
       }
 
+      // First-run faculty password claim
       if (showClaimPrompt) {
-        const res = await fetch('/api/auth/claim-teacher', {
+        try {
+          const data = await safeFetchJson<{ token: string; user: AuthUser }>('/api/auth/claim-teacher', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ teacherId: selectedTeacherId, password }),
+          });
+          onAuthenticated(data.token, data.user);
+          return;
+        } catch (err) {
+          if (!(err instanceof ApiUnavailableError)) {
+            throw err;
+          }
+          // Static hosting: fallback to Firebase sign-in or teacher registration flow
+          const fbSession = await firebaseSignInWithEmail(email, password).catch(() => {
+            throw new Error(
+              'Sign in with "Continue with Google" or click "Create Teacher Account" to register your faculty Firebase account.'
+            );
+          });
+          onAuthenticated(fbSession.token, fbSession.user, fbSession.teacher);
+          return;
+        }
+      }
+
+      // Standard Email/Password Sign In
+      try {
+        const data = await safeFetchJson<{
+          token: string;
+          user: AuthUser;
+          needsClaim?: boolean;
+          teacherId?: string;
+        }>('/api/auth/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ teacherId: selectedTeacherId, password }),
+          body: JSON.stringify({
+            email,
+            password,
+            teacherId: portalType === 'teacher' ? selectedTeacherId : undefined,
+          }),
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Unable to set faculty password.');
         onAuthenticated(data.token, data.user);
-        return;
-      }
-
-      const res = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email,
-          password,
-          teacherId: portalType === 'teacher' ? selectedTeacherId : undefined,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        if (data.needsClaim) {
+      } catch (err) {
+        const errWithData = err as Error & { data?: { needsClaim?: boolean; teacherId?: string; code?: string } };
+        if (errWithData.data?.needsClaim) {
           setClaimMode(true);
-          if (data.teacherId) setSelectedTeacherId(data.teacherId);
+          if (errWithData.data.teacherId) setSelectedTeacherId(errWithData.data.teacherId);
         }
-        throw new Error(data.error || 'Sign in failed.');
+        if (
+          errWithData.data?.code === 'INVALID_PASSWORD' ||
+          errWithData.data?.code === 'INVALID_CREDENTIALS' ||
+          (err instanceof Error && /password|credential/i.test(err.message))
+        ) {
+          setShowForgotPrompt(true);
+        }
+        if (!(err instanceof ApiUnavailableError)) {
+          throw err;
+        }
+        try {
+          const fbSession = await firebaseSignInWithEmail(email, password);
+          onAuthenticated(fbSession.token, fbSession.user, fbSession.teacher);
+        } catch (fbErr) {
+          setShowForgotPrompt(true);
+          throw fbErr;
+        }
       }
-      onAuthenticated(data.token, data.user);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Authentication error.');
     } finally {
@@ -215,22 +342,40 @@ export function AuthModal({ initialMode, teachers, onClose, onAuthenticated }: A
     e.preventDefault();
     setError('');
     setResetNotice('');
+    setPreviewResetUrl('');
     setLoading(true);
     try {
-      const res = await fetch('/api/auth/forgot-password', {
+      const data = await safeFetchJson<{
+        message?: string;
+        previewCode?: string;
+        previewResetUrl?: string;
+        deliveryMethod?: string;
+      }>('/api/auth/forgot-password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: resetEmail }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Could not request reset code.');
       setResetCodeSent(true);
+      if (data.previewResetUrl) setPreviewResetUrl(data.previewResetUrl);
+      if (data.previewCode) setResetCode(data.previewCode);
       setResetNotice(
-        data.previewCode
-          ? `${data.message} (Local dev code: ${data.previewCode})`
-          : data.message || 'Check your email for the 6-digit verification code.'
+        data.previewResetUrl
+          ? `${data.message} Local development preview link & code are shown below so you can test right now.`
+          : data.message || 'Check your email for your password reset link.'
       );
     } catch (err) {
+      if (err instanceof ApiUnavailableError) {
+        try {
+          await firebaseSendPasswordReset(resetEmail);
+          setResetNotice(
+            `Password reset link email sent to ${resetEmail}. Click the link in your inbox to choose a new password, then return here to sign in.`
+          );
+          return;
+        } catch (fbErr) {
+          setError(fbErr instanceof Error ? fbErr.message : 'Password reset failed.');
+          return;
+        }
+      }
       setError(err instanceof Error ? err.message : 'Reset request failed.');
     } finally {
       setLoading(false);
@@ -242,20 +387,27 @@ export function AuthModal({ initialMode, teachers, onClose, onAuthenticated }: A
     setError('');
     setLoading(true);
     try {
-      const res = await fetch('/api/auth/reset-password', {
+      const data = await safeFetchJson<{ token: string; user: AuthUser }>('/api/auth/reset-password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           email: resetEmail,
-          code: resetCode,
+          token: resetToken || undefined,
+          code: resetToken ? undefined : resetCode,
           newPassword: resetNewPassword,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Could not reset password.');
+      setResetToken('');
+      setPreviewResetUrl('');
       onAuthenticated(data.token, data.user);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Password reset failed.');
+      setError(
+        err instanceof ApiUnavailableError
+          ? 'Please click the password reset link sent to your email inbox to update your password.'
+          : err instanceof Error
+          ? err.message
+          : 'Password reset failed.'
+      );
     } finally {
       setLoading(false);
     }
@@ -267,18 +419,52 @@ export function AuthModal({ initialMode, teachers, onClose, onAuthenticated }: A
     try {
       const hint =
         portalType === 'teacher' && selectedTeacherId === 'alize' ? 'AlizeSoprano@gmail.com' : undefined;
-      const { accessToken } = await connectGoogleWorkspaceAccount(hint);
-      const res = await fetch('/api/auth/google', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          googleAccessToken: accessToken,
-          targetTeacherId: portalType === 'teacher' ? selectedTeacherId : undefined,
-        }),
+      const fullNameDraft = `${firstName} ${lastName}`.trim();
+
+      const fbSession = await firebaseSignInOrRegisterWithGoogle({
+        portalType,
+        registerAsNewTeacher: portalType === 'teacher' && teacherAction === 'register_teacher',
+        loginHint: hint,
+        teacherDraft:
+          portalType === 'teacher'
+            ? {
+                fullName: fullNameDraft || undefined,
+                phone: phone || undefined,
+                title: teacherTitle,
+                credentials: teacherCredentials,
+                bio: teacherBio,
+                specialties: teacherSpecialties
+                  .split(',')
+                  .map((s) => s.trim())
+                  .filter(Boolean),
+                imageUrl: teacherImageUrl,
+                teachesInPerson: teacherInPerson,
+                timeZone: teacherTimeZone,
+              }
+            : undefined,
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Google sign-in failed.');
-      onAuthenticated(data.token, data.user);
+
+      const idToken = fbSession.token.replace(/^firebase:/, '');
+      const isNewTeacherReg = portalType === 'teacher' && teacherAction === 'register_teacher';
+      try {
+        const data = await safeFetchJson<{ token: string; user: AuthUser; teacher?: TeacherProfile }>('/api/auth/google', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            firebaseIdToken: idToken,
+            targetTeacherId: portalType === 'teacher' && !isNewTeacherReg ? selectedTeacherId : undefined,
+            registerAsNewTeacher: isNewTeacherReg,
+            teacherProfile: fbSession.teacher,
+          }),
+        });
+        onAuthenticated(data.token, data.user, data.teacher || fbSession.teacher);
+      } catch (err) {
+        if (err instanceof ApiUnavailableError) {
+          onAuthenticated(fbSession.token, fbSession.user, fbSession.teacher);
+          return;
+        }
+        throw err;
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Google sign-in cancelled or failed.');
     } finally {
@@ -359,7 +545,7 @@ export function AuthModal({ initialMode, teachers, onClose, onAuthenticated }: A
           </div>
         )}
 
-        {!isForgotView && teacherAction !== 'register_teacher' && teacherAction !== 'bootstrap_admin' && (
+        {!isForgotView && teacherAction !== 'bootstrap_admin' && (
           <>
             <button
               type="button"
@@ -385,7 +571,11 @@ export function AuthModal({ initialMode, teachers, onClose, onAuthenticated }: A
                   d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
                 />
               </svg>
-              <span>Continue with Google</span>
+              <span>
+                {portalType === 'teacher' && teacherAction === 'register_teacher'
+                  ? 'Register Teacher Account with Google'
+                  : 'Continue with Google'}
+              </span>
             </button>
 
             <div className="relative my-4 flex items-center">
@@ -512,6 +702,11 @@ export function AuthModal({ initialMode, teachers, onClose, onAuthenticated }: A
 
         {isForgotView ? (
           <div className="space-y-4 text-sm">
+            {resetNotice && !resetCodeSent && (
+              <p className="text-xs text-[#86EFAC] bg-[#166534]/25 border border-[#22C55E]/40 p-2.5">
+                {resetNotice}
+              </p>
+            )}
             {!resetCodeSent ? (
               <form onSubmit={handleRequestResetCode} className="space-y-4">
                 <div>
@@ -531,26 +726,60 @@ export function AuthModal({ initialMode, teachers, onClose, onAuthenticated }: A
                   disabled={loading}
                   className="w-full bg-[#97ECFA] py-2.5 font-extrabold text-[#09090B] cursor-pointer"
                 >
-                  {loading ? 'Sending Reset Code...' : 'Send 6-Digit Reset Code'}
+                  {loading ? 'Sending Reset Email...' : 'Send Password Reset'}
                 </button>
               </form>
             ) : (
               <form onSubmit={handleConfirmResetPassword} className="space-y-4">
-                {resetNotice && (
-                  <p className="text-xs text-[#86EFAC] bg-[#166534]/25 border border-[#22C55E]/40 p-2.5">
-                    {resetNotice}
-                  </p>
+                {resetToken ? (
+                  <div className="border border-[#97ECFA]/40 bg-[#97ECFA]/10 p-3 text-xs text-[#E4E4E7]">
+                    <p className="font-bold text-[#97ECFA]">Secure Email Link Verified</p>
+                    <p className="mt-1">Choose a new password for <strong>{resetEmail}</strong>.</p>
+                  </div>
+                ) : (
+                  <>
+                    {resetNotice && (
+                      <div className="text-xs text-[#86EFAC] bg-[#166534]/25 border border-[#22C55E]/40 p-2.5 space-y-2">
+                        <p>{resetNotice}</p>
+                        {previewResetUrl && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              try {
+                                const hash = new URL(previewResetUrl).hash;
+                                const qIdx = hash.indexOf('?');
+                                if (qIdx >= 0) {
+                                  const sp = new URLSearchParams(hash.slice(qIdx + 1));
+                                  const tok = sp.get('token');
+                                  const em = sp.get('email');
+                                  if (tok) setResetToken(tok);
+                                  if (em) setResetEmail(em);
+                                }
+                              } catch {
+                                // Ignore malformed preview URL
+                              }
+                            }}
+                            className="inline-block bg-[#97ECFA] px-3 py-1 text-[11px] font-extrabold text-[#09090B] cursor-pointer"
+                          >
+                            Open Dev Preview Reset Link
+                          </button>
+                        )}
+                      </div>
+                    )}
+                    <div>
+                      <label className="block text-xs font-medium text-[#D4D4D8] mb-1">
+                        6-Digit Verification Code (or click the link in your email)
+                      </label>
+                      <input
+                        required
+                        value={resetCode}
+                        onChange={(e) => setResetCode(e.target.value)}
+                        className="w-full border border-white/20 bg-[#09090B] px-3 py-2 font-mono text-white"
+                        placeholder="123456"
+                      />
+                    </div>
+                  </>
                 )}
-                <div>
-                  <label className="block text-xs font-medium text-[#D4D4D8] mb-1">6-Digit Code</label>
-                  <input
-                    required
-                    value={resetCode}
-                    onChange={(e) => setResetCode(e.target.value)}
-                    className="w-full border border-white/20 bg-[#09090B] px-3 py-2 font-mono text-white"
-                    placeholder="123456"
-                  />
-                </div>
                 <div>
                   <label className="block text-xs font-medium text-[#D4D4D8] mb-1">New Password (6+ chars)</label>
                   <input
@@ -560,6 +789,7 @@ export function AuthModal({ initialMode, teachers, onClose, onAuthenticated }: A
                     value={resetNewPassword}
                     onChange={(e) => setResetNewPassword(e.target.value)}
                     className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-white"
+                    placeholder="Choose a new password"
                   />
                 </div>
                 {error && <p className="text-xs text-[#FCA5A5] bg-[#7F1D1D]/30 border border-[#97ECFA]/40 p-2.5">{error}</p>}
@@ -568,7 +798,7 @@ export function AuthModal({ initialMode, teachers, onClose, onAuthenticated }: A
                   disabled={loading}
                   className="w-full bg-[#97ECFA] py-2.5 font-extrabold text-[#09090B] cursor-pointer"
                 >
-                  {loading ? 'Updating Password...' : 'Reset Password & Sign In'}
+                  {loading ? 'Updating Password...' : 'Save New Password & Sign In'}
                 </button>
               </form>
             )}
@@ -788,7 +1018,30 @@ export function AuthModal({ initialMode, teachers, onClose, onAuthenticated }: A
               )}
             </div>
 
-            {error && <p className="text-xs text-[#FCA5A5] bg-[#7F1D1D]/30 border border-[#97ECFA]/40 p-2.5">{error}</p>}
+            {error && (
+              <div className="text-xs text-[#FCA5A5] bg-[#7F1D1D]/30 border border-[#97ECFA]/40 p-3 space-y-2">
+                <p>{error}</p>
+                {showForgotPrompt && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setResetEmail(email);
+                      setResetToken('');
+                      setResetCodeSent(false);
+                      setResetNotice('');
+                      setPreviewResetUrl('');
+                      setError('');
+                      setShowForgotPrompt(false);
+                      if (portalType === 'teacher') setTeacherAction('forgot');
+                      else setStudentAction('forgot');
+                    }}
+                    className="inline-flex items-center gap-1.5 font-bold text-[#97ECFA] underline hover:text-white cursor-pointer"
+                  >
+                    Forgot your password? Email me a reset link →
+                  </button>
+                )}
+              </div>
+            )}
 
             <button
               type="submit"

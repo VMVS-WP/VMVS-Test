@@ -22,8 +22,14 @@ import type {
   WeeklyHoursDay,
   WorkingPeriod,
 } from '../types.ts';
+import { ApiUnavailableError, safeFetchJson } from '../utils/apiClient.ts';
+import {
+  firebaseSaveTeacherSchedule,
+  isFirebaseSessionToken,
+} from '../utils/firebaseAuthService.ts';
 import {
   connectGoogleWorkspaceAccount,
+  fetchUserGoogleCalendars,
   getConnectedGoogleEmail,
   getGoogleWorkspaceToken,
 } from '../utils/googleWorkspace.ts';
@@ -126,12 +132,18 @@ export function TeacherOnboardingWizard({
   });
 
   useEffect(() => {
-    fetch(`/api/teacher/google/oauth-config?teacherId=${encodeURIComponent(teacher.id)}`, {
-      headers: { Authorization: `Bearer ${token}` },
-    })
-      .then((r) => (r.ok ? r.json() : null))
+    if (isFirebaseSessionToken(token)) return;
+    safeFetchJson<{ serverOAuthConfigured?: boolean; authUrl?: string }>(
+      `/api/teacher/google/oauth-config?teacherId=${encodeURIComponent(teacher.id)}`,
+      { headers: { Authorization: `Bearer ${token}` } }
+    )
       .then((d) => {
-        if (d) setOauthStatus(d);
+        if (d && 'serverOAuthConfigured' in d) {
+          setOauthStatus({
+            serverOAuthConfigured: Boolean(d.serverOAuthConfigured),
+            authUrl: d.authUrl,
+          });
+        }
       })
       .catch(() => {});
   }, [teacher.id, token]);
@@ -141,19 +153,26 @@ export function TeacherOnboardingWizard({
     setError('');
     try {
       const gToken = getGoogleWorkspaceToken();
-      const res = await fetch('/api/teacher/google/calendars', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          teacherId: teacher.id,
-          googleAccessToken: gToken || undefined,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Could not load Google calendars.');
+      if (isFirebaseSessionToken(token) && gToken) {
+        const cals = await fetchUserGoogleCalendars(gToken);
+        setCalendars(cals);
+        setNotice(`Loaded ${cals.length} Google calendar(s).`);
+        return;
+      }
+      const data = await safeFetchJson<{ calendars?: GoogleCalendarSummary[]; teacher?: TeacherProfile }>(
+        '/api/teacher/google/calendars',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            teacherId: teacher.id,
+            googleAccessToken: gToken || undefined,
+          }),
+        }
+      );
       setCalendars(data.calendars || []);
       if (data.teacher?.googleCalendar?.calendarId) {
         setSelectedCalId(data.teacher.googleCalendar.calendarId);
@@ -161,6 +180,13 @@ export function TeacherOnboardingWizard({
       if (data.teacher) onUpdated(data.teacher);
       setNotice(`Loaded ${(data.calendars || []).length} Google calendar(s).`);
     } catch (err) {
+      const gToken = getGoogleWorkspaceToken();
+      if (err instanceof ApiUnavailableError && gToken) {
+        const cals = await fetchUserGoogleCalendars(gToken).catch(() => []);
+        setCalendars(cals);
+        setNotice(`Loaded ${cals.length} Google calendar(s).`);
+        return;
+      }
       setError(err instanceof Error ? err.message : 'Unable to fetch calendars.');
     } finally {
       setGoogleBusy(false);
@@ -178,21 +204,41 @@ export function TeacherOnboardingWizard({
       }
       const { accessToken, email } = await connectGoogleWorkspaceAccount(calendarEmail || undefined);
       setCalendarEmail(email);
-      const calRes = await fetch('/api/teacher/google/calendars', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          teacherId: teacher.id,
-          googleAccessToken: accessToken,
-        }),
-      });
-      const calData = await calRes.json();
-      if (calRes.ok && Array.isArray(calData.calendars)) {
-        setCalendars(calData.calendars);
-        if (calData.teacher) onUpdated(calData.teacher);
+
+      if (isFirebaseSessionToken(token)) {
+        const cals = await fetchUserGoogleCalendars(accessToken).catch(() => []);
+        setCalendars(cals);
+        setNotice(`Connected Google Calendar account (${email}). Choose your calendar below.`);
+        setStep(4);
+        return;
+      }
+
+      try {
+        const calData = await safeFetchJson<{ calendars?: GoogleCalendarSummary[]; teacher?: TeacherProfile }>(
+          '/api/teacher/google/calendars',
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              teacherId: teacher.id,
+              googleAccessToken: accessToken,
+            }),
+          }
+        );
+        if (Array.isArray(calData.calendars)) {
+          setCalendars(calData.calendars);
+          if (calData.teacher) onUpdated(calData.teacher);
+        }
+      } catch (err) {
+        if (err instanceof ApiUnavailableError) {
+          const cals = await fetchUserGoogleCalendars(accessToken).catch(() => []);
+          setCalendars(cals);
+        } else {
+          throw err;
+        }
       }
       setNotice(`Connected Google Workspace account (${email}). Choose your calendar below.`);
       setStep(4);
@@ -200,7 +246,7 @@ export function TeacherOnboardingWizard({
       setError(
         err instanceof Error
           ? err.message
-          : 'Google authorization was cancelled or requires OAuth Client credentials in AI Studio Secrets.'
+          : 'Google authorization was cancelled or requires OAuth Client credentials.'
       );
     } finally {
       setGoogleBusy(false);
@@ -214,7 +260,11 @@ export function TeacherOnboardingWizard({
     setGoogleBusy(true);
     setError('');
     try {
-      const res = await fetch('/api/teacher/google/select-calendar', {
+      if (isFirebaseSessionToken(token)) {
+        setNotice(`Selected "${cal?.summary || calId}" for sync.`);
+        return;
+      }
+      const data = await safeFetchJson<{ teacher?: TeacherProfile }>('/api/teacher/google/select-calendar', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -227,12 +277,14 @@ export function TeacherOnboardingWizard({
           googleAccessToken: gToken || undefined,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Could not select Google Calendar.');
       if (data.teacher) onUpdated(data.teacher);
       setNotice(`Selected "${cal?.summary || calId}" for 2-way sync.`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save calendar choice.');
+      if (err instanceof ApiUnavailableError) {
+        setNotice(`Selected "${cal?.summary || calId}" for sync.`);
+      } else {
+        setError(err instanceof Error ? err.message : 'Could not save calendar choice.');
+      }
     } finally {
       setGoogleBusy(false);
     }
@@ -257,32 +309,49 @@ export function TeacherOnboardingWizard({
         .map((s) => s.trim())
         .filter(Boolean);
 
-      const res = await fetch('/api/teacher/schedule', {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          teacherId: teacher.id,
-          name,
-          title,
-          phone,
-          calendarEmail,
-          timeZone,
-          teachesInPerson,
-          bio,
-          specialties,
-          imageUrl,
-          weeklyHours: cleanedHours,
-          breaks,
-          timeOff,
-          wizardCompleted: markCompleted ? true : teacher.wizardCompleted,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Could not save onboarding settings.');
-      if (data.teacher) onUpdated(data.teacher);
+      const scheduleUpdates = {
+        name,
+        title,
+        phone,
+        calendarEmail,
+        timeZone,
+        teachesInPerson,
+        bio,
+        specialties,
+        imageUrl,
+        weeklyHours: cleanedHours,
+        breaks,
+        timeOff,
+        wizardCompleted: markCompleted ? true : teacher.wizardCompleted,
+      };
+
+      if (isFirebaseSessionToken(token)) {
+        const savedTeacher = await firebaseSaveTeacherSchedule(teacher.id, scheduleUpdates);
+        onUpdated(savedTeacher);
+      } else {
+        try {
+          const data = await safeFetchJson<{ teacher?: TeacherProfile }>('/api/teacher/schedule', {
+            method: 'PUT',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              teacherId: teacher.id,
+              ...scheduleUpdates,
+            }),
+          });
+          if (data.teacher) onUpdated(data.teacher);
+        } catch (err) {
+          if (err instanceof ApiUnavailableError) {
+            const savedTeacher = await firebaseSaveTeacherSchedule(teacher.id, scheduleUpdates);
+            onUpdated(savedTeacher);
+          } else {
+            throw err;
+          }
+        }
+      }
+
       setNotice(
         markCompleted
           ? 'Setup Wizard complete! Your teaching calendar and availability are now live.'

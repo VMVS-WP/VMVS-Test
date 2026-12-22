@@ -123,6 +123,9 @@ export interface ServiceItem {
   noShowFeeUsd?: number;
   eligibleForPack5?: boolean;
   eligibleForRecurring?: boolean;
+  isAsyncVideoCourse?: boolean;
+  turnaroundHours?: number;
+  maxVideoMinutes?: number;
   isActive?: boolean;
 }
 
@@ -174,6 +177,16 @@ export interface BookingRecord {
   durationMinutes?: number;
   timeZone?: string;
   amountUsd: number;
+  originalAmountUsd?: number;
+  promoCode?: string;
+  discountAmountUsd?: number;
+  paymentEnvironment?: 'sandbox' | 'production';
+  isAsyncVideoCourse?: boolean;
+  asyncVideoUrl?: string;
+  asyncVideoProvider?: 'youtube' | 'google_drive' | 'vimeo';
+  asyncFocusArea?: string;
+  asyncDueBy?: string;
+  asyncSubmissionId?: string;
   paymentStatus:
     | 'paid'
     | 'card_on_file_scheduled'
@@ -246,8 +259,16 @@ export interface PaymentTransactionRecord {
   teacherId?: string;
   teacherName?: string;
   serviceName: string;
-  type: 'purchase' | 'scheduled_24h' | 'pack_5' | 'no_show_fee' | 'toolbox_15' | 'verify' | 'refund' | 'test';
+  appointmentDate?: string;
+  appointmentTime?: string;
+  studentPhone?: string;
+  type: 'purchase' | 'scheduled_24h' | 'pack_5' | 'no_show_fee' | 'toolbox_15' | 'async_50' | 'verify' | 'refund' | 'test';
   amountUsd: number;
+  originalAmountUsd?: number;
+  promoCode?: string;
+  discountAmountUsd?: number;
+  paymentEnvironment?: 'sandbox' | 'production';
+  isLiveCharge?: boolean;
   status: 'succeeded' | 'failed' | 'refunded' | 'verified';
   processor: 'helcim' | 'helcim_preview';
   helcimTransactionId: string;
@@ -255,6 +276,24 @@ export interface PaymentTransactionRecord {
   errorMessage?: string;
   webhookVerified?: boolean;
   createdAt: string;
+}
+
+export interface PromoCodeRecord {
+  code: string;
+  enabled: boolean;
+  description: string;
+  fixedFinalPriceUsd?: number;
+  discountPercent?: number;
+  discountAmountUsd?: number;
+  expiresAt?: string;
+  maxRedemptions: number; // 0 = unlimited
+  redemptionCount: number;
+  allowedEmails: string[];
+  requireAuthorizedAccount: boolean;
+  singleUsePerCustomer?: boolean;
+  redeemedByEmails?: string[];
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface BookingPoliciesConfig {
@@ -414,6 +453,7 @@ export interface AuthUser {
   prepaidCredits?: PrepaidLessonCredit[];
   hasCompletedTour?: boolean;
   wizardCompleted?: boolean;
+  toolboxSubscribed?: boolean;
 }
 
 export interface PortalAccessStatus {
@@ -504,6 +544,10 @@ export interface ToolboxVideoSubmission {
   dueBy: string;
   alizeFeedback?: string;
   reviewedAt?: string;
+  isAsyncCourse?: boolean;
+  asyncBookingId?: string;
+  videoProvider?: 'youtube' | 'google_drive' | 'vimeo' | 'upload';
+  turnaroundHours?: number;
   createdAt: string;
 }
 

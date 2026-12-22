@@ -120,7 +120,7 @@
     },
     "TeacherScheduleDoc": {
       "title": "TeacherScheduleDoc",
-      "description": "Publicly readable non-PII teacher schedule profile, hours, breaks, and time off",
+      "description": "Publicly readable non-PII teacher profile, specialties, schedule, breaks, and time off",
       "type": "object",
       "properties": {
         "teacherId": {
@@ -135,14 +135,36 @@
         },
         "name": {
           "type": "string",
+          "minLength": 1,
           "maxLength": 120
+        },
+        "shortName": {
+          "type": "string",
+          "maxLength": 60
         },
         "title": {
           "type": "string",
           "maxLength": 200
         },
+        "credentials": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "specialties": {
+          "type": "array",
+          "description": "Bounded list of up to 15 teaching specialty labels"
+        },
+        "bio": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
         "timeZone": {
           "type": "string",
+          "minLength": 3,
           "maxLength": 80
         },
         "isActive": {
@@ -150,6 +172,25 @@
         },
         "teachesInPerson": {
           "type": "boolean"
+        },
+        "wizardCompleted": {
+          "type": "boolean"
+        },
+        "weeklyHours": {
+          "type": "array",
+          "description": "Bounded 7-day working hours array"
+        },
+        "breaks": {
+          "type": "array",
+          "description": "Bounded recurring/date breaks array (max 50)"
+        },
+        "timeOff": {
+          "type": "array",
+          "description": "Bounded vacation and holiday time-off ranges (max 50)"
+        },
+        "blockedSlots": {
+          "type": "array",
+          "description": "Bounded manual/calendar blocked slots (max 200)"
         },
         "updatedAt": {
           "type": "string",
@@ -373,7 +414,7 @@
     },
     "/teachers/{teacherId}": {
       "schema": { "$ref": "#/entities/TeacherScheduleDoc" },
-      "description": "Teacher public schedule and timezone settings"
+      "description": "Teacher public non-PII profile, bio, specialties, working hours, breaks, and time off"
     },
     "/services/{serviceId}": {
       "schema": { "$ref": "#/entities/LessonPackageDoc" },
