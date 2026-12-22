@@ -38,6 +38,12 @@ import type {
   WeeklyHoursDay,
   WorkingPeriod,
 } from '../types.ts';
+import { ApiUnavailableError, safeFetchJson } from '../utils/apiClient.ts';
+import {
+  firebaseLoadTeacherDashboardFallback,
+  firebaseSaveTeacherSchedule,
+  isFirebaseSessionToken,
+} from '../utils/firebaseAuthService.ts';
 import {
   connectGoogleWorkspaceAccount,
   getConnectedGoogleEmail,
@@ -175,32 +181,8 @@ export function TeacherDashboard({
   });
   const [assocStatus, setAssocStatus] = useState('');
 
-  const loadDashboard = async (tId = selectedTeacherId) => {
-    const res = await fetch(`/api/teacher/dashboard?teacherId=${encodeURIComponent(tId)}`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (!res.ok) return;
-    const data = await res.json();
-    const loadedTeacher: TeacherProfile = data.teacher;
+  const applyTeacherToState = (loadedTeacher: TeacherProfile) => {
     setTeacher(loadedTeacher);
-    setAllTeachers(data.allTeachers || []);
-    setBookings(data.bookings || []);
-    setPaymentSchedules(data.paymentSchedules || []);
-    setNotifications(data.notifications || []);
-    setLessonArchives(data.lessonArchives || []);
-    setReminderLogs(data.reminderLogs || []);
-    setPracticeLogs(data.practiceLogs || []);
-    setStudentScores(data.studentScores || []);
-    setApplications(data.applications || []);
-    const incomingToolbox: ToolboxVideoSubmission[] = data.toolboxSubmissions || [];
-    setToolboxSubmissions(incomingToolbox);
-    setFeedbackDrafts((prev) => {
-      const next = { ...prev };
-      for (const s of incomingToolbox) {
-        if (next[s.id] === undefined) next[s.id] = s.alizeFeedback || '';
-      }
-      return next;
-    });
     setTimeZone(loadedTeacher.timeZone || 'America/New_York');
     setWeeklyHours(
       (loadedTeacher.weeklyHours || []).map((d) => ({ ...d, periods: normalizePeriods(d) }))
@@ -222,14 +204,67 @@ export function TeacherDashboard({
     }
   };
 
+  const loadDashboard = async (tId = selectedTeacherId) => {
+    if (isFirebaseSessionToken(token)) {
+      const fbTeacher = await firebaseLoadTeacherDashboardFallback(tId);
+      setAllTeachers([{ id: fbTeacher.id, name: fbTeacher.name }]);
+      applyTeacherToState(fbTeacher);
+      return;
+    }
+
+    try {
+      const data = await safeFetchJson<{
+        teacher: TeacherProfile;
+        allTeachers?: { id: string; name: string }[];
+        bookings?: BookingRecord[];
+        paymentSchedules?: PaymentScheduleRecord[];
+        notifications?: StudioNotification[];
+        lessonArchives?: LessonArchive[];
+        reminderLogs?: ReminderLog[];
+        practiceLogs?: PracticeLogEntry[];
+        studentScores?: GameProgress[];
+        applications?: AssociateApplication[];
+        toolboxSubmissions?: ToolboxVideoSubmission[];
+      }>(`/api/teacher/dashboard?teacherId=${encodeURIComponent(tId)}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      setAllTeachers(data.allTeachers || []);
+      setBookings(data.bookings || []);
+      setPaymentSchedules(data.paymentSchedules || []);
+      setNotifications(data.notifications || []);
+      setLessonArchives(data.lessonArchives || []);
+      setReminderLogs(data.reminderLogs || []);
+      setPracticeLogs(data.practiceLogs || []);
+      setStudentScores(data.studentScores || []);
+      setApplications(data.applications || []);
+      const incomingToolbox: ToolboxVideoSubmission[] = data.toolboxSubmissions || [];
+      setToolboxSubmissions(incomingToolbox);
+      setFeedbackDrafts((prev) => {
+        const next = { ...prev };
+        for (const s of incomingToolbox) {
+          if (next[s.id] === undefined) next[s.id] = s.alizeFeedback || '';
+        }
+        return next;
+      });
+      applyTeacherToState(data.teacher);
+    } catch (err) {
+      if (err instanceof ApiUnavailableError) {
+        const fbTeacher = await firebaseLoadTeacherDashboardFallback(tId);
+        setAllTeachers([{ id: fbTeacher.id, name: fbTeacher.name }]);
+        applyTeacherToState(fbTeacher);
+      }
+    }
+  };
+
   useEffect(() => {
     void loadDashboard(selectedTeacherId);
-    fetch(`/api/teacher/google/oauth-config?teacherId=${encodeURIComponent(selectedTeacherId)}`, {
-      headers: { Authorization: `Bearer ${token}` },
-    })
-      .then((r) => (r.ok ? r.json() : null))
+    if (isFirebaseSessionToken(token)) return;
+    safeFetchJson<{ serverOAuthConfigured?: boolean; authUrl?: string }>(
+      `/api/teacher/google/oauth-config?teacherId=${encodeURIComponent(selectedTeacherId)}`,
+      { headers: { Authorization: `Bearer ${token}` } }
+    )
       .then((d) => {
-        if (d) {
+        if (d && 'serverOAuthConfigured' in d) {
           setOauthServerConfigured(Boolean(d.serverOAuthConfigured));
           if (d.authUrl) setOauthAuthUrl(d.authUrl);
         }
@@ -238,51 +273,57 @@ export function TeacherDashboard({
   }, [selectedTeacherId, token]);
 
   useEffect(() => {
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
-    ws.onmessage = async (ev) => {
-      try {
-        const msg = JSON.parse(ev.data);
-        if (msg.type === 'reminder:dispatched' && msg.reminder) {
-          setReminderLogs((prev) => [msg.reminder, ...prev]);
-          const gToken = getGoogleWorkspaceToken();
-          if (gToken && msg.emailPayload && msg.reminder.teacherId === selectedTeacherId) {
-            await sendGmailMessage(
-              gToken,
-              msg.emailPayload.to,
-              msg.emailPayload.subject,
-              msg.emailPayload.html
+    if (isFirebaseSessionToken(token)) return;
+    let ws: WebSocket | null = null;
+    try {
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
+      ws.onmessage = async (ev) => {
+        try {
+          const msg = JSON.parse(ev.data);
+          if (msg.type === 'reminder:dispatched' && msg.reminder) {
+            setReminderLogs((prev) => [msg.reminder, ...prev]);
+            const gToken = getGoogleWorkspaceToken();
+            if (gToken && msg.emailPayload && msg.reminder.teacherId === selectedTeacherId) {
+              await sendGmailMessage(
+                gToken,
+                msg.emailPayload.to,
+                msg.emailPayload.subject,
+                msg.emailPayload.html
+              );
+            }
+          } else if (msg.type === 'lesson:archive-updated' && msg.archive) {
+            const updated: LessonArchive = msg.archive;
+            setLessonArchives((prev) =>
+              prev.some((a) => a.roomId === updated.roomId)
+                ? prev.map((a) => (a.roomId === updated.roomId ? updated : a))
+                : [updated, ...prev]
             );
+          } else if (msg.type === 'toolbox:submission-created' && msg.submission) {
+            const created: ToolboxVideoSubmission = msg.submission;
+            setToolboxSubmissions((prev) =>
+              prev.some((s) => s.id === created.id) ? prev : [created, ...prev]
+            );
+          } else if (msg.type === 'toolbox:submission-updated' && msg.submission) {
+            const updated: ToolboxVideoSubmission = msg.submission;
+            setToolboxSubmissions((prev) =>
+              prev.map((s) => (s.id === updated.id ? updated : s))
+            );
+          } else if (msg.type === 'practice:log-created' && msg.entry) {
+            const entry: PracticeLogEntry = msg.entry;
+            setPracticeLogs((prev) => (prev.some((p) => p.id === entry.id) ? prev : [entry, ...prev]));
+          } else if (msg.type === 'booking:created' && msg.teacherId === selectedTeacherId) {
+            void loadDashboard(selectedTeacherId);
           }
-        } else if (msg.type === 'lesson:archive-updated' && msg.archive) {
-          const updated: LessonArchive = msg.archive;
-          setLessonArchives((prev) =>
-            prev.some((a) => a.roomId === updated.roomId)
-              ? prev.map((a) => (a.roomId === updated.roomId ? updated : a))
-              : [updated, ...prev]
-          );
-        } else if (msg.type === 'toolbox:submission-created' && msg.submission) {
-          const created: ToolboxVideoSubmission = msg.submission;
-          setToolboxSubmissions((prev) =>
-            prev.some((s) => s.id === created.id) ? prev : [created, ...prev]
-          );
-        } else if (msg.type === 'toolbox:submission-updated' && msg.submission) {
-          const updated: ToolboxVideoSubmission = msg.submission;
-          setToolboxSubmissions((prev) =>
-            prev.map((s) => (s.id === updated.id ? updated : s))
-          );
-        } else if (msg.type === 'practice:log-created' && msg.entry) {
-          const entry: PracticeLogEntry = msg.entry;
-          setPracticeLogs((prev) => (prev.some((p) => p.id === entry.id) ? prev : [entry, ...prev]));
-        } else if (msg.type === 'booking:created' && msg.teacherId === selectedTeacherId) {
-          void loadDashboard(selectedTeacherId);
+        } catch {
+          // ignore
         }
-      } catch {
-        // ignore
-      }
-    };
-    return () => ws.close();
-  }, [selectedTeacherId]);
+      };
+    } catch {
+      // ignore WS failure on static host
+    }
+    return () => ws?.close();
+  }, [selectedTeacherId, token]);
 
   const handleSaveSchedule = async () => {
     setSaveMessage('');
@@ -295,14 +336,9 @@ export function TeacherDashboard({
         periods,
       };
     });
-    const res = await fetch('/api/teacher/schedule', {
-      method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({
-        teacherId: selectedTeacherId,
+
+    if (isFirebaseSessionToken(token)) {
+      const saved = await firebaseSaveTeacherSchedule(selectedTeacherId, {
         timeZone,
         weeklyHours: cleanedHours,
         breaks,
@@ -310,14 +346,52 @@ export function TeacherDashboard({
         blockedSlots,
         calendarEmail,
         phone: teacherPhone,
-        icalFeedUrl,
-      }),
-    });
-    if (res.ok) {
-      const data = await res.json();
+      });
+      setTeacher(saved);
+      setSaveMessage('Timezone, working hours, breaks, and time off saved to Firestore.');
+      setTimeout(() => setSaveMessage(''), 4000);
+      return;
+    }
+
+    try {
+      const data = await safeFetchJson<{ teacher: TeacherProfile }>('/api/teacher/schedule', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          teacherId: selectedTeacherId,
+          timeZone,
+          weeklyHours: cleanedHours,
+          breaks,
+          timeOff,
+          blockedSlots,
+          calendarEmail,
+          phone: teacherPhone,
+          icalFeedUrl,
+        }),
+      });
       setTeacher(data.teacher);
       setSaveMessage('Timezone, working hours, breaks, time off, and reminder email saved.');
       setTimeout(() => setSaveMessage(''), 4000);
+    } catch (err) {
+      if (err instanceof ApiUnavailableError) {
+        const saved = await firebaseSaveTeacherSchedule(selectedTeacherId, {
+          timeZone,
+          weeklyHours: cleanedHours,
+          breaks,
+          timeOff,
+          blockedSlots,
+          calendarEmail,
+          phone: teacherPhone,
+        });
+        setTeacher(saved);
+        setSaveMessage('Timezone, working hours, breaks, and time off saved to Firestore.');
+        setTimeout(() => setSaveMessage(''), 4000);
+      } else {
+        setSyncError(err instanceof Error ? err.message : 'Unable to save schedule.');
+      }
     }
   };
 
@@ -425,16 +499,22 @@ export function TeacherDashboard({
       setGoogleEmail(email);
       setCalendarEmail(email);
 
-      await fetch('/api/teacher/google/calendars', {
+      await safeFetchJson('/api/teacher/google/calendars', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({ teacherId: selectedTeacherId, googleAccessToken: accessToken }),
-      });
+      }).catch(() => {});
 
-      const res = await fetch('/api/teacher/google/sync', {
+      const data = await safeFetchJson<{
+        teacher: TeacherProfile;
+        bookings?: BookingRecord[];
+        importedExternalCount?: number;
+        importedBusyCount?: number;
+        pushedBookingsCount?: number;
+      }>('/api/teacher/google/sync', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -446,13 +526,12 @@ export function TeacherDashboard({
           googleEmail: email,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || '2-way Google Calendar sync failed.');
       setTeacher(data.teacher);
       setBlockedSlots(data.teacher?.blockedSlots || []);
       setBookings(data.bookings || bookings);
+      const importedCount = data.importedExternalCount ?? data.importedBusyCount ?? 0;
       setSyncMessage(
-        `2-way sync active with ${email}: imported ${data.importedBusyCount || 0} external blocks, pushed ${
+        `2-way sync active with ${email}: imported ${importedCount} external blocks, pushed ${
           data.pushedBookingsCount || 0
         } bookings.`
       );
@@ -469,7 +548,7 @@ export function TeacherDashboard({
     setSyncing(true);
     setSyncError('');
     try {
-      const res = await fetch('/api/teacher/google/select-calendar', {
+      const data = await safeFetchJson<{ teacher?: TeacherProfile }>('/api/teacher/google/select-calendar', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -482,8 +561,6 @@ export function TeacherDashboard({
           googleAccessToken: gToken || undefined,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Could not select calendar.');
       if (data.teacher) {
         setTeacher(data.teacher);
         setBlockedSlots(data.teacher.blockedSlots || []);
@@ -502,7 +579,15 @@ export function TeacherDashboard({
     setSyncMessage('');
     try {
       const gToken = getGoogleWorkspaceToken();
-      const res = await fetch('/api/teacher/google/sync', {
+      const data = await safeFetchJson<{
+        teacher?: TeacherProfile;
+        bookings?: BookingRecord[];
+        error?: string;
+        importedExternalCount?: number;
+        importedBusyCount?: number;
+        pushedBookingsCount?: number;
+        movedBookingsCount?: number;
+      }>('/api/teacher/google/sync', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -514,8 +599,6 @@ export function TeacherDashboard({
           googleEmail: googleEmail || calendarEmail,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Sync failed.');
       if (data.teacher) {
         setTeacher(data.teacher);
         setBlockedSlots(data.teacher.blockedSlots || []);
@@ -524,8 +607,9 @@ export function TeacherDashboard({
       if (data.error) {
         setSyncError(data.error);
       } else {
+        const importedCount = data.importedExternalCount ?? data.importedBusyCount ?? 0;
         setSyncMessage(
-          `2-way sync finished: ${data.importedBusyCount || 0} busy blocks, ${
+          `2-way sync finished: ${importedCount} busy blocks, ${
             data.pushedBookingsCount || 0
           } lessons pushed, ${data.movedBookingsCount || 0} updated from Google.`
         );
@@ -541,7 +625,7 @@ export function TeacherDashboard({
     setSyncing(true);
     setSyncError('');
     try {
-      const res = await fetch('/api/teacher/google/disconnect', {
+      const data = await safeFetchJson<{ teacher?: TeacherProfile }>('/api/teacher/google/disconnect', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -549,13 +633,14 @@ export function TeacherDashboard({
         },
         body: JSON.stringify({ teacherId: selectedTeacherId }),
       });
-      const data = await res.json();
-      if (res.ok && data.teacher) {
+      if (data.teacher) {
         setTeacher(data.teacher);
         setBlockedSlots(data.teacher.blockedSlots || []);
         setGoogleEmail(null);
         setSyncMessage('Google Calendar disconnected.');
       }
+    } catch (err) {
+      setSyncError(err instanceof Error ? err.message : 'Unable to disconnect Google Calendar.');
     } finally {
       setSyncing(false);
     }
@@ -570,7 +655,7 @@ export function TeacherDashboard({
     setSyncError('');
     setSyncMessage('');
     try {
-      const res = await fetch('/api/teacher/ical-sync', {
+      const data = await safeFetchJson<{ teacher: TeacherProfile; importedCount?: number }>('/api/teacher/ical-sync', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -581,8 +666,6 @@ export function TeacherDashboard({
           icalFeedUrl: icalFeedUrl.trim(),
         }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'iCal feed sync failed.');
       setTeacher(data.teacher);
       setBlockedSlots(data.teacher.blockedSlots || []);
       setSyncMessage(
@@ -604,7 +687,7 @@ export function TeacherDashboard({
     setBillingBusy(true);
     setBillingMessage('');
     try {
-      const res = await fetch(`/api/teacher/bookings/${encodeURIComponent(bookingId)}/manage`, {
+      await safeFetchJson(`/api/teacher/bookings/${encodeURIComponent(bookingId)}/manage`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -612,8 +695,6 @@ export function TeacherDashboard({
         },
         body: JSON.stringify({ action, newDate, newStartTime }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Appointment update failed.');
       setRescheduleTargetId(null);
       setBillingMessage(
         action === 'cancel'
@@ -632,16 +713,15 @@ export function TeacherDashboard({
     booking: BookingRecord,
     kind?: 'student_48h_email' | 'teacher_12h_report' | 'student_1h_sms'
   ) => {
-    const res = await fetch('/api/teacher/test-reminder', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ bookingId: booking.id, kind }),
-    });
-    if (res.ok) {
-      const data = await res.json();
+    try {
+      const data = await safeFetchJson<{ reminderLogs?: ReminderLog[] }>('/api/teacher/test-reminder', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ bookingId: booking.id, kind }),
+      });
       setReminderLogs(data.reminderLogs || []);
       const gToken = getGoogleWorkspaceToken();
       if (!kind && gToken) {
@@ -662,22 +742,26 @@ export function TeacherDashboard({
       } else {
         setSyncMessage('Test reminder logged.');
       }
+    } catch (err) {
+      setSyncError(err instanceof Error ? err.message : 'Unable to send test reminder.');
     }
   };
 
   const handlePushRemarkToStudent = async (roomId: string) => {
     const text = (remarkInputs[roomId] || '').trim();
     if (!text) return;
-    const res = await fetch(`/api/studio/room/${encodeURIComponent(roomId)}/archive/remark`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ text }),
-    });
-    if (res.ok) {
-      const data = await res.json();
+    try {
+      const data = await safeFetchJson<{ archive: LessonArchive }>(
+        `/api/studio/room/${encodeURIComponent(roomId)}/archive/remark`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ text }),
+        }
+      );
       setLessonArchives((prev) =>
         prev.some((a) => a.roomId === roomId)
           ? prev.map((a) => (a.roomId === roomId ? data.archive : a))
@@ -686,6 +770,8 @@ export function TeacherDashboard({
       setRemarkInputs((prev) => ({ ...prev, [roomId]: '' }));
       setRemarkSentRoom(roomId);
       setTimeout(() => setRemarkSentRoom(''), 3000);
+    } catch (err) {
+      setSyncError(err instanceof Error ? err.message : 'Unable to push remark.');
     }
   };
 
@@ -693,19 +779,16 @@ export function TeacherDashboard({
     setBillingBusy(true);
     setBillingMessage('');
     try {
-      const res = await fetch('/api/teacher/run-billing-cycle', {
+      const data = await safeFetchJson<{ chargedCount?: number }>('/api/teacher/run-billing-cycle', {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
       });
-      const data = await res.json();
-      if (res.ok) {
-        setBillingMessage(
-          `24-hour billing sweep checked: ${data.chargedCount || 0} scheduled lesson(s) charged via Helcim.`
-        );
-        await loadDashboard(selectedTeacherId);
-      } else {
-        setBillingMessage(data.error || 'Could not run billing check.');
-      }
+      setBillingMessage(
+        `24-hour billing sweep checked: ${data.chargedCount || 0} scheduled lesson(s) charged via Helcim.`
+      );
+      await loadDashboard(selectedTeacherId);
+    } catch (err) {
+      setBillingMessage(err instanceof Error ? err.message : 'Could not run billing check.');
     } finally {
       setBillingBusy(false);
     }
@@ -715,20 +798,14 @@ export function TeacherDashboard({
     setBillingBusy(true);
     setBillingMessage('');
     try {
-      const res = await fetch(
-        `/api/teacher/bookings/${encodeURIComponent(bookingId)}/charge-consult-noshow`,
-        {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${token}` },
-        }
-      );
-      const data = await res.json();
-      if (res.ok) {
-        setBillingMessage('$5.00 consultation no-show fee charged to the student’s saved Helcim card.');
-        await loadDashboard(selectedTeacherId);
-      } else {
-        setBillingMessage(data.error || 'Could not charge $5.00 fee.');
-      }
+      await safeFetchJson(`/api/teacher/bookings/${encodeURIComponent(bookingId)}/charge-consult-noshow`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      setBillingMessage('$5.00 consultation no-show fee charged to the student’s saved Helcim card.');
+      await loadDashboard(selectedTeacherId);
+    } catch (err) {
+      setBillingMessage(err instanceof Error ? err.message : 'Could not charge $5.00 fee.');
     } finally {
       setBillingBusy(false);
     }
@@ -740,22 +817,26 @@ export function TeacherDashboard({
     setFeedbackSavingId(submissionId);
     setFeedbackNotice('');
     try {
-      const res = await fetch(`/api/toolbox/submissions/${encodeURIComponent(submissionId)}/feedback`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ alizeFeedback: text }),
-      });
-      const data = await res.json();
-      if (res.ok && data.submission) {
+      const data = await safeFetchJson<{ submission?: ToolboxVideoSubmission }>(
+        `/api/toolbox/submissions/${encodeURIComponent(submissionId)}/feedback`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ alizeFeedback: text }),
+        }
+      );
+      if (data.submission) {
         setToolboxSubmissions((prev) =>
-          prev.map((s) => (s.id === submissionId ? data.submission : s))
+          prev.map((s) => (s.id === submissionId ? data.submission! : s))
         );
         setFeedbackNotice('24-hour critique feedback sent to student.');
         setTimeout(() => setFeedbackNotice(''), 4000);
       }
+    } catch (err) {
+      setFeedbackNotice(err instanceof Error ? err.message : 'Could not submit critique.');
     } finally {
       setFeedbackSavingId(null);
     }
@@ -764,16 +845,15 @@ export function TeacherDashboard({
   const handleAddAssociate = async (e: React.FormEvent) => {
     e.preventDefault();
     setAssocStatus('');
-    const res = await fetch('/api/teacher/add-associate', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify(newAssoc),
-    });
-    const data = await res.json();
-    if (res.ok) {
+    try {
+      const data = await safeFetchJson<{ teacher: TeacherProfile }>('/api/teacher/add-associate', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(newAssoc),
+      });
       setAssocStatus(`Added ${data.teacher.name} to Vocal Mastery faculty.`);
       setNewAssoc({
         name: '',
@@ -784,8 +864,8 @@ export function TeacherDashboard({
         bio: '',
       });
       void loadDashboard(selectedTeacherId);
-    } else {
-      setAssocStatus(data.error || 'Could not add teacher.');
+    } catch (err) {
+      setAssocStatus(err instanceof Error ? err.message : 'Could not add teacher.');
     }
   };
 
@@ -1523,6 +1603,33 @@ export function TeacherDashboard({
                 {syncMessage && <p className="text-xs text-[#86EFAC]">{syncMessage}</p>}
               </div>
 
+              <div className="border border-white/12 bg-[#09090B]/90 p-3.5 text-[11px] space-y-1.5 text-[#D4D4D8]">
+                <p className="font-bold text-[#97ECFA]">Google OAuth Configuration Diagnostics</p>
+                <p>
+                  Mode:{' '}
+                  <span className="font-mono text-white">
+                    {oauthServerConfigured
+                      ? 'Server Code-Exchange OAuth (Offline Refresh Enabled)'
+                      : 'Client Firebase Popup OAuth (GOOGLE_OAUTH_CLIENT_ID/SECRET not set on server)'}
+                  </span>
+                </p>
+                <p>
+                  Project ID: <span className="font-mono text-white">gen-lang-client-0919892193</span>
+                </p>
+                <p className="break-all">
+                  Firebase Redirect URI:{' '}
+                  <span className="font-mono text-white">
+                    https://gen-lang-client-0919892193.firebaseapp.com/__/auth/handler
+                  </span>
+                </p>
+                <p className="text-[#A1A1AA]">
+                  If Google shows &ldquo;Access blocked: has not completed verification&rdquo;, add{' '}
+                  <span className="font-mono text-white">AlizeSoprano@gmail.com</span> under Google Cloud Console →
+                  OAuth consent screen → Test users (or complete app verification) and ensure Google Calendar API is
+                  enabled.
+                </p>
+              </div>
+
               <div className="space-y-3 text-xs">
                 <div>
                   <label className="block font-medium text-[#D4D4D8] mb-1">Reminder &amp; Calendar Email</label>
@@ -1883,46 +1990,55 @@ export function TeacherDashboard({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/12 pb-4">
               <div>
                 <h2 className="font-display text-2xl font-extrabold text-white">
-                  Vocal Toolbox Video Critiques ($15 Paid · 24-Hour Turnaround)
+                  Video Critiques &amp; Asynchronous Vocal Studies
                 </h2>
                 <p className="text-xs text-[#A1A1AA]">
-                  Review singer self-paced performance clips paid via Helcim and deliver written coaching within 24 hours.
+                  Review Asynchronous Vocal Studies Course submissions ($50 · 48h turnaround) and Vocal Toolbox performance clips ($15 · 24h turnaround).
                 </p>
               </div>
               {feedbackNotice && <p className="text-xs font-bold text-[#86EFAC]">{feedbackNotice}</p>}
             </div>
 
             {toolboxSubmissions.length === 0 ? (
-              <p className="text-sm text-[#A1A1AA]">No Vocal Toolbox video clips have been submitted yet.</p>
+              <p className="text-sm text-[#A1A1AA]">No video feedback submissions yet.</p>
             ) : (
               <div className="divide-y divide-white/12 border-y border-white/12">
                 {toolboxSubmissions.map((sub) => {
-                  const streamUrl = sub.videoUrl.startsWith('/api/toolbox/video/')
-                    ? `${sub.videoUrl}?accessToken=${encodeURIComponent(token)}`
-                    : sub.videoUrl;
+                  const rawUrl = sub.videoUrl || '';
+                  const isLocalStream = rawUrl.startsWith('/api/toolbox/video/');
+                  const streamUrl = isLocalStream
+                    ? `${rawUrl}?accessToken=${encodeURIComponent(token)}`
+                    : rawUrl;
+                  const paidAmt = typeof sub.amountUsd === 'number' ? sub.amountUsd : 15;
+                  const turnaround = sub.turnaroundHours || (sub.isAsyncCourse ? 48 : 24);
 
                   return (
                     <article key={sub.id} className="py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                       <div className="lg:col-span-5">
-                        {sub.videoUrl.startsWith('/api/toolbox/video/') ? (
+                        {isLocalStream ? (
                           <video src={streamUrl} controls playsInline className="w-full max-h-60 bg-black border border-white/15" />
                         ) : (
                           <a
-                            href={sub.videoUrl}
+                            href={streamUrl}
                             target="_blank"
                             rel="noreferrer"
                             className="inline-flex items-center gap-2 border border-[#97ECFA] px-4 py-2.5 text-xs font-bold text-[#97ECFA] hover:bg-[#97ECFA]/10"
                           >
                             <Video className="w-4 h-4" />
-                            Watch External Video Link
+                            Watch {sub.videoProvider ? sub.videoProvider.replace('_', ' ').toUpperCase() : 'External'} Video Link
                           </a>
+                        )}
+                        {sub.isAsyncCourse && (
+                          <p className="mt-2 text-[11px] font-bold text-[#97ECFA]">
+                            Asynchronous Vocal Studies Course · Up to 10 min · {turnaround}h Turnaround
+                          </p>
                         )}
                       </div>
 
                       <div className="lg:col-span-7 space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                           <span className="font-mono text-[#DED3BE]">
-                            {sub.studentName} ({sub.studentEmail}) · $15.00 Paid ({sub.helcimTransactionId})
+                            {sub.studentName} ({sub.studentEmail}) · ${paidAmt.toFixed(2)} Paid ({sub.helcimTransactionId || 'pending'})
                           </span>
                           <span className={`font-bold ${sub.status === 'reviewed' ? 'text-[#4ADE80]' : 'text-[#97ECFA]'}`}>
                             {sub.status === 'reviewed'
@@ -1942,7 +2058,7 @@ export function TeacherDashboard({
                           rows={4}
                           value={feedbackDrafts[sub.id] ?? sub.alizeFeedback ?? ''}
                           onChange={(e) => setFeedbackDrafts((prev) => ({ ...prev, [sub.id]: e.target.value }))}
-                          placeholder="Write thorough technique, Body Mapping, vowel, and acting feedback for this singer..."
+                          placeholder="Write thorough part-by-part technique, Body Mapping, vowel, and acting feedback for this singer..."
                           className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-sm text-white focus:border-[#97ECFA] focus:outline-none"
                         />
                         <button
@@ -1955,7 +2071,7 @@ export function TeacherDashboard({
                             ? 'Sending Critique...'
                             : sub.status === 'reviewed'
                             ? 'Update Critique Feedback'
-                            : 'Send 24h Feedback to Student'}
+                            : `Send ${turnaround}h Feedback to Student`}
                         </button>
                       </div>
                     </article>

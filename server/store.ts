@@ -13,6 +13,7 @@ import type {
   PaymentTransactionRecord,
   PracticeLogEntry,
   PrepaidLessonCredit,
+  PromoCodeRecord,
   ReminderLog,
   SavedPaymentMethod,
   ServiceItem,
@@ -54,6 +55,7 @@ export interface StoredPasswordResetToken {
   userId: string;
   email: string;
   code: string;
+  linkTokenHash?: string;
   expiresAt: number;
 }
 
@@ -64,6 +66,7 @@ export interface StudioDatabase {
   bookings: BookingRecord[];
   paymentSchedules: PaymentScheduleRecord[];
   paymentTransactions: PaymentTransactionRecord[];
+  promoCodes: PromoCodeRecord[];
   notifications: StudioNotification[];
   bookingPolicies: BookingPoliciesConfig;
   integrationConfig: StudioIntegrationConfig;
@@ -145,7 +148,7 @@ export const DEFAULT_BOOKING_POLICIES: BookingPoliciesConfig = {
   cancellationCutoffHours: 24,
   rescheduleCutoffHours: 24,
   recurringWeeksPerSeries: 4,
-  consultNoShowFeeUsd: 5,
+  consultNoShowFeeUsd: 0,
   reminderTimings: {
     studentEmailHours: 48,
     teacherReportHours: 12,
@@ -341,11 +344,11 @@ function getInitialDatabase(): StudioDatabase {
         durationMinutes: 15,
         priceUsd: 0,
         description:
-          'For brand-new students: meet Founder Alize Francheska Rozsnyai online to assess your goals, audition for Alize’s 15+ studio, or get placed with Associate Teacher Alan Stentiford (all ages & levels). Card on file is mandatory ($5 fee for no-shows or cancellations with less than 24h notice).',
+          'For brand-new students: meet with Founder Alize Rozsnyai, or an Associate Voice Teacher of your choosing to discuss new lessons. For advice on which teacher may be the best fit, email Alize at Alize@VocalMasteryVoiceStudio.com, or schedule your consultation with her directly. Cancellations or reschedules of the consultation require 24-hour advance notice.',
         format: 'online',
-        teacherIds: ['alize'],
-        requiresCardOnFile: true,
-        noShowFeeUsd: 5,
+        teacherIds: ['alize', 'alan'],
+        requiresCardOnFile: false,
+        noShowFeeUsd: 0,
         eligibleForPack5: false,
         eligibleForRecurring: false,
         isActive: true,
@@ -440,6 +443,22 @@ function getInitialDatabase(): StudioDatabase {
         eligibleForRecurring: true,
         isActive: true,
       },
+      {
+        id: 'async-vocal-studies',
+        name: 'Asynchronous Vocal Studies Course (Video & Feedback)',
+        durationMinutes: 10,
+        priceUsd: 50,
+        description:
+          'Ideal for singers in other time zones or with busy schedules—no fixed lesson time required. Record up to 10 minutes of a song excerpt or vocalizes, submit a YouTube, Google Drive (accessible without a password), or Vimeo link, pay $50 up front, and receive a thorough part-by-part breakdown and feedback from Alize within 48 hours.',
+        format: 'online',
+        teacherIds: ['alize'],
+        eligibleForPack5: false,
+        eligibleForRecurring: false,
+        isAsyncVideoCourse: true,
+        turnaroundHours: 48,
+        maxVideoMinutes: 10,
+        isActive: true,
+      },
     ],
     bookings: [
       {
@@ -473,6 +492,23 @@ function getInitialDatabase(): StudioDatabase {
     ],
     paymentSchedules: [],
     paymentTransactions: [],
+    promoCodes: [
+      {
+        code: 'HELCIMTEST',
+        enabled: true,
+        description: 'End-to-end payment test code — sets final checkout total to exactly $1.00 USD.',
+        fixedFinalPriceUsd: 1,
+        expiresAt: '2027-12-31T23:59:59.000Z',
+        maxRedemptions: 10,
+        redemptionCount: 0,
+        allowedEmails: ['alizesoprano@gmail.com', 'vocalmasteryvoicestudio@gmail.com'],
+        requireAuthorizedAccount: true,
+        singleUsePerCustomer: false,
+        redeemedByEmails: [],
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      },
+    ],
     notifications: [],
     bookingPolicies: { ...DEFAULT_BOOKING_POLICIES, reminderTimings: { ...DEFAULT_BOOKING_POLICIES.reminderTimings } },
     integrationConfig: {
@@ -721,12 +757,27 @@ export function loadDb(): StudioDatabase {
       });
     }
 
+    if (!parsed.services.some((s) => s.id === 'async-vocal-studies')) {
+      const asyncDef = defaults.services.find((d) => d.id === 'async-vocal-studies');
+      if (asyncDef) {
+        parsed.services.push(asyncDef);
+        migrated = true;
+      }
+    }
+
     if (!Array.isArray(parsed.paymentSchedules)) {
       parsed.paymentSchedules = [];
       migrated = true;
     }
     if (!Array.isArray(parsed.paymentTransactions)) {
       parsed.paymentTransactions = [];
+      migrated = true;
+    }
+    if (!Array.isArray(parsed.promoCodes)) {
+      parsed.promoCodes = defaults.promoCodes;
+      migrated = true;
+    } else if (!parsed.promoCodes.some((p) => p.code.toUpperCase() === 'HELCIMTEST')) {
+      parsed.promoCodes.push(...defaults.promoCodes);
       migrated = true;
     }
     if (!Array.isArray(parsed.notifications)) {

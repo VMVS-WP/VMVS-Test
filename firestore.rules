@@ -44,6 +44,13 @@ service cloud.firestore {
         (isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
     }
 
+    function isTeacherProfileOwner(teacherId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['teacher', 'owner', 'admin'] &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.teacherId == teacherId;
+    }
+
     // --- Validation Blueprints (Phase 4 / Pillar 2) ---
     function isValidAdminMarker(data, adminUid) {
       return data.keys().hasAll(['uid', 'email', 'grantedAt']) &&
@@ -92,17 +99,48 @@ service cloud.firestore {
     function isValidTeacherSchedule(data, teacherId) {
       return data.keys().hasAll(['teacherId', 'ownerUid', 'name', 'timeZone', 'isActive', 'updatedAt']) &&
         data.keys().hasOnly([
-          'teacherId', 'ownerUid', 'name', 'title', 'timeZone',
-          'isActive', 'teachesInPerson', 'updatedAt'
+          'teacherId', 'ownerUid', 'name', 'shortName', 'title', 'credentials',
+          'specialties', 'bio', 'imageUrl', 'timeZone', 'isActive', 'teachesInPerson',
+          'wizardCompleted', 'weeklyHours', 'breaks', 'timeOff', 'blockedSlots', 'updatedAt'
         ]) &&
         isValidId(data.teacherId) &&
         data.teacherId == teacherId &&
         isValidId(data.ownerUid) &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        (!('shortName' in data) || (data.shortName is string && data.shortName.size() <= 60)) &&
         (!('title' in data) || (data.title is string && data.title.size() <= 200)) &&
+        (!('credentials' in data) || (data.credentials is string && data.credentials.size() <= 300)) &&
+        (!('specialties' in data) || (
+          data.specialties is list &&
+          data.specialties.size() <= 15 &&
+          (data.specialties.size() == 0 || (data.specialties[0] is string && data.specialties[0].size() <= 120))
+        )) &&
+        (!('bio' in data) || (data.bio is string && data.bio.size() <= 2000)) &&
+        (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 500)) &&
         data.timeZone is string && data.timeZone.size() >= 3 && data.timeZone.size() <= 80 &&
         data.isActive is bool &&
         (!('teachesInPerson' in data) || data.teachesInPerson is bool) &&
+        (!('wizardCompleted' in data) || data.wizardCompleted is bool) &&
+        (!('weeklyHours' in data) || (
+          data.weeklyHours is list &&
+          data.weeklyHours.size() <= 7 &&
+          (data.weeklyHours.size() == 0 || data.weeklyHours[0] is map)
+        )) &&
+        (!('breaks' in data) || (
+          data.breaks is list &&
+          data.breaks.size() <= 50 &&
+          (data.breaks.size() == 0 || data.breaks[0] is map)
+        )) &&
+        (!('timeOff' in data) || (
+          data.timeOff is list &&
+          data.timeOff.size() <= 50 &&
+          (data.timeOff.size() == 0 || data.timeOff[0] is map)
+        )) &&
+        (!('blockedSlots' in data) || (
+          data.blockedSlots is list &&
+          data.blockedSlots.size() <= 200 &&
+          (data.blockedSlots.size() == 0 || data.blockedSlots[0] is map)
+        )) &&
         data.updatedAt is timestamp;
     }
 
@@ -209,7 +247,13 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         (
           isAdmin() ||
-          (isVerifiedUser() && isOwner(userId) && incoming().role == 'student')
+          (
+            isOwner(userId) &&
+            (
+              incoming().role == 'student' ||
+              (incoming().role == 'teacher' && 'teacherId' in incoming() && isValidId(incoming().teacherId))
+            )
+          )
         );
 
       allow update: if isSignedIn() &&
@@ -221,7 +265,6 @@ service cloud.firestore {
         (
           isAdmin() ||
           (
-            isVerifiedUser() &&
             isOwner(userId) &&
             incoming().role == existing().role &&
             incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
@@ -240,7 +283,7 @@ service cloud.firestore {
           isValidId(docId) &&
           isValidUserPrivateInfo(incoming(), userId) &&
           incoming().updatedAt == request.time &&
-          (isAdmin() || (isVerifiedUser() && isOwner(userId))) &&
+          (isAdmin() || isOwner(userId)) &&
           exists(/databases/$(database)/documents/users/$(userId));
 
         allow update: if isSignedIn() &&
@@ -252,7 +295,6 @@ service cloud.firestore {
           (
             isAdmin() ||
             (
-              isVerifiedUser() &&
               isOwner(userId) &&
               incoming().diff(existing()).affectedKeys().hasOnly([
                 'fullName', 'email', 'phone', 'street', 'unit',
@@ -270,10 +312,17 @@ service cloud.firestore {
       allow get: if isValidId(teacherId);
       allow list: if existing().isActive == true || isAdmin() || (isSignedIn() && existing().ownerUid == request.auth.uid);
 
-      allow create: if isAdmin() &&
+      allow create: if isSignedIn() &&
         isValidId(teacherId) &&
         isValidTeacherSchedule(incoming(), teacherId) &&
-        incoming().updatedAt == request.time;
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            incoming().ownerUid == request.auth.uid &&
+            isTeacherProfileOwner(teacherId)
+          )
+        );
 
       allow update: if isSignedIn() &&
         isValidId(teacherId) &&
@@ -284,9 +333,12 @@ service cloud.firestore {
         (
           isAdmin() ||
           (
-            isVerifiedUser() &&
             existing().ownerUid == request.auth.uid &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'title', 'timeZone', 'teachesInPerson', 'updatedAt'])
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'shortName', 'title', 'credentials', 'specialties',
+              'bio', 'imageUrl', 'timeZone', 'teachesInPerson',
+              'wizardCompleted', 'weeklyHours', 'breaks', 'timeOff', 'blockedSlots', 'updatedAt'
+            ])
           )
         );
 

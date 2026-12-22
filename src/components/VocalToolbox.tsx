@@ -17,6 +17,8 @@ import {
   VideoOff,
 } from 'lucide-react';
 import type { AuthUser, ToolboxVideoSubmission } from '../types.ts';
+import { ApiUnavailableError, safeFetchJson } from '../utils/apiClient.ts';
+import { isFirebaseSessionToken } from '../utils/firebaseAuthService.ts';
 import { AlwaysAStudentModal } from './AlwaysAStudentModal.tsx';
 import {
   detectVocalPitch,
@@ -231,11 +233,10 @@ export function VocalToolbox({
   }, [helcimConfigured]);
 
   useEffect(() => {
-    if (!authToken) return;
-    fetch('/api/toolbox/submissions', {
+    if (!authToken || isFirebaseSessionToken(authToken)) return;
+    safeFetchJson<{ submissions?: ToolboxVideoSubmission[] }>('/api/toolbox/submissions', {
       headers: { Authorization: `Bearer ${authToken}` },
     })
-      .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (d?.submissions) setSubmissions(d.submissions);
       })
@@ -243,9 +244,12 @@ export function VocalToolbox({
   }, [authToken]);
 
   useEffect(() => {
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
-    ws.onmessage = (ev) => {
+    if (!authToken || isFirebaseSessionToken(authToken)) return;
+    let ws: WebSocket | null = null;
+    try {
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
+      ws.onmessage = (ev) => {
       try {
         const msg = JSON.parse(ev.data);
         if (msg.type === 'toolbox:submission-updated' && msg.submission) {
@@ -258,11 +262,14 @@ export function VocalToolbox({
           }
         }
       } catch {
-        // ignore
-      }
-    };
-    return () => ws.close();
-  }, [latestSubmitted?.id]);
+          // ignore
+        }
+      };
+    } catch {
+      // ignore
+    }
+    return () => ws?.close();
+  }, [latestSubmitted?.id, authToken]);
 
   useEffect(() => {
     return () => {
@@ -608,13 +615,11 @@ export function VocalToolbox({
   };
 
   const confirmToolboxPayment = async (tokenToConfirm: string, helcimResponse?: unknown) => {
-    const res = await fetch('/api/toolbox/helcim/confirm', {
+    const data = await safeFetchJson<{ submission: ToolboxVideoSubmission }>('/api/toolbox/helcim/confirm', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ checkoutToken: tokenToConfirm, helcimResponse }),
     });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Could not confirm $15 critique checkout.');
 
     const created: ToolboxVideoSubmission = data.submission;
     setLatestSubmitted(created);
@@ -670,7 +675,10 @@ export function VocalToolbox({
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
       if (authToken) headers.Authorization = `Bearer ${authToken}`;
 
-      const res = await fetch('/api/toolbox/helcim/initialize', {
+      const data = await safeFetchJson<{
+        checkoutToken: string;
+        mode: 'helcim_live' | 'helcim_preview';
+      }>('/api/toolbox/helcim/initialize', {
         method: 'POST',
         headers,
         body: JSON.stringify({
@@ -685,8 +693,6 @@ export function VocalToolbox({
           durationSeconds: captureMode === 'record' && recSeconds > 0 ? recSeconds : undefined,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Could not initialize $15.00 Helcim checkout.');
 
       setCheckoutToken(data.checkoutToken);
       setCheckoutMode(data.mode);
@@ -695,7 +701,13 @@ export function VocalToolbox({
         window.appendHelcimPayModal(data.checkoutToken);
       }
     } catch (err) {
-      setSubmitError(err instanceof Error ? err.message : 'Unable to start payment.');
+      setSubmitError(
+        err instanceof ApiUnavailableError
+          ? 'Toolbox video critique checkout requires the Node API server (configure VITE_API_BASE_URL for static builds).'
+          : err instanceof Error
+          ? err.message
+          : 'Unable to start payment.'
+      );
     } finally {
       setProcessing(false);
     }
@@ -733,12 +745,13 @@ export function VocalToolbox({
             </div>
 
             <div className="lg:col-span-4 border border-[#DED3BE]/30 bg-[#09090B] p-5 space-y-2.5">
-              <p className="text-xs font-bold uppercase tracking-wider text-[#DED3BE]">
-                Online Vocal Platform · Coming in 2027
+              <p className="text-xs font-bold uppercase tracking-wider text-[#97ECFA]">
+                Login Only · $12.99/mo · Not Available Until March 2027
               </p>
               <p className="text-xs text-[#D4D4D8] leading-relaxed">
-                Our expanded multi-module self-paced curriculum, diction library, and full video coursework launch in
-                2027. Start practicing right here today or book live 1-on-1 coaching with Alize or Alan.
+                Self-Paced Singing Exercises are accessible by login with a <strong>$12.99/month subscription</strong>{' '}
+                and will not be available until <strong>March 2027</strong>. In the meantime, please book a live lesson
+                with Alize or Alan—or submit a video in our new $50 Asynchronous Vocal Studies Course!
               </p>
               <div className="pt-1 flex flex-wrap gap-2">
                 <button
@@ -746,7 +759,14 @@ export function VocalToolbox({
                   onClick={() => onOpenBooking()}
                   className="bg-[#97ECFA] hover:bg-[#7DE2F4] px-3.5 py-2 text-xs font-extrabold text-[#09090B] cursor-pointer"
                 >
-                  Book Live Lesson
+                  Book a Lesson Instead
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenBooking('async-vocal-studies')}
+                  className="border border-[#97ECFA]/60 px-3.5 py-2 text-xs font-bold text-[#97ECFA] hover:bg-[#97ECFA]/15 cursor-pointer"
+                >
+                  $50 Async Vocal Course
                 </button>
                 {!user && (
                   <button
@@ -762,21 +782,66 @@ export function VocalToolbox({
           </div>
         </div>
 
-        {/* Section 1: Self-Paced Singing Exercises */}
+        {/* Section 1: Self-Paced Singing Exercises (Login + $12.99/mo · March 2027 Gate) */}
         <section aria-labelledby="toolbox-exercises-heading" className="space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div>
               <p className="text-xs font-bold uppercase tracking-wider text-[#97ECFA]">
-                Step 1 · Guided Studio Warm-Ups &amp; Technique
+                Step 1 · Members-Only Self-Paced Library ($12.99/month · Launching March 2027)
               </p>
               <h2 id="toolbox-exercises-heading" className="font-display text-2xl sm:text-3xl font-extrabold text-white">
                 Self-Paced Singing Exercises
               </h2>
             </div>
-            <p className="font-mono text-xs text-[#DED3BE] tabular-nums">
-              Completed: {completedIds.length} / {TOOLBOX_EXERCISES.length} Exercises
-            </p>
+            {(user?.toolboxSubscribed || user?.role === 'teacher' || user?.role === 'owner' || user?.role === 'admin') && (
+              <p className="font-mono text-xs text-[#DED3BE] tabular-nums">
+                Completed: {completedIds.length} / {TOOLBOX_EXERCISES.length} Exercises
+              </p>
+            )}
           </div>
+
+          {!user || (!user.toolboxSubscribed && user.role === 'student') ? (
+            <div className="border border-[#97ECFA]/40 bg-[#121216] p-8 sm:p-10 text-center space-y-5">
+              <p className="font-mono text-xs font-bold uppercase tracking-widest text-[#97ECFA]">
+                Members Only · $12.99/Month Subscription
+              </p>
+              <h3 className="font-display text-2xl sm:text-3xl font-extrabold text-white max-w-xl mx-auto">
+                Not Available Until March 2027 — Book a Lesson Instead!
+              </h3>
+              <p className="text-sm text-[#D4D4D8] max-w-2xl mx-auto leading-relaxed">
+                Our Self-Paced Singing Exercises are accessible by <strong>login only</strong> with a{' '}
+                <strong>$12.99/month subscription</strong> and launch in <strong>March 2027</strong>. Ready to work on
+                your voice right now? Book a live 1-on-1 voice lesson with Alize or Alan, or enroll in our{' '}
+                <strong>$50 Asynchronous Vocal Studies Course</strong> (record up to 10 minutes and receive thorough
+                part-by-part feedback from Alize within 48 hours).
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => onOpenBooking()}
+                  className="bg-[#97ECFA] hover:bg-[#7DE2F4] px-6 py-3 text-sm font-extrabold text-[#09090B] cursor-pointer"
+                >
+                  Book a Lesson Instead
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenBooking('async-vocal-studies')}
+                  className="border border-[#97ECFA] bg-[#97ECFA]/15 hover:bg-[#97ECFA]/25 px-6 py-3 text-sm font-bold text-[#97ECFA] cursor-pointer"
+                >
+                  Book $50 Async Vocal Studies Course
+                </button>
+                {!user && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenAuth('student')}
+                    className="border border-white/25 hover:border-white px-6 py-3 text-sm font-bold text-white cursor-pointer"
+                  >
+                    Sign In / Create Account
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : (
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             {/* Left: Exercise Selector List */}
@@ -1057,6 +1122,7 @@ export function VocalToolbox({
               {micError && <p className="text-xs text-[#FCA5A5]">{micError}</p>}
             </div>
           </div>
+          )}
         </section>
 
         {/* Section 2: Submit Performance Video Clip ($15 Helcim, 24h Feedback from Alize) */}

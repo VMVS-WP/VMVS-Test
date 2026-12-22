@@ -25,6 +25,8 @@ import type {
 } from '../types.ts';
 import { playPianoNote } from '../utils/pianoAudio.ts';
 import { downloadLessonNotesPackage } from '../utils/lessonPackage.ts';
+import { safeFetchJson } from '../utils/apiClient.ts';
+import { isFirebaseSessionToken } from '../utils/firebaseAuthService.ts';
 import {
   createVirtualStudioBackgroundProcessor,
   type VirtualStudioProcessor,
@@ -127,26 +129,34 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
   const displayName = user?.displayName || 'Vocalist Guest';
 
   const loadArchive = async () => {
+    if (isFirebaseSessionToken(token)) return;
     try {
-      const res = await fetch(`/api/studio/room/${encodeURIComponent(roomId)}/archive`);
-      if (!res.ok) return;
-      const data = await res.json();
+      const data = await safeFetchJson<{ archive?: LessonArchive }>(
+        `/api/studio/room/${encodeURIComponent(roomId)}/archive`
+      );
       if (data.archive) {
         setArchive(data.archive);
-        setStudentDraftNotes((prev) => prev || data.archive.studentNotes || '');
+        setStudentDraftNotes((prev) => prev || data.archive?.studentNotes || '');
       }
     } catch {
-      // ignore initial archive error
+      // ignore initial archive error on static host or fresh room
     }
   };
 
   useEffect(() => {
-    fetch(`/api/studio/room/${encodeURIComponent(roomId)}`)
-      .then((r) => r.json())
-      .then(setRoomInfo)
-      .catch(() => {});
+    if (!isFirebaseSessionToken(token)) {
+      safeFetchJson<{
+        serviceName: string;
+        teacherName: string;
+        studentDisplay: string;
+        date: string;
+        startTime: string;
+      }>(`/api/studio/room/${encodeURIComponent(roomId)}`)
+        .then(setRoomInfo)
+        .catch(() => {});
+    }
     void loadArchive();
-  }, [roomId]);
+  }, [roomId, token]);
 
   useEffect(() => {
     if (isTeacher) {
@@ -248,94 +258,96 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
           }
         };
 
-        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-        const ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
-        wsRef.current = ws;
+        if (!isFirebaseSessionToken(token)) {
+          const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+          const ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
+          wsRef.current = ws;
 
-        pc.onicecandidate = (ev) => {
-          if (ev.candidate && ws.readyState === WebSocket.OPEN) {
-            ws.send(JSON.stringify({ type: 'ice-candidate', payload: ev.candidate }));
-          }
-        };
+          pc.onicecandidate = (ev) => {
+            if (ev.candidate && ws.readyState === WebSocket.OPEN) {
+              ws.send(JSON.stringify({ type: 'ice-candidate', payload: ev.candidate }));
+            }
+          };
 
-        ws.onopen = () => {
-          ws.send(
-            JSON.stringify({
-              type: 'join-room',
-              roomId,
-              displayName,
-              role: userRole,
-            })
-          );
-        };
+          ws.onopen = () => {
+            ws.send(
+              JSON.stringify({
+                type: 'join-room',
+                roomId,
+                displayName,
+                role: userRole,
+              })
+            );
+          };
 
-        ws.onmessage = async (ev) => {
-          const msg = JSON.parse(ev.data);
-          if (msg.type === 'peer-joined') {
-            setPeerName(msg.displayName || 'Participant');
-            const offer = await pc.createOffer();
-            await pc.setLocalDescription(offer);
-            ws.send(JSON.stringify({ type: 'offer', payload: offer }));
-          } else if (msg.type === 'offer') {
-            setPeerName(msg.sender || 'Participant');
-            await pc.setRemoteDescription(new RTCSessionDescription(msg.payload));
-            const answer = await pc.createAnswer();
-            await pc.setLocalDescription(answer);
-            ws.send(JSON.stringify({ type: 'answer', payload: answer }));
-          } else if (msg.type === 'answer') {
-            await pc.setRemoteDescription(new RTCSessionDescription(msg.payload));
-          } else if (msg.type === 'ice-candidate') {
-            try {
-              await pc.addIceCandidate(new RTCIceCandidate(msg.payload));
-            } catch {
-              // ignore late candidate
+          ws.onmessage = async (ev) => {
+            const msg = JSON.parse(ev.data);
+            if (msg.type === 'peer-joined') {
+              setPeerName(msg.displayName || 'Participant');
+              const offer = await pc.createOffer();
+              await pc.setLocalDescription(offer);
+              ws.send(JSON.stringify({ type: 'offer', payload: offer }));
+            } else if (msg.type === 'offer') {
+              setPeerName(msg.sender || 'Participant');
+              await pc.setRemoteDescription(new RTCSessionDescription(msg.payload));
+              const answer = await pc.createAnswer();
+              await pc.setLocalDescription(answer);
+              ws.send(JSON.stringify({ type: 'answer', payload: answer }));
+            } else if (msg.type === 'answer') {
+              await pc.setRemoteDescription(new RTCSessionDescription(msg.payload));
+            } else if (msg.type === 'ice-candidate') {
+              try {
+                await pc.addIceCandidate(new RTCIceCandidate(msg.payload));
+              } catch {
+                // ignore late candidate
+              }
+            } else if (msg.type === 'peer-left') {
+              setPeerConnected(false);
+              setPeerName('');
+            } else if (msg.type === 'studio-chat') {
+              const txt = String(msg.payload?.text || '');
+              setChatMessages((prev) => [
+                ...prev,
+                {
+                  sender: msg.sender || 'Participant',
+                  text: txt,
+                  time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                },
+              ]);
+            } else if (msg.type === 'piano-note') {
+              const midi = Number(msg.payload?.midi);
+              if (!Number.isNaN(midi)) {
+                playPianoNote(midi, 0.9, 0, 0.28);
+                setRemoteHighlightMidi(midi);
+                setTimeout(() => setRemoteHighlightMidi(null), 350);
+              }
+            } else if (msg.type === 'whiteboard-sync' && msg.payload) {
+              if (msg.payload.staffMode) setWbStaffMode(msg.payload.staffMode);
+              if (msg.payload.keySignature) setWbKeySignature(msg.payload.keySignature);
+              if (Array.isArray(msg.payload.items)) setWbItems(msg.payload.items);
+            } else if (msg.type === 'whiteboard-permission' && msg.payload) {
+              setStudentCanEditWb(Boolean(msg.payload.allowed));
+            } else if (msg.type === 'lesson:archive-updated' && msg.roomId === roomId && msg.archive) {
+              setArchive(msg.archive);
+            } else if (msg.type === 'lesson-remark' && msg.payload) {
+              void loadArchive();
+            } else if (msg.type === 'lesson-ended-invite') {
+              void loadArchive();
+              setEndLessonBanner(true);
+            } else if (msg.type === 'record-fallback-request' && isTeacher) {
+              setTeacherApprovalRequest({
+                from: msg.sender || 'Student',
+                reason: String(msg.payload?.reason || 'Student local computer unavailable for recording.'),
+              });
+            } else if (msg.type === 'record-fallback-response' && !isTeacher) {
+              if (msg.payload?.approved) {
+                setRecordingStatusMsg('Teacher approved and started local fallback recording on teacher computer.');
+              } else {
+                setRecordingStatusMsg('Teacher declined fallback local recording.');
+              }
             }
-          } else if (msg.type === 'peer-left') {
-            setPeerConnected(false);
-            setPeerName('');
-          } else if (msg.type === 'studio-chat') {
-            const txt = String(msg.payload?.text || '');
-            setChatMessages((prev) => [
-              ...prev,
-              {
-                sender: msg.sender || 'Participant',
-                text: txt,
-                time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-              },
-            ]);
-          } else if (msg.type === 'piano-note') {
-            const midi = Number(msg.payload?.midi);
-            if (!Number.isNaN(midi)) {
-              playPianoNote(midi, 0.9, 0, 0.28);
-              setRemoteHighlightMidi(midi);
-              setTimeout(() => setRemoteHighlightMidi(null), 350);
-            }
-          } else if (msg.type === 'whiteboard-sync' && msg.payload) {
-            if (msg.payload.staffMode) setWbStaffMode(msg.payload.staffMode);
-            if (msg.payload.keySignature) setWbKeySignature(msg.payload.keySignature);
-            if (Array.isArray(msg.payload.items)) setWbItems(msg.payload.items);
-          } else if (msg.type === 'whiteboard-permission' && msg.payload) {
-            setStudentCanEditWb(Boolean(msg.payload.allowed));
-          } else if (msg.type === 'lesson:archive-updated' && msg.roomId === roomId && msg.archive) {
-            setArchive(msg.archive);
-          } else if (msg.type === 'lesson-remark' && msg.payload) {
-            void loadArchive();
-          } else if (msg.type === 'lesson-ended-invite') {
-            void loadArchive();
-            setEndLessonBanner(true);
-          } else if (msg.type === 'record-fallback-request' && isTeacher) {
-            setTeacherApprovalRequest({
-              from: msg.sender || 'Student',
-              reason: String(msg.payload?.reason || 'Student local computer unavailable for recording.'),
-            });
-          } else if (msg.type === 'record-fallback-response' && !isTeacher) {
-            if (msg.payload?.approved) {
-              setRecordingStatusMsg('Teacher approved and started local fallback recording on teacher computer.');
-            } else {
-              setRecordingStatusMsg('Teacher declined fallback local recording.');
-            }
-          }
-        };
+          };
+        }
       } catch {
         setMediaError(
           'Camera/microphone permission is needed for live video lessons. You can still use the shared 88-key piano, music staff whiteboard, notes, and chat.'
@@ -471,14 +483,18 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
   };
 
   const handleSaveWhiteboardSnapshot = async (snapshot: WhiteboardSnapshot) => {
-    const res = await fetch(`/api/studio/room/${encodeURIComponent(roomId)}/archive/whiteboard`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ snapshot }),
-    });
-    if (res.ok) {
-      const data = await res.json();
+    try {
+      const data = await safeFetchJson<{ archive: LessonArchive }>(
+        `/api/studio/room/${encodeURIComponent(roomId)}/archive/whiteboard`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ snapshot }),
+        }
+      );
       setArchive(data.archive);
+    } catch {
+      // ignore on static host
     }
   };
 
@@ -619,7 +635,7 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
         }
       }
 
-      const res = await fetch('/api/ai/transcribe-lesson', {
+      const data = await safeFetchJson<{ archive: LessonArchive }>('/api/ai/transcribe-lesson', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -633,14 +649,9 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
           chatCues: chatMessages.map((c) => `${c.sender}: ${c.text}`),
         }),
       });
-      const data = await res.json();
-      if (!res.ok) {
-        setAiError(data.error || 'Could not generate AI meeting transcript & notes.');
-      } else {
-        setArchive(data.archive);
-      }
-    } catch {
-      setAiError('Network error while contacting AI lesson transcriber.');
+      setArchive(data.archive);
+    } catch (err) {
+      setAiError(err instanceof Error ? err.message : 'Could not generate AI meeting transcript & notes.');
     } finally {
       setIsAiProcessing(false);
     }
@@ -650,16 +661,18 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
     e.preventDefault();
     if (!remarkInput.trim() || !token) return;
     setRemarkStatus('');
-    const res = await fetch(`/api/studio/room/${encodeURIComponent(roomId)}/archive/remark`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ text: remarkInput.trim() }),
-    });
-    const data = await res.json();
-    if (res.ok) {
+    try {
+      const data = await safeFetchJson<{ archive: LessonArchive; remark?: unknown }>(
+        `/api/studio/room/${encodeURIComponent(roomId)}/archive/remark`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ text: remarkInput.trim() }),
+        }
+      );
       setArchive(data.archive);
       setRemarkInput('');
       setRemarkStatus('Added to Student Lesson Notes.');
@@ -667,8 +680,8 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
         wsRef.current.send(JSON.stringify({ type: 'lesson-remark', payload: data.remark }));
       }
       setTimeout(() => setRemarkStatus(''), 3000);
-    } else {
-      setRemarkStatus(data.error || 'Sign in as a teacher to push remarks.');
+    } catch (err) {
+      setRemarkStatus(err instanceof Error ? err.message : 'Sign in as a teacher to push remarks.');
     }
   };
 
@@ -677,19 +690,23 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
       setNotesSaveStatus('Sign in to save personal notes to your Student Portal.');
       return;
     }
-    const res = await fetch(`/api/studio/room/${encodeURIComponent(roomId)}/archive/student-notes`, {
-      method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ studentNotes: studentDraftNotes }),
-    });
-    if (res.ok) {
-      const data = await res.json();
+    try {
+      const data = await safeFetchJson<{ archive: LessonArchive }>(
+        `/api/studio/room/${encodeURIComponent(roomId)}/archive/student-notes`,
+        {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ studentNotes: studentDraftNotes }),
+        }
+      );
       setArchive(data.archive);
       setNotesSaveStatus('Saved to your Student Portal.');
       setTimeout(() => setNotesSaveStatus(''), 2500);
+    } catch (err) {
+      setNotesSaveStatus(err instanceof Error ? err.message : 'Could not save notes.');
     }
   };
 

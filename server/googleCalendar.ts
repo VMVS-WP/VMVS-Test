@@ -35,6 +35,50 @@ export function hasServerGoogleOAuthConfig(): boolean {
   return Boolean(process.env.GOOGLE_OAUTH_CLIENT_ID && process.env.GOOGLE_OAUTH_CLIENT_SECRET);
 }
 
+export const GOOGLE_CALENDAR_REQUIRED_SCOPES = [
+  'openid',
+  'https://www.googleapis.com/auth/userinfo.email',
+  'https://www.googleapis.com/auth/userinfo.profile',
+  'https://www.googleapis.com/auth/calendar.events',
+  'https://www.googleapis.com/auth/calendar.freebusy',
+  'https://www.googleapis.com/auth/calendar.readonly',
+];
+
+async function readGoogleErrorMessage(res: Response, fallback: string): Promise<string> {
+  try {
+    const text = await res.text();
+    if (!text) return `${fallback} (HTTP ${res.status})`;
+    const parsed = JSON.parse(text) as {
+      error?: { message?: string; status?: string; errors?: { reason?: string; message?: string }[] } | string;
+      error_description?: string;
+    };
+    if (typeof parsed.error === 'string') {
+      return `${parsed.error_description || parsed.error} (HTTP ${res.status})`;
+    }
+    const reason = parsed.error?.errors?.[0]?.reason;
+    const message = parsed.error?.message || parsed.error_description || fallback;
+    return `${message}${reason ? ` [${reason}]` : ''} (HTTP ${res.status})`;
+  } catch {
+    return `${fallback} (HTTP ${res.status})`;
+  }
+}
+
+async function fetchWithRetry(url: string, init: RequestInit, retries = 1): Promise<Response> {
+  let attempt = 0;
+  while (true) {
+    const res = await fetch(url, init);
+    if (
+      attempt < retries &&
+      (res.status === 429 || res.status === 500 || res.status === 502 || res.status === 503 || res.status === 504)
+    ) {
+      attempt += 1;
+      await new Promise((resolve) => setTimeout(resolve, 450 * attempt));
+      continue;
+    }
+    return res;
+  }
+}
+
 export function buildServerGoogleOAuthUrl(teacherId: string, redirectUri: string, state: string): string | null {
   const clientId = process.env.GOOGLE_OAUTH_CLIENT_ID;
   if (!clientId) return null;
@@ -44,15 +88,42 @@ export function buildServerGoogleOAuthUrl(teacherId: string, redirectUri: string
     response_type: 'code',
     access_type: 'offline',
     prompt: 'consent select_account',
-    scope: [
-      'https://www.googleapis.com/auth/calendar.events',
-      'https://www.googleapis.com/auth/calendar.readonly',
-      'https://www.googleapis.com/auth/calendar.freebusy',
-      'https://www.googleapis.com/auth/userinfo.email',
-    ].join(' '),
+    scope: GOOGLE_CALENDAR_REQUIRED_SCOPES.join(' '),
     state: `${teacherId}:${state}`,
   });
   return `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
+}
+
+/**
+ * Caches a short-lived client-side Google OAuth access token strictly server-side
+ * so subsequent bookings made within ~50 minutes can auto-push to Google Calendar.
+ * Never returned to any client response.
+ */
+export function cacheTeacherClientAccessToken(teacherId: string, accessToken: string, email?: string): void {
+  const trimmed = accessToken.trim();
+  if (!trimmed) return;
+  const db = loadDb();
+  const prev = db.googleOAuthTokens[teacherId] || {};
+  db.googleOAuthTokens[teacherId] = {
+    ...prev,
+    accessToken: trimmed,
+    expiresAt: Date.now() + 50 * 60 * 1000,
+    email: email || prev.email,
+  };
+  const teacher = db.teachers.find((t) => t.id === teacherId);
+  if (teacher) {
+    if (email) {
+      teacher.googleConnectedEmail = email;
+      teacher.calendarEmail = email;
+    }
+    if (teacher.googleCalendar) {
+      teacher.googleCalendar.connected = true;
+      if (email) teacher.googleCalendar.email = email;
+      teacher.googleCalendar.lastError = undefined;
+      teacher.googleCalendar.hasServerRefreshToken = Boolean(db.googleOAuthTokens[teacherId].refreshToken);
+    }
+  }
+  saveDb(db);
 }
 
 export async function exchangeGoogleAuthCodeForTeacher(params: {
@@ -190,11 +261,12 @@ export async function getValidTeacherGoogleAccessToken(
 }
 
 export async function fetchTeacherGoogleCalendars(accessToken: string): Promise<GoogleCalendarSummary[]> {
-  const res = await fetch('https://www.googleapis.com/calendar/v3/users/me/calendarList', {
+  const res = await fetchWithRetry('https://www.googleapis.com/calendar/v3/users/me/calendarList', {
     headers: { Authorization: `Bearer ${accessToken}` },
   });
   if (!res.ok) {
-    throw new Error(`Google Calendar list failed (HTTP ${res.status})`);
+    const detail = await readGoogleErrorMessage(res, 'Google Calendar list failed');
+    throw new Error(detail);
   }
   const data = (await res.json()) as {
     items?: {
@@ -297,6 +369,10 @@ export async function syncBookingMutationToGoogle(
     return { ok: false, error: errMsg };
   }
 
+  if (booking.isAsyncVideoCourse) {
+    return { ok: true };
+  }
+
   const calId = encodeURIComponent(teacher.googleCalendar.calendarId || 'primary');
 
   try {
@@ -304,7 +380,7 @@ export async function syncBookingMutationToGoogle(
       if (!booking.googleEventId) {
         return { ok: true };
       }
-      const delRes = await fetch(
+      const delRes = await fetchWithRetry(
         `https://www.googleapis.com/calendar/v3/calendars/${calId}/events/${encodeURIComponent(booking.googleEventId)}`,
         {
           method: 'DELETE',
@@ -312,33 +388,65 @@ export async function syncBookingMutationToGoogle(
         }
       );
       if (!delRes.ok && delRes.status !== 404 && delRes.status !== 410) {
-        throw new Error(`Google Calendar delete returned HTTP ${delRes.status}`);
+        const detail = await readGoogleErrorMessage(delRes, 'Google Calendar delete failed');
+        throw new Error(detail);
       }
+      booking.googleEventId = undefined;
       booking.googleSyncError = undefined;
       saveDb(db);
       return { ok: true };
     }
 
     const payload = buildGoogleEventPayload(booking, teacher);
-    const hasEventId = Boolean(booking.googleEventId);
-    const url = hasEventId
-      ? `https://www.googleapis.com/calendar/v3/calendars/${calId}/events/${encodeURIComponent(booking.googleEventId!)}`
-      : `https://www.googleapis.com/calendar/v3/calendars/${calId}/events`;
+    let res: Response;
 
-    const res = await fetch(url, {
-      method: hasEventId ? 'PATCH' : 'POST',
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(payload),
-    });
+    if (booking.googleEventId) {
+      res = await fetchWithRetry(
+        `https://www.googleapis.com/calendar/v3/calendars/${calId}/events/${encodeURIComponent(booking.googleEventId)}`,
+        {
+          method: 'PATCH',
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(payload),
+        }
+      );
+      // Event deleted manually inside Google Calendar — recreate it cleanly
+      if (res.status === 404 || res.status === 410) {
+        booking.googleEventId = undefined;
+        res = await fetchWithRetry(
+          `https://www.googleapis.com/calendar/v3/calendars/${calId}/events`,
+          {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${accessToken}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(payload),
+          }
+        );
+      }
+    } else {
+      res = await fetchWithRetry(
+        `https://www.googleapis.com/calendar/v3/calendars/${calId}/events`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(payload),
+        }
+      );
+    }
 
     if (!res.ok) {
       if (res.status === 401 || res.status === 403) {
         teacher.googleCalendar.syncStatus = 'expired';
       }
-      throw new Error(`Google Calendar API returned HTTP ${res.status}`);
+      const detail = await readGoogleErrorMessage(res, 'Google Calendar API failed');
+      throw new Error(detail);
     }
 
     const saved = (await res.json()) as { id: string };
@@ -416,6 +524,7 @@ export async function performTwoWayGoogleSync(
   ok: boolean;
   teacher: TeacherProfile;
   importedExternalCount: number;
+  importedBusyCount: number;
   movedBookingsCount: number;
   pushedBookingsCount: number;
   error?: string;
@@ -424,6 +533,10 @@ export async function performTwoWayGoogleSync(
   const teacher = db.teachers.find((t) => t.id === teacherId);
   if (!teacher) {
     throw new Error('Teacher not found.');
+  }
+
+  if (accessTokenOverride && accessTokenOverride.trim()) {
+    cacheTeacherClientAccessToken(teacherId, accessTokenOverride.trim(), preferredEmail);
   }
 
   const tz = normalizeTimeZone(teacher.timeZone);
@@ -438,6 +551,7 @@ export async function performTwoWayGoogleSync(
       ok: false,
       teacher,
       importedExternalCount: 0,
+      importedBusyCount: 0,
       movedBookingsCount: 0,
       pushedBookingsCount: 0,
       error: 'No active Google OAuth token available. Click Connect / Authorize Google Calendar first.',
@@ -503,7 +617,7 @@ export async function performTwoWayGoogleSync(
       }
       if (pageToken) params.set('pageToken', pageToken);
 
-      const res = await fetch(
+      const res = await fetchWithRetry(
         `https://www.googleapis.com/calendar/v3/calendars/${calId}/events?${params.toString()}`,
         { headers: { Authorization: `Bearer ${accessToken}` } }
       );
@@ -514,7 +628,8 @@ export async function performTwoWayGoogleSync(
         if (res.status === 401 || res.status === 403) {
           teacher.googleCalendar!.syncStatus = 'expired';
         }
-        throw new Error(`Google Calendar events sync failed (HTTP ${res.status})`);
+        const detail = await readGoogleErrorMessage(res, 'Google Calendar events sync failed');
+        throw new Error(detail);
       }
       const data = (await res.json()) as {
         items?: GoogleCalendarApiEvent[];
@@ -556,6 +671,12 @@ export async function performTwoWayGoogleSync(
         db.bookings.find((b) => b.googleEventId === ev.id && b.teacherId === teacher.id);
 
       if (mappedBooking) {
+        // Always ensure booking stores its linked Google event ID to prevent duplicates on future syncs
+        if (!mappedBooking.googleEventId && ev.id) {
+          mappedBooking.googleEventId = ev.id;
+          mappedBooking.googleCalendarId = teacher.googleCalendar.calendarId || 'primary';
+        }
+
         // Direction 2: Studio booking edited/moved inside Google Calendar
         if (ev.status === 'cancelled') {
           if (mappedBooking.status === 'confirmed') {
@@ -569,6 +690,7 @@ export async function performTwoWayGoogleSync(
               sched.updatedAt = mappedBooking.cancelledAt;
             }
           }
+          syncedMetaMap.delete(ev.id);
           continue;
         }
         if (ev.start?.dateTime && ev.end?.dateTime && mappedBooking.status === 'confirmed') {
@@ -577,6 +699,17 @@ export async function performTwoWayGoogleSync(
           if (!Number.isNaN(sDt.getTime()) && !Number.isNaN(eDt.getTime())) {
             const sParts = getZonedParts(sDt, tz);
             const eParts = getZonedParts(eDt, tz);
+            syncedMetaMap.set(ev.id, {
+              googleEventId: ev.id,
+              summary: ev.summary || `${mappedBooking.serviceName} — ${mappedBooking.studentDisplay}`,
+              date: sParts.dateStr,
+              startTime: sParts.timeStr,
+              endTime: eParts.timeStr,
+              status: 'confirmed',
+              isVmvsBooking: true,
+              vmvsBookingId: mappedBooking.id,
+              updatedAt: new Date().toISOString(),
+            });
             if (
               sParts.dateStr !== mappedBooking.date ||
               sParts.timeStr !== mappedBooking.startTime ||
@@ -586,6 +719,7 @@ export async function performTwoWayGoogleSync(
               mappedBooking.date = sParts.dateStr;
               mappedBooking.startTime = sParts.timeStr;
               mappedBooking.endTime = eParts.timeStr;
+              mappedBooking.durationMinutes = Math.max(15, Math.round((eDt.getTime() - sDt.getTime()) / 60000));
               mappedBooking.timeZone = tz;
               const archive = db.lessonArchives.find((a) => a.roomId === mappedBooking.roomId);
               if (archive) archive.date = sParts.dateStr;
@@ -650,12 +784,13 @@ export async function performTwoWayGoogleSync(
         b.teacherId === teacher.id &&
         b.status === 'confirmed' &&
         b.paymentStatus !== 'pending' &&
+        !b.isAsyncVideoCourse &&
         b.date >= todayStr &&
         !b.googleEventId
     );
     for (const bk of toPush) {
       const payload = buildGoogleEventPayload(bk, teacher);
-      const pushRes = await fetch(
+      const pushRes = await fetchWithRetry(
         `https://www.googleapis.com/calendar/v3/calendars/${calId}/events`,
         {
           method: 'POST',
@@ -672,6 +807,8 @@ export async function performTwoWayGoogleSync(
         bk.googleCalendarId = teacher.googleCalendar.calendarId;
         bk.googleSyncError = undefined;
         pushedBookingsCount += 1;
+      } else {
+        bk.googleSyncError = await readGoogleErrorMessage(pushRes, 'Calendar push failed');
       }
     }
 
@@ -686,6 +823,7 @@ export async function performTwoWayGoogleSync(
       ok: true,
       teacher,
       importedExternalCount: existingExternalBlocks.length,
+      importedBusyCount: existingExternalBlocks.length,
       movedBookingsCount,
       pushedBookingsCount,
     };
@@ -706,6 +844,7 @@ export async function performTwoWayGoogleSync(
       ok: false,
       teacher,
       importedExternalCount: 0,
+      importedBusyCount: 0,
       movedBookingsCount: 0,
       pushedBookingsCount: 0,
       error: msg,

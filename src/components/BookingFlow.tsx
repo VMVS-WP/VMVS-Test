@@ -13,6 +13,8 @@ import {
 } from 'lucide-react';
 import { DEFAULT_PUBLIC_SERVICES, DEFAULT_PUBLIC_TEACHERS } from '../data/defaultStudioData.ts';
 import type { AuthUser, BookingRecord, ServiceItem } from '../types.ts';
+import { ApiUnavailableError, safeFetchJson } from '../utils/apiClient.ts';
+import { firebaseSignInWithEmail } from '../utils/firebaseAuthService.ts';
 import type { PublicTeacher } from './PublicWebsite.tsx';
 import { AlwaysAStudentModal } from './AlwaysAStudentModal.tsx';
 
@@ -114,13 +116,36 @@ export function BookingFlow({
   const [cardExpYear, setCardExpYear] = useState('2029');
   const [cardholderName, setCardholderName] = useState('');
 
+  // Asynchronous Vocal Studies Course ($50 / 48h turnaround)
+  const [asyncVideoUrl, setAsyncVideoUrl] = useState('');
+  const [asyncFocusArea, setAsyncFocusArea] = useState('');
+
+  // Promo Code state
+  const [promoInput, setPromoInput] = useState('');
+  const [promoLoading, setPromoLoading] = useState(false);
+  const [promoError, setPromoError] = useState('');
+  const [appliedPromo, setAppliedPromo] = useState<{
+    code: string;
+    originalAmountUsd: number;
+    discountAmountUsd: number;
+    finalAmountUsd: number;
+    message: string;
+    isLiveCharge?: boolean;
+    environmentLabel?: string;
+  } | null>(null);
+
   const [checkoutState, setCheckoutState] = useState<{
     mode?: 'complimentary' | 'credit_redemption' | 'helcim_live' | 'helcim_preview';
     checkoutToken?: string;
+    originalAmountUsd?: number;
+    promoCode?: string;
+    discountAmountUsd?: number;
     amountUsd?: number;
     unitRateUsd?: number;
     bookingType?: 'a_la_carte' | 'pack_5' | 'recurring_weekly';
     requiresCardOnFile?: boolean;
+    isLiveCharge?: boolean;
+    paymentEnvironment?: 'production' | 'sandbox_preview';
     noShowFeeUsd?: number;
   }>({});
   const [processing, setProcessing] = useState(false);
@@ -135,12 +160,13 @@ export function BookingFlow({
     (t) => !selectedService || selectedService.teacherIds.includes(t.id)
   );
   const selectedTeacher = teacherList.find((t) => t.id === teacherId) || eligibleTeachers[0] || teacherList[0];
+  const isAsyncCourse = Boolean(selectedService?.isAsyncVideoCourse);
   const isConsult = selectedService?.id === 'consult-15' || selectedService?.priceUsd === 0;
-  const isConsultWithCard = Boolean(selectedService?.requiresCardOnFile) || isConsult;
-  const canBeDiscounted = Boolean(selectedService?.recurringPriceUsd && selectedService.priceUsd > 0);
-  const teacherAllowsInPerson = selectedTeacher?.teachesInPerson !== false;
+  const isConsultWithCard = Boolean(selectedService?.requiresCardOnFile);
+  const canBeDiscounted = !isAsyncCourse && Boolean(selectedService?.recurringPriceUsd && selectedService.priceUsd > 0);
+  const teacherAllowsInPerson = !isAsyncCourse && selectedTeacher?.teachesInPerson !== false;
   const effectiveFormat: 'online' | 'in-person' =
-    selectedService?.format === 'online' || !teacherAllowsInPerson ? 'online' : format;
+    isAsyncCourse || selectedService?.format === 'online' || !teacherAllowsInPerson ? 'online' : format;
 
   const matchingCredit = user?.prepaidCredits?.find(
     (c) => c.remainingCount > 0 && c.serviceId === selectedService?.id && c.format === effectiveFormat
@@ -185,19 +211,24 @@ export function BookingFlow({
     : effectiveBookingType === 'pack_5'
     ? totalPackPrice
     : singleUnitRate;
+  const effectiveFinalDue = appliedPromo && !isUsingCredit && !requiresCardVerify
+    ? appliedPromo.finalAmountUsd
+    : totalDueNow;
 
   useEffect(() => {
     if (selectedService && !selectedService.teacherIds.includes(teacherId) && eligibleTeachers[0]) {
       setTeacherId(eligibleTeachers[0].id);
     }
-    if (selectedService?.format === 'online') {
+    if (selectedService?.format === 'online' || selectedService?.isAsyncVideoCourse) {
       setFormat('online');
     }
-    if (selectedService?.priceUsd === 0) {
+    if (selectedService?.priceUsd === 0 || selectedService?.isAsyncVideoCourse) {
       setBookingType('a_la_carte');
     }
     setSelectedCreditId('');
     setExtraSlots([]);
+    setAppliedPromo(null);
+    setPromoError('');
   }, [serviceId]);
 
   useEffect(() => {
@@ -209,7 +240,9 @@ export function BookingFlow({
 
   useEffect(() => {
     setSelectedCreditId('');
-  }, [effectiveFormat]);
+    setAppliedPromo(null);
+    setPromoError('');
+  }, [effectiveFormat, bookingType]);
 
   useEffect(() => {
     if (user) {
@@ -225,36 +258,79 @@ export function BookingFlow({
     }
   }, [user]);
 
+  const computeFallbackSlotsFromTeacher = (
+    teacherObj: PublicTeacher | undefined,
+    dateStr: string,
+    durationMin: number
+  ): string[] => {
+    const hours = teacherObj?.weeklyHours;
+    if (!Array.isArray(hours) || hours.length === 0) return [];
+    const [y, m, d] = dateStr.split('-').map(Number);
+    if (!y || !m || !d) return [];
+    const dayIdx = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+    const dayRule = hours.find((h) => h.dayIndex === dayIdx);
+    if (!dayRule || !dayRule.enabled) return [];
+    const periods =
+      Array.isArray(dayRule.periods) && dayRule.periods.length > 0
+        ? dayRule.periods
+        : [{ id: 'p0', startTime: dayRule.startTime, endTime: dayRule.endTime }];
+    const toMins = (hhmm: string) => {
+      const [hh, mm] = hhmm.split(':').map(Number);
+      return (hh || 0) * 60 + (mm || 0);
+    };
+    const out: string[] = [];
+    for (const p of periods) {
+      const start = toMins(p.startTime);
+      const end = toMins(p.endTime);
+      for (let t = start; t + durationMin <= end; t += 30) {
+        out.push(`${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`);
+      }
+    }
+    return out;
+  };
+
   useEffect(() => {
     if (!selectedTeacher || !selectedService || !selectedDate) return;
     setSlotsLoading(true);
     setSelectedTime('');
-    fetch(
+    safeFetchJson<{ slots?: string[] }>(
       `/api/availability?teacherId=${encodeURIComponent(selectedTeacher.id)}&date=${encodeURIComponent(
         selectedDate
       )}&duration=${selectedService.durationMinutes}`
     )
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
       .then((data) => {
         setSlots(Array.isArray(data.slots) ? data.slots : []);
       })
-      .catch(() => setSlots([]))
+      .catch((err) => {
+        if (err instanceof ApiUnavailableError) {
+          setSlots(computeFallbackSlotsFromTeacher(selectedTeacher, selectedDate, selectedService.durationMinutes));
+        } else {
+          setSlots([]);
+        }
+      })
       .finally(() => setSlotsLoading(false));
   }, [selectedTeacher?.id, selectedService?.durationMinutes, selectedDate]);
 
   useEffect(() => {
     if (!selectedTeacher || !selectedService || !extraPickerDate || effectiveBookingType !== 'pack_5' || isUsingCredit) return;
     setExtraPickerLoading(true);
-    fetch(
+    safeFetchJson<{ slots?: string[] }>(
       `/api/availability?teacherId=${encodeURIComponent(selectedTeacher.id)}&date=${encodeURIComponent(
         extraPickerDate
       )}&duration=${selectedService.durationMinutes}`
     )
-      .then((r) => r.json())
       .then((data) => {
         setExtraPickerSlots(Array.isArray(data.slots) ? data.slots : []);
       })
-      .catch(() => setExtraPickerSlots([]))
+      .catch((err) => {
+        if (err instanceof ApiUnavailableError) {
+          setExtraPickerSlots(
+            computeFallbackSlotsFromTeacher(selectedTeacher, extraPickerDate, selectedService.durationMinutes)
+          );
+        } else {
+          setExtraPickerSlots([]);
+        }
+      })
       .finally(() => setExtraPickerLoading(false));
   }, [selectedTeacher?.id, selectedService?.durationMinutes, extraPickerDate, effectiveBookingType, isUsingCredit]);
 
@@ -279,13 +355,17 @@ export function BookingFlow({
       cardholderName: string;
     }
   ) => {
-    const res = await fetch('/api/payments/helcim/confirm', {
+    const data = await safeFetchJson<{
+      booking: BookingRecord;
+      recurringBookings?: BookingRecord[];
+      creditsGranted?: number;
+      token?: string;
+      user?: AuthUser;
+    }>('/api/payments/helcim/confirm', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ checkoutToken, helcimResponse, savedCardInput }),
     });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Booking confirmation failed.');
     setConfirmedBooking(data.booking);
     setConfirmedList(Array.isArray(data.recurringBookings) ? data.recurringBookings : [data.booking]);
     setConfirmedCreditsGranted(Number(data.creditsGranted || 0));
@@ -323,26 +403,37 @@ export function BookingFlow({
     setError('');
     setInlineLoginBusy(true);
     try {
-      const res = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: inlineLoginEmail, password: inlineLoginPassword }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Sign in failed.');
-      if (data.token && data.user && onAuthenticatedFromBooking) {
-        onAuthenticatedFromBooking(data.token, data.user);
+      let tokenVal: string | undefined;
+      let loggedUser: AuthUser | undefined;
+      try {
+        const data = await safeFetchJson<{ token: string; user: AuthUser }>('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: inlineLoginEmail, password: inlineLoginPassword }),
+        });
+        tokenVal = data.token;
+        loggedUser = data.user;
+      } catch (err) {
+        if (!(err instanceof ApiUnavailableError)) throw err;
+        const fbSession = await firebaseSignInWithEmail(inlineLoginEmail, inlineLoginPassword);
+        tokenVal = fbSession.token;
+        loggedUser = fbSession.user;
       }
-      setStudentName(data.user.displayName || `${data.user.firstName} ${data.user.lastName || ''}`.trim());
-      setStudentEmail(data.user.email || '');
-      if (data.user.phone) setStudentPhone(data.user.phone);
-      if (data.user.address) {
-        setStreet(data.user.address.street || '');
-        setUnit(data.user.address.unit || '');
-        setCity(data.user.address.city || '');
-        setStateCode(data.user.address.state || '');
-        setPostalCode(data.user.address.postalCode || '');
-        setCountry(data.user.address.country || 'United States');
+      if (tokenVal && loggedUser && onAuthenticatedFromBooking) {
+        onAuthenticatedFromBooking(tokenVal, loggedUser);
+      }
+      if (loggedUser) {
+        setStudentName(loggedUser.displayName || `${loggedUser.firstName} ${loggedUser.lastName || ''}`.trim());
+        setStudentEmail(loggedUser.email || '');
+        if (loggedUser.phone) setStudentPhone(loggedUser.phone);
+        if (loggedUser.address) {
+          setStreet(loggedUser.address.street || '');
+          setUnit(loggedUser.address.unit || '');
+          setCity(loggedUser.address.city || '');
+          setStateCode(loggedUser.address.state || '');
+          setPostalCode(loggedUser.address.postalCode || '');
+          setCountry(loggedUser.address.country || 'United States');
+        }
       }
       setShowInlineLogin(false);
     } catch (err) {
@@ -352,9 +443,64 @@ export function BookingFlow({
     }
   };
 
+  const handleApplyPromoCode = async () => {
+    const clean = promoInput.trim().toUpperCase();
+    setPromoError('');
+    if (!clean) {
+      setAppliedPromo(null);
+      setPromoError('Enter a promo code first.');
+      return;
+    }
+    setPromoLoading(true);
+    try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (authToken) headers.Authorization = `Bearer ${authToken}`;
+      const data = await safeFetchJson<{
+        valid: boolean;
+        code?: string;
+        originalAmountUsd: number;
+        discountAmountUsd: number;
+        finalAmountUsd: number;
+        message: string;
+        isLiveCharge?: boolean;
+        environmentLabel?: string;
+      }>('/api/promo-codes/validate', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          code: clean,
+          serviceId: selectedService.id,
+          format: effectiveFormat,
+          bookingType: effectiveBookingType,
+          email: studentEmail || user?.email || '',
+        }),
+      });
+      setAppliedPromo({
+        code: data.code || clean,
+        originalAmountUsd: data.originalAmountUsd,
+        discountAmountUsd: data.discountAmountUsd,
+        finalAmountUsd: data.finalAmountUsd,
+        message: data.message,
+        isLiveCharge: data.isLiveCharge,
+        environmentLabel: data.environmentLabel,
+      });
+      // Reset any prior checkout session so Helcim re-initializes with the new total
+      setCheckoutState({});
+    } catch (err) {
+      setAppliedPromo(null);
+      setPromoError(err instanceof Error ? err.message : 'Promo code could not be applied.');
+    } finally {
+      setPromoLoading(false);
+    }
+  };
+
   const handleInitializePayment = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    if (isAsyncCourse && !asyncVideoUrl.trim()) {
+      setError('Please enter your YouTube, Google Drive (accessible without a password), or Vimeo video link.');
+      return;
+    }
     if ((effectiveBookingType === 'recurring_weekly' || isConsultWithCard) && !recurringConsentAccepted) {
       setError('Please check the authorization box to save your card in Helcim and confirm the 24-hour billing policy.');
       return;
@@ -365,12 +511,23 @@ export function BookingFlow({
       if (authToken) headers.Authorization = `Bearer ${authToken}`;
 
       const hasAddress = Boolean(street.trim() && city.trim() && stateCode.trim() && postalCode.trim());
-      const res = await fetch('/api/payments/helcim/initialize', {
+      const data = await safeFetchJson<{
+        checkoutToken: string;
+        mode: 'helcim_live' | 'helcim_preview' | 'complimentary' | 'credit_redemption';
+        originalAmountUsd?: number;
+        promoCode?: string;
+        discountAmountUsd?: number;
+        amountUsd: number;
+        isLiveCharge?: boolean;
+        paymentEnvironment?: 'production' | 'sandbox_preview';
+        summary: string;
+        cardOnFileOnly: boolean;
+      }>('/api/payments/helcim/initialize', {
         method: 'POST',
         headers,
         body: JSON.stringify({
           serviceId: selectedService.id,
-          teacherId: selectedTeacher.id,
+          teacherId: isAsyncCourse ? 'alize' : selectedTeacher.id,
           studentName,
           studentEmail,
           studentPhone,
@@ -380,17 +537,18 @@ export function BookingFlow({
             : undefined,
           recurringConsentAccepted,
           format: effectiveFormat,
-          date: selectedDate,
-          startTime: selectedTime,
-          extraSlots: effectiveBookingType === 'pack_5' && !isUsingCredit ? extraSlots : undefined,
-          useCreditId: isUsingCredit ? selectedCreditId : undefined,
+          date: isAsyncCourse ? new Date().toISOString().slice(0, 10) : selectedDate,
+          startTime: isAsyncCourse ? '00:00' : selectedTime,
+          extraSlots: !isAsyncCourse && effectiveBookingType === 'pack_5' && !isUsingCredit ? extraSlots : undefined,
+          useCreditId: !isAsyncCourse && isUsingCredit ? selectedCreditId : undefined,
           notes,
-          bookingType: effectiveBookingType,
-          isRecurring: effectiveBookingType === 'recurring_weekly',
+          bookingType: isAsyncCourse ? 'a_la_carte' : effectiveBookingType,
+          isRecurring: !isAsyncCourse && effectiveBookingType === 'recurring_weekly',
+          promoCode: appliedPromo?.code || undefined,
+          asyncVideoUrl: isAsyncCourse ? asyncVideoUrl.trim() : undefined,
+          asyncFocusArea: isAsyncCourse ? asyncFocusArea.trim() : undefined,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Could not start Helcim checkout.');
 
       if (data.mode === 'complimentary' || data.mode === 'credit_redemption') {
         await confirmBookingOnServer(data.checkoutToken);
@@ -403,7 +561,13 @@ export function BookingFlow({
         window.appendHelcimPayModal(data.checkoutToken);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Checkout error.');
+      setError(
+        err instanceof ApiUnavailableError
+          ? 'Live Helcim booking checkout requires the backend API server (configure VITE_API_BASE_URL for static builds).'
+          : err instanceof Error
+          ? err.message
+          : 'Checkout error.'
+      );
     } finally {
       setProcessing(false);
     }
@@ -492,17 +656,27 @@ export function BookingFlow({
                           <div>
                             <p className="font-bold text-sm text-white">{srv.name}</p>
                             <p className="text-xs text-[#A1A1AA] mt-0.5">
-                              {srv.durationMinutes} min ·{' '}
-                              {srv.id === 'consult-15'
-                                ? 'Online with Founder Alize · Card on File Mandatory'
+                              {srv.isAsyncVideoCourse
+                                ? 'Up to 10-min Video Link (YouTube, Google Drive, or Vimeo) · 48h Feedback from Alize'
+                                : srv.id === 'consult-15'
+                                ? 'Online · Alize or Associate Voice Teacher · No Card Required'
                                 : srv.format === 'both'
-                                ? 'In-Person (Alize) or Online Studio (Alize & Alan)'
-                                : 'Online Studio'}
+                                ? `${srv.durationMinutes} min · In-Person (Alize) or Online Studio (Alize & Alan)`
+                                : `${srv.durationMinutes} min · Online Studio`}
                             </p>
                           </div>
                           <div className="text-right shrink-0">
                             {srv.priceUsd === 0 ? (
                               <p className="font-mono text-base font-bold text-white tabular-nums">Free</p>
+                            ) : srv.isAsyncVideoCourse ? (
+                              <>
+                                <p className="font-mono text-sm font-bold text-[#97ECFA] tabular-nums">
+                                  ${srv.priceUsd}.00 Upfront
+                                </p>
+                                <p className="text-[11px] text-[#DED3BE] font-mono">
+                                  No fixed time · 48h critique
+                                </p>
+                              </>
                             ) : (
                               <>
                                 <p className="font-mono text-sm font-bold text-white tabular-nums">
@@ -521,12 +695,67 @@ export function BookingFlow({
                     })}
                   </div>
 
-                  {isConsultWithCard && (
+                  {isAsyncCourse && (
+                    <div className="mb-6 border border-[#97ECFA]/50 bg-[#09090B] p-5 space-y-4">
+                      <div className="space-y-1">
+                        <p className="text-xs font-bold uppercase tracking-wider text-[#97ECFA]">
+                          Asynchronous Vocal Studies Course · $50.00
+                        </p>
+                        <p className="text-xs text-[#DED3BE] leading-relaxed">
+                          Record up to <strong>10 minutes</strong> of a song excerpt or vocalizes on your schedule—ideal
+                          if you live in another time zone or have a busy calendar. Paste your{' '}
+                          <strong>YouTube</strong>, <strong>Google Drive (accessible without a password)</strong>, or{' '}
+                          <strong>Vimeo</strong> link below. Alize will send thorough part-by-part feedback within{' '}
+                          <strong>48 hours</strong>.
+                        </p>
+                      </div>
+                      <div className="space-y-3 text-sm">
+                        <div>
+                          <label className="block text-xs font-bold text-[#D4D4D8] mb-1">
+                            Song Excerpt / Vocalizes Title &amp; Focus Area *
+                          </label>
+                          <input
+                            required
+                            value={asyncFocusArea}
+                            onChange={(e) => setAsyncFocusArea(e.target.value)}
+                            placeholder="e.g., 'Defying Gravity' bridge + breath support / Bb3–F5 mix"
+                            className="w-full border border-white/20 bg-[#121216] px-3 py-2 text-white focus:border-[#97ECFA] focus:outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold text-[#D4D4D8] mb-1">
+                            Video Link (YouTube, Google Drive without password, or Vimeo) *
+                          </label>
+                          <input
+                            required
+                            type="url"
+                            value={asyncVideoUrl}
+                            onChange={(e) => setAsyncVideoUrl(e.target.value)}
+                            placeholder="https://youtu.be/... or https://drive.google.com/file/d/... or https://vimeo.com/..."
+                            className="w-full border border-white/20 bg-[#121216] px-3 py-2 font-mono text-xs text-white focus:border-[#97ECFA] focus:outline-none"
+                          />
+                          <p className="text-[11px] text-[#A1A1AA] mt-1">
+                            Google Drive tip: Set sharing to &ldquo;Anyone with the link can view&rdquo; so no password is
+                            needed.
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {isConsult && (
                     <div className="mb-6 border border-[#97ECFA]/40 bg-[#09090B] p-4 text-xs text-[#DED3BE] leading-relaxed">
-                      <strong className="text-[#97ECFA]">New-Student 15-Minute Consultation:</strong> Always held online
-                      with Founder Alize Francheska Rozsnyai, who assesses your goals and helps pair you with the
-                      best-fit teacher. A card on file is mandatory ($0.00 to attend; $5.00 fee for no-shows or
-                      cancellations with less than 24 hours&rsquo; notice).
+                      <strong className="text-[#97ECFA]">New-Student 15-Minute Consultation:</strong> For brand-new
+                      students: meet with Founder Alize Rozsnyai, or an Associate Voice Teacher of your choosing to
+                      discuss new lessons. For advice on which teacher may be the best fit, email Alize at{' '}
+                      <a
+                        href="mailto:Alize@VocalMasteryVoiceStudio.com"
+                        className="text-[#97ECFA] underline underline-offset-2"
+                      >
+                        Alize@VocalMasteryVoiceStudio.com
+                      </a>
+                      , or schedule your consultation with her directly. Cancellations or reschedules of the
+                      consultation require 24-hour advance notice.
                     </div>
                   )}
 
@@ -684,11 +913,29 @@ export function BookingFlow({
 
                   <button
                     type="button"
-                    onClick={() => setStep(2)}
+                    onClick={() => {
+                      setError('');
+                      if (isAsyncCourse) {
+                        if (!asyncFocusArea.trim() || !asyncVideoUrl.trim()) {
+                          setError('Please enter your repertoire/focus title and your YouTube, Google Drive, or Vimeo video link.');
+                          return;
+                        }
+                        setTeacherId('alize');
+                        setFormat('online');
+                        setStep(4);
+                        return;
+                      }
+                      setStep(2);
+                    }}
                     className="bg-[#97ECFA] px-6 py-2.5 text-sm font-extrabold text-[#09090B] hover:bg-[#75E2F5] cursor-pointer"
                   >
-                    Continue to Teacher Selection
+                    {isAsyncCourse ? 'Continue to Checkout ($50.00)' : 'Continue to Teacher Selection'}
                   </button>
+                  {isAsyncCourse && error && (
+                    <p className="mt-3 text-xs text-[#FCA5A5] bg-[#7F1D1D]/30 border border-[#DC2626]/40 p-2.5">
+                      {error}
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -699,8 +946,8 @@ export function BookingFlow({
                   </h2>
                   {isConsult && (
                     <p className="text-xs text-[#97ECFA] mb-4">
-                      All 15-minute new-student consultations take place online with Founder Alize Francheska
-                      Rozsnyai, who assigns the best teacher fit for your goals.
+                      Meet online with Founder Alize Rozsnyai, or an Associate Voice Teacher of your choosing to
+                      discuss new lessons.
                     </p>
                   )}
 
@@ -1001,13 +1248,23 @@ export function BookingFlow({
                     {isUsingCredit
                       ? 'Confirm Booking Using Prepaid 5-Pack Credit'
                       : isConsultWithCard
-                      ? 'New-Student Consultation & Mandatory Card on File'
+                      ? 'New-Student Consultation & Card on File'
+                      : isConsult
+                      ? 'Confirm Complimentary 15-Minute Consultation'
                       : effectiveBookingType === 'recurring_weekly'
                       ? 'Weekly Student Registration & Helcim Card Setup'
                       : effectiveBookingType === 'pack_5'
                       ? '5-Lesson Flexible Pack Checkout (Pay Upfront)'
                       : 'Student Information & Helcim Pre-Payment'}
                   </h2>
+
+                  {isConsult && !isConsultWithCard && (
+                    <p className="text-xs text-[#DED3BE] mb-5">
+                      For brand-new students: meet with Founder Alize Rozsnyai, or an Associate Voice Teacher of your
+                      choosing to discuss new lessons. No card on file is required. Cancellations or reschedules of the
+                      consultation require 24-hour advance notice.
+                    </p>
+                  )}
 
                   {isConsultWithCard && (
                     <p className="text-xs text-[#DED3BE] mb-5">
@@ -1355,25 +1612,101 @@ export function BookingFlow({
                           />
                         </div>
 
+                        {/* Promo Code Box (paid bookings only) */}
+                        {!isConsult && !isUsingCredit && !requiresCardVerify && totalDueNow > 0 && (
+                          <div className="border border-white/15 bg-[#09090B] p-4 space-y-2.5 text-xs">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <label htmlFor="promo-code-input" className="font-bold text-[#97ECFA]">
+                                Promo Code
+                              </label>
+                              <span
+                                className={`font-mono text-[10px] font-bold px-2 py-0.5 border ${
+                                  helcimConfigured
+                                    ? 'border-[#4ADE80]/60 text-[#4ADE80] bg-[#14532D]/30'
+                                    : 'border-[#DED3BE]/50 text-[#DED3BE] bg-[#27272A]/60'
+                                }`}
+                              >
+                                {helcimConfigured
+                                  ? 'LIVE HELCIM CHECKOUT'
+                                  : 'SANDBOX PREVIEW · NO REAL CHARGE'}
+                              </span>
+                            </div>
+                            <div className="flex gap-2">
+                              <input
+                                id="promo-code-input"
+                                type="text"
+                                value={promoInput}
+                                onChange={(e) => {
+                                  setPromoInput(e.target.value.toUpperCase());
+                                  if (promoError) setPromoError('');
+                                }}
+                                placeholder="Enter promo code (e.g., HELCIMTEST)"
+                                className="flex-1 border border-white/20 bg-[#121216] px-3 py-2 font-mono uppercase text-white focus:border-[#97ECFA] focus:outline-none"
+                              />
+                              <button
+                                type="button"
+                                disabled={promoLoading}
+                                onClick={() => void handleApplyPromoCode()}
+                                className="border border-[#97ECFA] bg-[#97ECFA]/15 px-4 py-2 font-bold text-[#97ECFA] hover:bg-[#97ECFA]/25 disabled:opacity-50 cursor-pointer shrink-0"
+                              >
+                                {promoLoading ? 'Checking...' : 'Apply'}
+                              </button>
+                              {appliedPromo && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setAppliedPromo(null);
+                                    setPromoInput('');
+                                    setPromoError('');
+                                    setCheckoutState({});
+                                  }}
+                                  className="border border-white/20 px-3 py-2 text-[#A1A1AA] hover:text-white cursor-pointer"
+                                >
+                                  Remove
+                                </button>
+                              )}
+                            </div>
+                            {promoError && <p className="text-[#FCA5A5]">{promoError}</p>}
+                            {appliedPromo && (
+                              <div className="border border-[#4ADE80]/40 bg-[#14532D]/20 p-2.5 space-y-1 text-[#D4D4D8]">
+                                <p className="font-bold text-[#4ADE80]">{appliedPromo.message}</p>
+                                <p className="font-mono text-[11px]">
+                                  Original: ${appliedPromo.originalAmountUsd.toFixed(2)} · Discount: −$
+                                  {appliedPromo.discountAmountUsd.toFixed(2)} · Final Due: $
+                                  {appliedPromo.finalAmountUsd.toFixed(2)} USD
+                                </p>
+                              </div>
+                            )}
+                          </div>
+                        )}
+
                         <div className="border border-white/15 bg-[#09090B] p-4 flex items-start gap-3 text-xs text-[#D4D4D8]">
                           <ShieldCheck className="w-4 h-4 text-[#97ECFA] shrink-0 mt-0.5" />
                           <div className="space-y-2">
                             <p className="font-bold text-white">
-                              {isUsingCredit
+                              {isAsyncCourse
+                                ? `Asynchronous Vocal Studies Course · $${effectiveFinalDue.toFixed(2)} Upfront (48h Feedback)`
+                                : isUsingCredit
                                 ? 'Redeeming 1 Prepaid 5-Lesson Pack Credit ($0.00 Due)'
                                 : isConsultWithCard
                                 ? 'Mandatory Card on File · $0.00 Consultation ($5.00 No-Show / <24h Fee)'
+                                : isConsult
+                                ? 'Complimentary 15-Minute Consultation · No Card Required'
                                 : effectiveBookingType === 'recurring_weekly'
                                 ? 'Helcim Card Verification · Exact 24-Hour Per-Appointment Billing'
                                 : effectiveBookingType === 'pack_5'
-                                ? `5-Lesson Upfront Helcim Pre-Payment ($${discountedUnitRate}/lesson × 5 = $${totalPackPrice})`
+                                ? `5-Lesson Upfront Helcim Pre-Payment ($${discountedUnitRate}/lesson × 5 = $${effectiveFinalDue.toFixed(2)})`
                                 : 'Secured by Helcim Credit Card Pre-Payment'}
                             </p>
                             <p className="text-[#A1A1AA] leading-relaxed">
-                              {isUsingCredit
+                              {isAsyncCourse
+                                ? 'Your video link (up to 10 minutes) is sent directly to Alize for thorough part-by-part coaching feedback within 48 hours.'
+                                : isUsingCredit
                                 ? 'This session deducts 1 credit from your existing 5-lesson pack balance with zero charge.'
                                 : isConsultWithCard
                                 ? 'Your card is verified in Helcim with $0.00 charged today. A $5.00 cancellation fee applies only for a no-show or cancellation with less than 24 hours’ notice.'
+                                : isConsult
+                                ? 'No credit card is required to reserve your consultation. Cancellations or reschedules of the consultation require 24-hour advance notice.'
                                 : effectiveBookingType === 'recurring_weekly'
                                 ? `Nothing is charged today. Each weekly lesson bills automatically to your saved Helcim card exactly 24 hours before that appointment starts. Cancel or reschedule free more than 24 hours ahead.`
                                 : effectiveBookingType === 'pack_5'
@@ -1408,7 +1741,7 @@ export function BookingFlow({
                         <div className="flex items-center gap-3 pt-2">
                           <button
                             type="button"
-                            onClick={() => setStep(3)}
+                            onClick={() => setStep(isAsyncCourse ? 1 : 3)}
                             className="border border-white/20 px-4 py-2.5 text-sm text-[#D4D4D8] cursor-pointer"
                           >
                             Back
@@ -1419,16 +1752,22 @@ export function BookingFlow({
                             className="bg-[#97ECFA] px-6 py-2.5 text-sm font-extrabold text-[#09090B] hover:bg-[#75E2F5] disabled:opacity-50 cursor-pointer"
                           >
                             {processing
-                              ? 'Connecting to Helcim...'
+                              ? isConsult && !isConsultWithCard
+                                ? 'Confirming Consultation...'
+                                : 'Connecting to Helcim...'
+                              : isAsyncCourse
+                              ? `Submit & Pay $${effectiveFinalDue.toFixed(2)} with Helcim`
                               : isUsingCredit
                               ? 'Confirm Booking Using 1 Credit ($0.00)'
                               : isConsultWithCard
                               ? 'Continue to Helcim Card Verification ($0.00)'
+                              : isConsult
+                              ? 'Confirm Free 15-Minute Consultation ($0.00)'
                               : effectiveBookingType === 'recurring_weekly'
                               ? `Register & Save Card with Helcim ($${discountedUnitRate}.00/wk)`
                               : effectiveBookingType === 'pack_5'
-                              ? `Pre-Pay 5-Lesson Pack ($${totalPackPrice}.00) with Helcim`
-                              : `Pre-Pay $${singleUnitRate}.00 with Helcim`}
+                              ? `Pre-Pay 5-Lesson Pack ($${effectiveFinalDue.toFixed(2)}) with Helcim`
+                              : `Pre-Pay $${effectiveFinalDue.toFixed(2)} with Helcim`}
                           </button>
                         </div>
                       </form>
@@ -1459,14 +1798,54 @@ export function BookingFlow({
                     </span>
                   </div>
 
-                  <p className="text-sm text-[#D4D4D8]">
-                    Your <strong>{confirmedBooking.serviceName}</strong> with{' '}
-                    <strong>{confirmedBooking.teacherName}</strong> ({confirmedBooking.format}) is confirmed for{' '}
-                    <span className="font-mono text-[#97ECFA]">{confirmedBooking.date}</span> at{' '}
-                    <span className="font-mono text-[#97ECFA]">{confirmedBooking.startTime}</span>. You&rsquo;ll receive an
-                    email reminder 48 hours prior and a cell phone text reminder 1 hour prior (and your teacher receives
-                    your logged practice report 12 hours before class).
-                  </p>
+                  {confirmedBooking.isAsyncVideoCourse ? (
+                    <div className="border border-[#97ECFA]/40 bg-[#09090B] p-4 space-y-2 text-sm text-[#D4D4D8]">
+                      <p className="font-bold text-[#97ECFA]">Asynchronous Vocal Studies Course Submitted!</p>
+                      <p>
+                        Alize has received your video link (up to 10 minutes) and will send thorough part-by-part
+                        feedback within <strong>48 hours</strong>.
+                      </p>
+                      {confirmedBooking.asyncVideoUrl && (
+                        <p className="text-xs font-mono break-all text-[#DED3BE]">
+                          Video: {confirmedBooking.asyncVideoUrl}
+                        </p>
+                      )}
+                      {confirmedBooking.asyncDueBy && (
+                        <p className="text-xs font-mono text-[#A1A1AA]">
+                          Feedback due by: {new Date(confirmedBooking.asyncDueBy).toLocaleString()}
+                        </p>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="text-sm text-[#D4D4D8]">
+                      Your <strong>{confirmedBooking.serviceName}</strong> with{' '}
+                      <strong>{confirmedBooking.teacherName}</strong> ({confirmedBooking.format}) is confirmed for{' '}
+                      <span className="font-mono text-[#97ECFA]">{confirmedBooking.date}</span> at{' '}
+                      <span className="font-mono text-[#97ECFA]">{confirmedBooking.startTime}</span>. You&rsquo;ll
+                      receive an email reminder 48 hours prior and a cell phone text reminder 1 hour prior (and your
+                      teacher receives your logged practice report 12 hours before class).
+                    </p>
+                  )}
+
+                  {confirmedBooking.promoCode && (
+                    <div className="border border-[#4ADE80]/40 bg-[#14532D]/20 px-4 py-3 text-xs font-mono text-[#D4D4D8]">
+                      Promo Receipt ({confirmedBooking.promoCode}): Original $
+                      {(confirmedBooking.originalAmountUsd ?? confirmedBooking.amountUsd).toFixed(2)} · Discount −$
+                      {(confirmedBooking.discountAmountUsd ?? 0).toFixed(2)} · Final Charged $
+                      {confirmedBooking.amountUsd.toFixed(2)} USD
+                      {confirmedBooking.paymentEnvironment === 'production'
+                        ? ' [LIVE CHARGE]'
+                        : ' [SANDBOX PREVIEW]'}
+                    </div>
+                  )}
+
+                  {isConsult && !isConsultWithCard && (
+                    <div className="border border-[#97ECFA]/35 bg-[#09090B] p-4 text-xs text-[#DED3BE]">
+                      <strong className="text-[#97ECFA]">Complimentary Consultation Confirmed ($0.00):</strong> No card
+                      on file was required. Cancellations or reschedules of the consultation require 24-hour advance
+                      notice.
+                    </div>
+                  )}
 
                   {isConsultWithCard && (
                     <div className="border border-[#97ECFA]/35 bg-[#09090B] p-4 text-xs text-[#DED3BE]">
@@ -1564,6 +1943,8 @@ export function BookingFlow({
                         ? 'Redeeming Prepaid 5-Pack Credit'
                         : isConsultWithCard
                         ? 'Free Consult (Mandatory Card · $5 No-Show Fee)'
+                        : isConsult
+                        ? 'Free 15-Min Consult (No Card Required)'
                         : effectiveBookingType === 'pack_5'
                         ? `5-Lesson Flexible Pack ($${discountedUnitRate}/lesson × 5)`
                         : effectiveBookingType === 'recurring_weekly'
@@ -1603,7 +1984,19 @@ export function BookingFlow({
                 </div>
               </div>
 
-              <div className="mt-8 pt-4 border-t border-white/15 space-y-1">
+              <div className="mt-8 pt-4 border-t border-white/15 space-y-1.5">
+                {appliedPromo && !isUsingCredit && !requiresCardVerify && (
+                  <div className="text-xs font-mono space-y-1 pb-2 border-b border-white/10">
+                    <div className="flex justify-between text-[#A1A1AA]">
+                      <span>Original Price</span>
+                      <span>${appliedPromo.originalAmountUsd.toFixed(2)}</span>
+                    </div>
+                    <div className="flex justify-between text-[#4ADE80]">
+                      <span>Promo ({appliedPromo.code})</span>
+                      <span>−${appliedPromo.discountAmountUsd.toFixed(2)}</span>
+                    </div>
+                  </div>
+                )}
                 <div className="flex items-baseline justify-between">
                   <span className="text-xs text-[#A1A1AA]">
                     {isUsingCredit
@@ -1612,18 +2005,23 @@ export function BookingFlow({
                       ? 'Due Today (Card Verify)'
                       : effectiveBookingType === 'pack_5'
                       ? '5-Pack Upfront Total'
-                      : 'Total Due Today'}
+                      : 'Final Amount Due'}
                   </span>
                   <span className="font-mono text-2xl font-extrabold text-white tabular-nums">
                     {isUsingCredit
                       ? '$0.00'
                       : requiresCardVerify
                       ? '$0.00'
-                      : totalDueNow === 0
+                      : effectiveFinalDue === 0
                       ? 'Free'
-                      : `$${totalDueNow}.00`}
+                      : `$${effectiveFinalDue.toFixed(2)}`}
                   </span>
                 </div>
+                {isConsult && !isConsultWithCard && (
+                  <p className="text-[11px] text-[#97ECFA] text-right font-mono">
+                    24h notice required to cancel/reschedule
+                  </p>
+                )}
                 {isConsultWithCard && (
                   <p className="text-[11px] text-[#97ECFA] text-right font-mono">
                     $5 fee only if no-show or &lt;24h cancel

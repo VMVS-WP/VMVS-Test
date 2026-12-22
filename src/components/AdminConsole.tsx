@@ -22,11 +22,14 @@ import type {
   BookingRecord,
   PaymentScheduleRecord,
   PaymentTransactionRecord,
+  PromoCodeRecord,
   ServiceItem,
   StudioIntegrationConfig,
   StudioNotification,
   TeacherProfile,
 } from '../types.ts';
+import { ApiUnavailableError, safeFetchJson } from '../utils/apiClient.ts';
+import { isFirebaseSessionToken } from '../utils/firebaseAuthService.ts';
 
 interface AdminOverviewClient {
   id: string;
@@ -54,6 +57,8 @@ interface AdminOverviewClient {
 
 interface AdminIntegrationStatus extends StudioIntegrationConfig {
   helcimApiTokenPresent?: boolean;
+  helcimIsLiveCharge?: boolean;
+  helcimEnvironmentLabel?: string;
   helcimWebhookVerifierPresent?: boolean;
   googleOAuthConfigured?: boolean;
   smtpConfigured?: boolean;
@@ -77,10 +82,22 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
   const [clients, setClients] = useState<AdminOverviewClient[]>([]);
   const [paymentSchedules, setPaymentSchedules] = useState<PaymentScheduleRecord[]>([]);
   const [paymentTransactions, setPaymentTransactions] = useState<PaymentTransactionRecord[]>([]);
+  const [promoCodes, setPromoCodes] = useState<PromoCodeRecord[]>([]);
   const [notifications, setNotifications] = useState<StudioNotification[]>([]);
   const [applications, setApplications] = useState<AssociateApplication[]>([]);
   const [integrationConfig, setIntegrationConfig] = useState<AdminIntegrationStatus | null>(null);
   const [checklist, setChecklist] = useState<AdminChecklistItem[]>([]);
+
+  const [newPromo, setNewPromo] = useState({
+    code: '',
+    description: '',
+    fixedFinalPriceUsd: '1.00',
+    expiresAt: '2027-12-31',
+    maxRedemptions: '10',
+    allowedEmails: '',
+    requireAuthorizedAccount: true,
+    singleUsePerCustomer: false,
+  });
 
   const [helcimTestResult, setHelcimTestResult] = useState<{
     ok: boolean;
@@ -124,7 +141,7 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
     cancellationCutoffHours: 24,
     rescheduleCutoffHours: 24,
     recurringWeeksPerSeries: 4,
-    consultNoShowFeeUsd: 5,
+    consultNoShowFeeUsd: 0,
     reminderTimings: {
       studentEmailHours: 48,
       teacherReportHours: 12,
@@ -139,18 +156,37 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
   const [helcimEnvDraft, setHelcimEnvDraft] = useState<'sandbox' | 'production'>('sandbox');
 
   const loadOverview = useCallback(async () => {
+    if (isFirebaseSessionToken(token)) {
+      setError(
+        'Master Admin Helcim billing & studio SMS operations require the Node.js studio backend (set VITE_API_BASE_URL or sign into the Express backend). Faculty schedules and profiles continue syncing via Firebase.'
+      );
+      setLoading(false);
+      return;
+    }
     try {
-      const res = await fetch('/api/admin/overview', {
+      const data = await safeFetchJson<{
+        teachers?: TeacherProfile[];
+        services?: ServiceItem[];
+        bookings?: BookingRecord[];
+        clients?: AdminOverviewClient[];
+        paymentSchedules?: PaymentScheduleRecord[];
+        paymentTransactions?: PaymentTransactionRecord[];
+        promoCodes?: PromoCodeRecord[];
+        notifications?: StudioNotification[];
+        applications?: AssociateApplication[];
+        bookingPolicies?: BookingPoliciesConfig;
+        integrationConfig?: AdminIntegrationStatus;
+        checklist?: AdminChecklistItem[];
+      }>('/api/admin/overview', {
         headers: { Authorization: `Bearer ${token}` },
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Could not load Master Admin overview.');
       setTeachers(data.teachers || []);
       setServices(data.services || []);
       setBookings(data.bookings || []);
       setClients(data.clients || []);
       setPaymentSchedules(data.paymentSchedules || []);
       setPaymentTransactions(data.paymentTransactions || []);
+      setPromoCodes(data.promoCodes || []);
       setNotifications(data.notifications || []);
       setApplications(data.applications || []);
       if (data.bookingPolicies) {
@@ -162,7 +198,13 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
       }
       setChecklist(data.checklist || []);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load admin console.');
+      if (err instanceof ApiUnavailableError) {
+        setError(
+          'Master Admin billing & ledger endpoints require the Node.js backend API (configure VITE_API_BASE_URL on static hosts).'
+        );
+      } else {
+        setError(err instanceof Error ? err.message : 'Unable to load admin console.');
+      }
     } finally {
       setLoading(false);
     }
@@ -179,12 +221,14 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
   };
 
   const handleMarkNotificationsRead = async () => {
-    const res = await fetch('/api/admin/notifications/read', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (res.ok) {
+    try {
+      await safeFetchJson('/api/admin/notifications/read', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
       setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    } catch {
+      // ignore
     }
   };
 
@@ -192,21 +236,88 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
     setBusy(true);
     setError('');
     try {
-      const res = await fetch('/api/admin/helcim/config', {
+      const data = await safeFetchJson<{ integrationConfig?: AdminIntegrationStatus }>(
+        '/api/admin/helcim/config',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ helcimEnvironment: helcimEnvDraft }),
+        }
+      );
+      setIntegrationConfig((prev) => ({ ...(prev || {}), ...(data.integrationConfig || {}) } as AdminIntegrationStatus));
+      showSuccess(`Helcim environment updated to ${helcimEnvDraft}.`);
+      await loadOverview();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not update Helcim config.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleTogglePromo = async (promo: PromoCodeRecord) => {
+    setBusy(true);
+    setError('');
+    try {
+      const data = await safeFetchJson<{ promoCodes?: PromoCodeRecord[] }>(
+        `/api/admin/promo-codes/${encodeURIComponent(promo.code)}`,
+        {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ enabled: !promo.enabled }),
+        }
+      );
+      if (data.promoCodes) setPromoCodes(data.promoCodes);
+      showSuccess(`Promo code ${promo.code} ${!promo.enabled ? 'enabled' : 'disabled'}.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not update promo code.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCreatePromo = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      const data = await safeFetchJson<{ promoCodes?: PromoCodeRecord[] }>('/api/admin/promo-codes', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ helcimEnvironment: helcimEnvDraft }),
+        body: JSON.stringify({
+          code: newPromo.code.trim().toUpperCase(),
+          description: newPromo.description.trim() || 'Promotional testing/discount code',
+          fixedFinalPriceUsd: newPromo.fixedFinalPriceUsd !== '' ? Number(newPromo.fixedFinalPriceUsd) : undefined,
+          expiresAt: newPromo.expiresAt ? `${newPromo.expiresAt}T23:59:59.000Z` : undefined,
+          maxRedemptions: newPromo.maxRedemptions !== '' ? Number(newPromo.maxRedemptions) : undefined,
+          allowedEmails: newPromo.allowedEmails,
+          requireAuthorizedAccount: newPromo.requireAuthorizedAccount,
+          singleUsePerCustomer: newPromo.singleUsePerCustomer,
+          enabled: true,
+        }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to update Helcim config.');
-      setIntegrationConfig((prev) => ({ ...(prev || {}), ...data.integrationConfig }));
-      showSuccess(`Helcim environment updated to ${helcimEnvDraft}.`);
-      await loadOverview();
+      if (data.promoCodes) setPromoCodes(data.promoCodes);
+      setNewPromo({
+        code: '',
+        description: '',
+        fixedFinalPriceUsd: '1.00',
+        expiresAt: '2027-12-31',
+        maxRedemptions: '10',
+        allowedEmails: '',
+        requireAuthorizedAccount: true,
+        singleUsePerCustomer: false,
+      });
+      showSuccess('Promo code created.');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not update Helcim config.');
+      setError(err instanceof Error ? err.message : 'Could not create promo code.');
     } finally {
       setBusy(false);
     }
@@ -217,11 +328,14 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
     setError('');
     setHelcimTestResult(null);
     try {
-      const res = await fetch('/api/admin/helcim/test', {
+      const data = await safeFetchJson<{
+        ok?: boolean;
+        error?: string;
+        integrationConfig?: AdminIntegrationStatus;
+      }>('/api/admin/helcim/test', {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
       });
-      const data = await res.json();
       setHelcimTestResult({
         ok: Boolean(data.ok),
         message:
@@ -244,12 +358,10 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
     setBusy(true);
     setError('');
     try {
-      const res = await fetch('/api/teacher/run-billing-cycle', {
+      const data = await safeFetchJson<{ chargedCount?: number }>('/api/teacher/run-billing-cycle', {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Billing check failed.');
       showSuccess(`24-hour Helcim sweep complete: ${data.chargedCount || 0} lesson(s) billed.`);
       await loadOverview();
     } catch (err) {
@@ -262,16 +374,17 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
   const handleToggleTeacherActive = async (t: TeacherProfile) => {
     setBusy(true);
     try {
-      const res = await fetch(`/api/admin/teachers/${encodeURIComponent(t.id)}`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ isActive: t.isActive === false }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Could not update teacher.');
+      const data = await safeFetchJson<{ teacher: TeacherProfile }>(
+        `/api/admin/teachers/${encodeURIComponent(t.id)}`,
+        {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ isActive: t.isActive === false }),
+        }
+      );
       showSuccess(`${t.name} is now ${data.teacher.isActive === false ? 'inactive' : 'active'}.`);
       await loadOverview();
     } catch (err) {
@@ -286,7 +399,7 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
     setBusy(true);
     setError('');
     try {
-      const res = await fetch('/api/teacher/add-associate', {
+      const data = await safeFetchJson<{ teacher: TeacherProfile }>('/api/teacher/add-associate', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -294,8 +407,6 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
         },
         body: JSON.stringify(newTeacher),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Could not add teacher.');
       showSuccess(`Added teacher profile for ${data.teacher.name}.`);
       setNewTeacher({
         name: '',
@@ -317,16 +428,17 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
   const handleSaveService = async (serviceId: string) => {
     setBusy(true);
     try {
-      const res = await fetch(`/api/admin/services/${encodeURIComponent(serviceId)}`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(serviceDraft),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Could not save service.');
+      const data = await safeFetchJson<{ service: ServiceItem }>(
+        `/api/admin/services/${encodeURIComponent(serviceId)}`,
+        {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(serviceDraft),
+        }
+      );
       setEditingServiceId(null);
       showSuccess(`Updated pricing/rules for ${data.service.name}.`);
       await loadOverview();
@@ -341,7 +453,7 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
     e.preventDefault();
     setBusy(true);
     try {
-      const res = await fetch('/api/admin/services', {
+      const data = await safeFetchJson<{ service: ServiceItem }>('/api/admin/services', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -352,8 +464,6 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
           teacherIds: teachers.filter((t) => t.isActive !== false).map((t) => t.id),
         }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Could not create service.');
       setNewServiceOpen(false);
       showSuccess(`Created service "${data.service.name}".`);
       await loadOverview();
@@ -368,16 +478,17 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
     e.preventDefault();
     setBusy(true);
     try {
-      const res = await fetch('/api/admin/policies', {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(policyDraft),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Could not save booking policies.');
+      const data = await safeFetchJson<{ bookingPolicies?: BookingPoliciesConfig }>(
+        '/api/admin/policies',
+        {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(policyDraft),
+        }
+      );
       if (data.bookingPolicies) setPolicyDraft(data.bookingPolicies);
       showSuccess('Booking cutoff, buffer, notice, and interval rules saved.');
       await loadOverview();
@@ -396,7 +507,7 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
     setBusy(true);
     setError('');
     try {
-      const res = await fetch(`/api/admin/bookings/${encodeURIComponent(bookingId)}/manage`, {
+      await safeFetchJson(`/api/admin/bookings/${encodeURIComponent(bookingId)}/manage`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -404,8 +515,6 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
         },
         body: JSON.stringify({ action, ...extra }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Booking action failed.');
       setAdminRescheduleId(null);
       showSuccess('Booking updated.');
       await loadOverview();
@@ -420,12 +529,13 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
     setBusy(true);
     setError('');
     try {
-      const res = await fetch(`/api/teacher/bookings/${encodeURIComponent(bookingId)}/charge-consult-noshow`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Could not charge $5 fee.');
+      await safeFetchJson(
+        `/api/teacher/bookings/${encodeURIComponent(bookingId)}/charge-consult-noshow`,
+        {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` },
+        }
+      );
       showSuccess('$5.00 consultation no-show fee charged.');
       await loadOverview();
     } catch (err) {
@@ -439,7 +549,7 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
     setBusy(true);
     setError('');
     try {
-      const res = await fetch(`/api/admin/payments/${encodeURIComponent(tx.id)}/refund`, {
+      await safeFetchJson(`/api/admin/payments/${encodeURIComponent(tx.id)}/refund`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -447,8 +557,6 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
         },
         body: JSON.stringify({ reason: 'Master Admin refund issued via Studio Console' }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Refund failed.');
       showSuccess(`Refunded $${tx.amountUsd.toFixed(2)} for ${tx.studentEmail}.`);
       await loadOverview();
     } catch (err) {
@@ -768,6 +876,140 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
               cancels the pending schedule with $0 billed. Duplicate charges are blocked by deterministic
               idempotency keys and an atomic <span className="font-mono">processing</span> claim lock.
             </p>
+            <div className="pt-3 border-t border-white/12">
+              <p className="font-bold text-white mb-1">Current Payment Mode</p>
+              <p
+                className={`font-mono font-bold ${
+                  integrationConfig?.helcimIsLiveCharge ? 'text-[#4ADE80]' : 'text-[#DED3BE]'
+                }`}
+              >
+                {integrationConfig?.helcimEnvironmentLabel || 'Preview Sandbox (No Real Charge)'}
+              </p>
+              {!integrationConfig?.helcimIsLiveCharge && (
+                <p className="text-[#A1A1AA] mt-1">
+                  To process live $1.00 real-card charges with <span className="font-mono text-white">HELCIMTEST</span>,
+                  set <span className="font-mono text-white">HELCIM_API_TOKEN</span> (live token) and{' '}
+                  <span className="font-mono text-white">HELCIM_ENVIRONMENT=production</span> in Secrets.
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* Promo Codes Manager */}
+          <div className="lg:col-span-12 bg-[#121216] border border-white/15 p-6 space-y-5">
+            <div>
+              <h3 className="font-display text-xl font-extrabold text-white">
+                Promotional Codes &amp; Live Helcim Testing ({promoCodes.length})
+              </h3>
+              <p className="text-xs text-[#A1A1AA] mt-0.5">
+                Enable, disable, restrict to authorized testing emails, set expiration dates and redemption limits.
+                All promo math is strictly verified on the server before calling Helcim.
+              </p>
+            </div>
+
+            <div className="divide-y divide-white/12 border-y border-white/12">
+              {promoCodes.map((p) => (
+                <div key={p.code} className="py-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-sm font-extrabold text-[#97ECFA]">{p.code}</span>
+                      <span
+                        className={`font-mono px-2 py-0.5 text-[10px] font-bold border ${
+                          p.enabled
+                            ? 'border-[#4ADE80]/50 text-[#4ADE80]'
+                            : 'border-[#FCA5A5]/50 text-[#FCA5A5]'
+                        }`}
+                      >
+                        {p.enabled ? 'ENABLED' : 'DISABLED'}
+                      </span>
+                      {typeof p.fixedFinalPriceUsd === 'number' && (
+                        <span className="font-mono text-[#DED3BE]">
+                          Forces final price: ${p.fixedFinalPriceUsd.toFixed(2)} USD
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[#D4D4D8]">{p.description}</p>
+                    <p className="font-mono text-[11px] text-[#A1A1AA]">
+                      Used: {p.redemptionCount} / {p.maxRedemptions ?? '∞'} · Expires:{' '}
+                      {p.expiresAt ? new Date(p.expiresAt).toLocaleDateString() : 'Never'}
+                      {p.requireAuthorizedAccount && p.allowedEmails?.length
+                        ? ` · Authorized only: ${p.allowedEmails.join(', ')}`
+                        : ''}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void handleTogglePromo(p)}
+                      className="border border-white/25 px-3 py-1.5 font-bold text-white hover:border-[#97ECFA] cursor-pointer"
+                    >
+                      {p.enabled ? 'Disable' : 'Enable'}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <form onSubmit={handleCreatePromo} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 text-xs pt-2">
+              <input
+                required
+                value={newPromo.code}
+                onChange={(e) => setNewPromo((p) => ({ ...p, code: e.target.value.toUpperCase() }))}
+                placeholder="CODE (e.g. SPRING27)"
+                className="border border-white/20 bg-[#09090B] px-3 py-2 font-mono uppercase text-white"
+              />
+              <input
+                value={newPromo.description}
+                onChange={(e) => setNewPromo((p) => ({ ...p, description: e.target.value }))}
+                placeholder="Description"
+                className="border border-white/20 bg-[#09090B] px-3 py-2 text-white"
+              />
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                value={newPromo.fixedFinalPriceUsd}
+                onChange={(e) => setNewPromo((p) => ({ ...p, fixedFinalPriceUsd: e.target.value }))}
+                placeholder="Final Price ($)"
+                className="border border-white/20 bg-[#09090B] px-3 py-2 font-mono text-white"
+              />
+              <input
+                type="date"
+                value={newPromo.expiresAt}
+                onChange={(e) => setNewPromo((p) => ({ ...p, expiresAt: e.target.value }))}
+                className="border border-white/20 bg-[#09090B] px-3 py-2 font-mono text-white"
+              />
+              <input
+                type="number"
+                min="1"
+                value={newPromo.maxRedemptions}
+                onChange={(e) => setNewPromo((p) => ({ ...p, maxRedemptions: e.target.value }))}
+                placeholder="Max Uses"
+                className="border border-white/20 bg-[#09090B] px-3 py-2 font-mono text-white"
+              />
+              <button
+                type="submit"
+                disabled={busy}
+                className="bg-[#97ECFA] px-4 py-2 font-extrabold text-[#09090B] cursor-pointer"
+              >
+                + Add Promo Code
+              </button>
+              <input
+                value={newPromo.allowedEmails}
+                onChange={(e) => setNewPromo((p) => ({ ...p, allowedEmails: e.target.value }))}
+                placeholder="Authorized emails (comma-separated, optional)"
+                className="sm:col-span-2 lg:col-span-4 border border-white/20 bg-[#09090B] px-3 py-2 font-mono text-white"
+              />
+              <label className="flex items-center gap-2 text-[#D4D4D8] cursor-pointer lg:col-span-2">
+                <input
+                  type="checkbox"
+                  checked={newPromo.requireAuthorizedAccount}
+                  onChange={(e) => setNewPromo((p) => ({ ...p, requireAuthorizedAccount: e.target.checked }))}
+                />
+                <span>Restrict to authorized emails</span>
+              </label>
+            </form>
           </div>
         </div>
       )}
@@ -1190,7 +1432,7 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
                               Charge Now
                             </button>
                           )}
-                          {bk.serviceId === 'consult-15' && bk.paymentStatus !== 'fee_charged_5' && (
+                          {bk.serviceId === 'consult-15' && bk.paymentStatus === 'card_on_file_scheduled' && (
                             <button
                               type="button"
                               disabled={busy}
@@ -1284,20 +1526,47 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
 
             <div className="bg-[#121216] border border-white/15 p-6 space-y-3">
               <h3 className="font-display text-xl font-extrabold text-white">
-                Helcim Payment Transactions ({paymentTransactions.length})
+                Helcim Payment Transactions &amp; Promo Reporting ({paymentTransactions.length})
               </h3>
-              <div className="divide-y divide-white/10 max-h-80 overflow-y-auto text-xs">
+              <div className="divide-y divide-white/10 max-h-96 overflow-y-auto text-xs">
                 {paymentTransactions.length === 0 ? (
                   <p className="text-[#A1A1AA] py-3">No Helcim transactions recorded yet.</p>
                 ) : (
                   paymentTransactions.map((tx) => (
-                    <div key={tx.id} className="py-2.5 flex items-center justify-between gap-2">
-                      <div>
-                        <p className="font-bold text-white">
-                          {tx.studentEmail} · ${tx.amountUsd.toFixed(2)} ({tx.type})
+                    <div key={tx.id} className="py-3 flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-bold text-white">
+                            {tx.studentName} ({tx.studentEmail}
+                            {tx.studentPhone ? ` · ${tx.studentPhone}` : ''})
+                          </span>
+                          <span
+                            className={`font-mono text-[10px] font-bold px-1.5 py-0.5 border ${
+                              tx.isLiveCharge || tx.paymentEnvironment === 'production'
+                                ? 'border-[#4ADE80]/60 text-[#4ADE80]'
+                                : 'border-[#DED3BE]/50 text-[#DED3BE]'
+                            }`}
+                          >
+                            {tx.isLiveCharge || tx.paymentEnvironment === 'production'
+                              ? 'LIVE CHARGE'
+                              : 'SANDBOX / PREVIEW'}
+                          </span>
+                        </div>
+                        <p className="text-[#D4D4D8]">
+                          {tx.serviceName} ({tx.type})
+                          {tx.appointmentDate ? ` · ${tx.appointmentDate}` : ''}
+                          {tx.appointmentTime ? ` ${tx.appointmentTime}` : ''}
+                        </p>
+                        <p className="font-mono text-[11px] text-[#97ECFA]">
+                          Original: ${(tx.originalAmountUsd ?? tx.amountUsd).toFixed(2)}
+                          {tx.promoCode
+                            ? ` · Promo: ${tx.promoCode} (−$${(tx.discountAmountUsd ?? 0).toFixed(2)})`
+                            : ''}
+                          {' '}· Final Charged: ${tx.amountUsd.toFixed(2)} USD
                         </p>
                         <p className="font-mono text-[11px] text-[#A1A1AA]">
-                          {tx.helcimTransactionId} · {tx.status} · {new Date(tx.createdAt).toLocaleString()}
+                          TX: {tx.helcimTransactionId} · Booking: {tx.bookingId || '—'} · Status: {tx.status} ·{' '}
+                          {new Date(tx.createdAt).toLocaleString()}
                         </p>
                       </div>
                       {tx.status === 'succeeded' && tx.amountUsd > 0 && (

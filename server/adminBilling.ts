@@ -89,7 +89,7 @@ export function computeAvailableSlots(
     cancellationCutoffHours: 24,
     rescheduleCutoffHours: 24,
     recurringWeeksPerSeries: 4,
-    consultNoShowFeeUsd: 5,
+    consultNoShowFeeUsd: 0,
     reminderTimings: {
       studentEmailHours: 48,
       teacherReportHours: 12,

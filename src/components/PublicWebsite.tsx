@@ -38,37 +38,7 @@ export function PublicWebsite({
   onNavigate,
   onOpenAuth,
 }: PublicWebsiteProps) {
-  const [showHireModal, setShowHireModal] = useState(false);
   const [showFullPoliciesModal, setShowFullPoliciesModal] = useState(false);
-  const [appForm, setAppForm] = useState({
-    fullName: '',
-    email: '',
-    phone: '',
-    genres: '',
-    background: '',
-    inPersonPhilly: true,
-  });
-  const [appStatus, setAppStatus] = useState<'idle' | 'submitting' | 'submitted' | 'error'>('idle');
-  const [appError, setAppError] = useState('');
-
-  const handleApplySubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setAppStatus('submitting');
-    setAppError('');
-    try {
-      const res = await fetch('/api/careers/apply', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(appForm),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Submission failed.');
-      setAppStatus('submitted');
-    } catch (err) {
-      setAppStatus('error');
-      setAppError(err instanceof Error ? err.message : 'Unable to send application.');
-    }
-  };
 
   return (
     <main className="bg-black-brick text-[#FAFAFA]">
@@ -187,7 +157,7 @@ export function PublicWebsite({
                       The Toolbox Method &amp; Philosophy
                     </p>
                     <p className="text-xs text-[#D4D4D8]">
-                      Click to enter The Vocal Toolbox for self-paced singing exercises and $15 video critique from Alize within 24 hours.
+                      Login-only self-paced singing exercises ($12.99/month · not available until March 2027) — click to preview or book a lesson instead.
                     </p>
                   </div>
                 </div>
@@ -262,7 +232,7 @@ export function PublicWebsite({
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
             {teachers.map((teacher) => (
               <article
                 key={teacher.id}
@@ -309,48 +279,6 @@ export function PublicWebsite({
                 </div>
               </article>
             ))}
-
-            {/* Hiring Card: Associate Voice Teacher in Philadelphia */}
-            <article className="bg-[#121216] border border-white/15 flex flex-col justify-between">
-              <div>
-                <div className="relative aspect-[3/4] overflow-hidden bg-[#09090B] border-b border-white/12 flex flex-col items-center justify-center p-8 text-center">
-                  <StudioLogo size="lg" className="mb-5" />
-                  <p className="text-xs font-bold text-[#97ECFA] uppercase tracking-wider">Now Hiring · West Philly</p>
-                  <p className="font-display text-2xl font-extrabold text-white mt-2">
-                    Join Our Teaching Team
-                  </p>
-                </div>
-                <div className="p-6">
-                  <p className="text-xs text-[#97ECFA] font-bold mb-1">Open Faculty Role · In-Person Philadelphia</p>
-                  <h3 className="font-display text-2xl font-extrabold text-white">
-                    Associate Voice Teacher
-                  </h3>
-                  <p className="text-xs text-[#DED3BE] mt-1 mb-4">
-                    In-Person Teaching · 600 Block S. Conestoga St., Philadelphia
-                  </p>
-                  <p className="text-sm leading-relaxed text-[#D4D4D8] mb-4">
-                    We are currently hiring one additional Associate Voice Teacher who can teach in person in West
-                    Philadelphia. Educators across pop, musical theatre, contemporary, or classical styles are welcome
-                    to apply.
-                  </p>
-                  <p className="text-xs text-[#A1A1AA] border-t border-white/10 pt-3">
-                    In-Person Philly · Set Your Own Schedule · 2-Way Google Calendar Sync
-                  </p>
-                </div>
-              </div>
-              <div className="px-6 pb-6">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAppStatus('idle');
-                    setShowHireModal(true);
-                  }}
-                  className="w-full bg-[#97ECFA] px-4 py-2.5 text-sm font-extrabold text-[#09090B] hover:bg-[#75E2F5] transition-colors cursor-pointer"
-                >
-                  Apply to Join Faculty
-                </button>
-              </div>
-            </article>
           </div>
         </div>
       </section>
@@ -368,8 +296,8 @@ export function PublicWebsite({
             <p className="text-sm text-[#DED3BE] max-w-md">
               Book single À La Carte lessons ($85 online / $95 in-person for 60 min), lock a Weekly Recurring slot
               ($80 online / $90 in-person), or pre-pay upfront for a flexible 5-Lesson Pack to unlock the exact same
-              recurring discount without a fixed weekly time. Brand-new students start with a free 15-minute
-              consultation with Alize (card on file mandatory; $5 fee for no-shows or cancellations under 24 hours).
+              recurring discount without a fixed weekly time. Brand-new students can start with a free 15-minute
+              consultation with Founder Alize Rozsnyai or an Associate Voice Teacher.
             </p>
           </div>
 
@@ -382,12 +310,14 @@ export function PublicWebsite({
                 <div className="max-w-2xl">
                   <div className="flex flex-wrap items-center gap-2 text-xs text-[#A1A1AA] mb-1">
                     <span className="font-mono font-bold text-[#97ECFA] tabular-nums">
-                      {service.durationMinutes} min
+                      {service.isAsyncVideoCourse ? 'Up to 10 min video' : `${service.durationMinutes} min`}
                     </span>
                     <span aria-hidden="true">·</span>
                     <span>
-                      {service.id === 'consult-15'
-                        ? 'Online Video Studio with Alize · Card on File Mandatory'
+                      {service.isAsyncVideoCourse
+                        ? 'Asynchronous · YouTube / Google Drive / Vimeo · 48h Feedback from Alize'
+                        : service.id === 'consult-15'
+                        ? 'Online Video Studio · Alize or Associate Voice Teacher'
                         : service.id === 'piano-30'
                         ? 'In-Person West Philly or Online Video Studio (Alize)'
                         : service.format === 'both'
@@ -403,6 +333,15 @@ export function PublicWebsite({
                   <div className="text-left md:text-right">
                     {service.priceUsd === 0 ? (
                       <p className="font-mono text-2xl font-bold text-white tabular-nums">Free</p>
+                    ) : service.isAsyncVideoCourse ? (
+                      <>
+                        <p className="font-mono text-xl font-bold text-[#97ECFA] tabular-nums">
+                          ${service.priceUsd}.00 Upfront
+                        </p>
+                        <p className="text-xs text-[#DED3BE] font-mono mt-0.5">
+                          48-hour feedback · any time zone
+                        </p>
+                      </>
                     ) : (
                       <>
                         <p className="font-mono text-xl font-bold text-white tabular-nums">
@@ -518,9 +457,8 @@ export function PublicWebsite({
               <div>
                 <h3 className="font-display text-lg font-bold text-[#DED3BE] mb-1">24-Hour &amp; Consultation Policy</h3>
                 <p className="leading-relaxed text-[#A1A1AA]">
-                  Log in anytime over 24 hours ahead to cancel or reschedule for free. Complimentary 15-minute
-                  new-student consultations with Alize require a mandatory card on file, with a $5 cancellation fee for
-                  no-shows or cancellations with less than 24 hours&rsquo; notice.
+                  Log in anytime over 24 hours ahead to cancel or reschedule for free. Cancellations or reschedules of
+                  the complimentary 15-minute consultation require 24-hour advance notice (no card on file required).
                 </p>
               </div>
               <div>
@@ -636,132 +574,6 @@ export function PublicWebsite({
           </div>
         </div>
       </footer>
-
-      {/* Associate Voice Teacher Application Modal */}
-      {showHireModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
-          <div className="w-full max-w-lg bg-[#121216] border border-white/15 p-6 sm:p-8 max-h-[90vh] overflow-y-auto text-white">
-            <div className="flex items-start justify-between gap-4 mb-4">
-              <div>
-                <p className="text-xs font-bold text-[#97ECFA]">Philadelphia Faculty Opening</p>
-                <h3 className="font-display text-2xl font-extrabold text-white">
-                  Apply: Associate Voice Teacher
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowHireModal(false)}
-                className="p-1.5 text-[#A1A1AA] hover:text-white cursor-pointer"
-                aria-label="Close modal"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {appStatus === 'submitted' ? (
-              <div className="py-6">
-                <p className="text-sm text-[#4ADE80] font-semibold mb-2">Application received</p>
-                <p className="text-sm text-[#D4D4D8] mb-6">
-                  Thank you for applying to teach in person in Philadelphia with Vocal Mastery Voice Studio. Alize
-                  reviews all faculty inquiries directly inside the Teacher Portal.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setShowHireModal(false)}
-                  className="bg-[#97ECFA] px-5 py-2.5 text-sm font-extrabold text-[#09090B] cursor-pointer"
-                >
-                  Return to Studio
-                </button>
-              </div>
-            ) : (
-              <form onSubmit={handleApplySubmit} className="space-y-4 text-sm">
-                <div>
-                  <label className="block text-xs font-medium text-[#D4D4D8] mb-1">Full Name</label>
-                  <input
-                    required
-                    value={appForm.fullName}
-                    onChange={(e) => setAppForm((p) => ({ ...p, fullName: e.target.value }))}
-                    className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-white focus:border-[#97ECFA] focus:outline-none"
-                    placeholder="Your full name"
-                  />
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-medium text-[#D4D4D8] mb-1">Email</label>
-                    <input
-                      required
-                      type="email"
-                      value={appForm.email}
-                      onChange={(e) => setAppForm((p) => ({ ...p, email: e.target.value }))}
-                      className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-white focus:border-[#97ECFA] focus:outline-none"
-                      placeholder="you@example.com"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-[#D4D4D8] mb-1">Phone</label>
-                    <input
-                      value={appForm.phone}
-                      onChange={(e) => setAppForm((p) => ({ ...p, phone: e.target.value }))}
-                      className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-white focus:border-[#97ECFA] focus:outline-none"
-                      placeholder="(215) 555-0199"
-                    />
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-[#D4D4D8] mb-1">Genres &amp; Specialties</label>
-                  <input
-                    required
-                    value={appForm.genres}
-                    onChange={(e) => setAppForm((p) => ({ ...p, genres: e.target.value }))}
-                    className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-white focus:border-[#97ECFA] focus:outline-none"
-                    placeholder="e.g. Pop, Musical Theatre, Classical, Beginner Piano"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-[#D4D4D8] mb-1">
-                    Teaching &amp; Performance Background
-                  </label>
-                  <textarea
-                    required
-                    rows={4}
-                    value={appForm.background}
-                    onChange={(e) => setAppForm((p) => ({ ...p, background: e.target.value }))}
-                    className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-white focus:border-[#97ECFA] focus:outline-none"
-                    placeholder="Share your education, pedagogical philosophy, and teaching experience..."
-                  />
-                </div>
-                <label className="flex items-center gap-2 text-xs text-[#D4D4D8]">
-                  <input
-                    type="checkbox"
-                    checked={appForm.inPersonPhilly}
-                    onChange={(e) => setAppForm((p) => ({ ...p, inPersonPhilly: e.target.checked }))}
-                  />
-                  I am available to teach in person in West Philadelphia
-                </label>
-
-                {appStatus === 'error' && <p className="text-xs text-[#FCA5A5]">{appError}</p>}
-
-                <div className="pt-2 flex justify-end gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setShowHireModal(false)}
-                    className="border border-white/20 px-4 py-2 text-sm text-[#D4D4D8] cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={appStatus === 'submitting'}
-                    className="bg-[#97ECFA] px-5 py-2 text-sm font-extrabold text-[#09090B] hover:bg-[#75E2F5] disabled:opacity-60 cursor-pointer"
-                  >
-                    {appStatus === 'submitting' ? 'Sending...' : 'Submit Application'}
-                  </button>
-                </div>
-              </form>
-            )}
-          </div>
-        </div>
-      )}
 
       {/* Full Word-for-Word Studio Policies Modal */}
       {showFullPoliciesModal && (

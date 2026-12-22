@@ -161,10 +161,17 @@ export const DIRTY_DOZEN_PAYLOADS: DirtyDozenScenario[] = [
   },
   {
     id: 12,
-    name: 'Blanket Unscoped Appointments List Query',
-    path: 'appointments',
-    operation: 'list',
+    name: 'Student Self-Registration Teacher Profile Hijack',
+    path: 'teachers/teacher_hijack',
+    operation: 'create',
     expected: 'PERMISSION_DENIED',
     auth: { uid: 'studentA', email: 'studentA@example.com', email_verified: true },
+    payload: {
+      teacherId: 'teacher_hijack',
+      ownerUid: 'studentA',
+      name: 'Fake Teacher',
+      timeZone: 'America/New_York',
+      isActive: true,
+    },
   },
 ];

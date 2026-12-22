@@ -4,8 +4,10 @@ import {
   DEFAULT_PUBLIC_SERVICES,
   DEFAULT_PUBLIC_TEACHERS,
 } from './data/defaultStudioData.ts';
-import type { AuthUser, ServiceItem, StudioReview } from './types.ts';
+import type { AuthUser, ServiceItem, StudioReview, TeacherProfile } from './types.ts';
+import { safeFetchJson } from './utils/apiClient.ts';
 import { testConnection } from './utils/firebase.ts';
+import { firebaseLoadPublicTeachers, isFirebaseSessionToken } from './utils/firebaseAuthService.ts';
 import { AuthModal } from './components/AuthModal.tsx';
 import { BookingFlow } from './components/BookingFlow.tsx';
 import { Header, type AppView } from './components/Header.tsx';
@@ -69,6 +71,7 @@ export default function App() {
 
   const [bookingPreset, setBookingPreset] = useState<{ serviceId?: string; teacherId?: string }>({});
   const [authModalMode, setAuthModalMode] = useState<'student' | 'teacher' | null>(null);
+  const [resetLinkParams, setResetLinkParams] = useState<{ token: string; email: string } | null>(null);
 
   // Session token held strictly in React memory (never localStorage)
   const [authToken, setAuthToken] = useState<string | null>(null);
@@ -76,17 +79,44 @@ export default function App() {
 
   const isFacultyRole = (role?: string) => role === 'teacher' || role === 'owner' || role === 'admin';
 
+  const mergeTeacherLists = (
+    baseList: (PublicTeacher & { passwordClaimed?: boolean })[],
+    incoming: (PublicTeacher & { passwordClaimed?: boolean })[]
+  ) => {
+    const map = new Map<string, PublicTeacher & { passwordClaimed?: boolean }>();
+    for (const t of baseList) map.set(t.id, t);
+    for (const t of incoming) {
+      map.set(t.id, { ...(map.get(t.id) || {}), ...t });
+    }
+    return Array.from(map.values());
+  };
+
   useEffect(() => {
     void testConnection();
-    fetch('/api/studio/public')
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+
+    // Load Express public studio data when API server is running
+    safeFetchJson<{
+      teachers?: (PublicTeacher & { passwordClaimed?: boolean })[];
+      services?: ServiceItem[];
+      reviews?: StudioReview[];
+      helcimConfigured?: boolean;
+    }>('/api/studio/public')
       .then((data) => {
-        if (Array.isArray(data.teachers) && data.teachers.length > 0) setTeachers(data.teachers);
+        if (Array.isArray(data.teachers) && data.teachers.length > 0) {
+          setTeachers((prev) => mergeTeacherLists(prev, data.teachers!));
+        }
         if (Array.isArray(data.services) && data.services.length > 0) setServices(data.services);
         if (Array.isArray(data.reviews) && data.reviews.length > 0) setReviews(data.reviews);
         setHelcimConfigured(Boolean(data.helcimConfigured));
       })
       .catch(() => {});
+
+    // Also hydrate self-registered Firestore teachers for static GitHub Pages deployments
+    void firebaseLoadPublicTeachers().then((fbTeachers) => {
+      if (fbTeachers.length > 0) {
+        setTeachers((prev) => mergeTeacherLists(prev, fbTeachers));
+      }
+    });
 
     // Check URL hash for direct Video Studio room links (#studio/vmvs-...), portal login (#portal), or #teacher
     const hash = window.location.hash;
@@ -95,6 +125,18 @@ export default function App() {
       if (id) {
         setStudioRoomId(id);
         setView('studio');
+      }
+    } else if (hash.startsWith('#reset-password')) {
+      const qIndex = hash.indexOf('?');
+      if (qIndex >= 0) {
+        const params = new URLSearchParams(hash.slice(qIndex + 1));
+        const token = params.get('token') || '';
+        const emailParam = params.get('email') || '';
+        if (token && emailParam) {
+          setResetLinkParams({ token, email: emailParam });
+          setAuthModalMode('student');
+          window.history.replaceState(null, '', window.location.pathname + window.location.search);
+        }
       }
     } else if (hash === '#portal') {
       setAuthModalMode('student');
@@ -116,9 +158,10 @@ export default function App() {
 
   const handleStartBooking = (serviceId?: string, teacherId?: string) => {
     setBookingPreset({ serviceId, teacherId });
-    if (authToken) {
-      fetch('/api/auth/me', { headers: { Authorization: `Bearer ${authToken}` } })
-        .then((r) => (r.ok ? r.json() : null))
+    if (authToken && !isFirebaseSessionToken(authToken)) {
+      safeFetchJson<{ user?: AuthUser }>('/api/auth/me', {
+        headers: { Authorization: `Bearer ${authToken}` },
+      })
         .then((d) => {
           if (d?.user) setUser(d.user);
         })
@@ -128,7 +171,10 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleAuthenticated = (token: string, loggedUser: AuthUser) => {
+  const handleAuthenticated = (token: string, loggedUser: AuthUser, createdTeacher?: TeacherProfile) => {
+    if (createdTeacher) {
+      setTeachers((prev) => mergeTeacherLists(prev, [createdTeacher]));
+    }
     setAuthToken(token);
     setUser(loggedUser);
     setAuthModalMode(null);
@@ -242,8 +288,16 @@ export default function App() {
           <AuthModal
             initialMode={authModalMode}
             teachers={teachers}
-            onClose={() => setAuthModalMode(null)}
-            onAuthenticated={handleAuthenticated}
+            initialResetToken={resetLinkParams?.token}
+            initialResetEmail={resetLinkParams?.email}
+            onClose={() => {
+              setAuthModalMode(null);
+              setResetLinkParams(null);
+            }}
+            onAuthenticated={(tok, u, createdTeacher) => {
+              setResetLinkParams(null);
+              handleAuthenticated(tok, u, createdTeacher);
+            }}
           />
         )}
       </div>

@@ -17,6 +17,7 @@ import type {
   PortalAccessStatus,
   PracticeLogEntry,
   PrepaidLessonCredit,
+  PromoCodeRecord,
   ReminderLog,
   SavedPaymentMethod,
   ServiceItem,
@@ -43,9 +44,11 @@ import {
 } from './server/adminBilling.ts';
 import {
   buildServerGoogleOAuthUrl,
+  cacheTeacherClientAccessToken,
   exchangeGoogleAuthCodeForTeacher,
   fetchTeacherGoogleCalendars,
   getValidTeacherGoogleAccessToken,
+  GOOGLE_CALENDAR_REQUIRED_SCOPES,
   hasServerGoogleOAuthConfig,
   performTwoWayGoogleSync,
   syncBookingMutationToGoogle,
@@ -74,6 +77,22 @@ const TOOLBOX_CLIP_PRICE_USD = 15;
 const TOOLBOX_VIDEO_DIR = path.resolve(process.cwd(), 'data', 'toolbox-videos');
 const STUDIO_SMS_DISPLAY_NUMBER = process.env.STUDIO_PRACTICE_SMS_NUMBER || '(484) 474-0883';
 
+function loadFirebaseWebApiKey(): string {
+  if (process.env.FIREBASE_WEB_API_KEY) return process.env.FIREBASE_WEB_API_KEY;
+  try {
+    const cfgPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
+    if (fs.existsSync(cfgPath)) {
+      const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf-8')) as { apiKey?: string };
+      return parsed.apiKey || '';
+    }
+  } catch {
+    // ignore missing/invalid config file
+  }
+  return '';
+}
+
+const FIREBASE_WEB_API_KEY = loadFirebaseWebApiKey();
+
 interface SessionTokenPayload {
   uid: string;
   exp: number;
@@ -100,8 +119,17 @@ interface PendingCheckout {
     bookingType: 'a_la_carte' | 'pack_5' | 'recurring_weekly';
     unitRateUsd: number;
     recurringConsentAccepted?: boolean;
+    isAsyncVideoCourse?: boolean;
+    asyncVideoUrl?: string;
+    asyncVideoProvider?: 'youtube' | 'google_drive' | 'vimeo';
+    asyncFocusArea?: string;
   };
+  originalAmountUsd: number;
+  promoCode?: string;
+  discountAmountUsd: number;
   amountUsd: number;
+  paymentEnvironment: 'production' | 'sandbox';
+  isLiveCharge: boolean;
   createdAt: number;
 }
 
@@ -176,6 +204,197 @@ function computeUnitRateUsd(
     return service.inPersonPriceUsd ?? service.priceUsd + 10;
   }
   return getsDiscount ? service.recurringPriceUsd ?? service.priceUsd : service.priceUsd;
+}
+
+function getPaymentEnvironmentInfo(): {
+  hasToken: boolean;
+  isProductionEnv: boolean;
+  isLiveCharge: boolean;
+  paymentEnvironment: 'production' | 'sandbox';
+  label: string;
+} {
+  const hasToken = Boolean(process.env.HELCIM_API_TOKEN && process.env.HELCIM_API_TOKEN.trim());
+  const isProductionEnv = String(process.env.HELCIM_ENVIRONMENT || '').trim().toLowerCase() === 'production';
+  const isLiveCharge = hasToken && isProductionEnv;
+  return {
+    hasToken,
+    isProductionEnv,
+    isLiveCharge,
+    paymentEnvironment: isLiveCharge ? 'production' : 'sandbox',
+    label: isLiveCharge
+      ? 'LIVE CHARGE (Real Card)'
+      : hasToken
+      ? 'Helcim Sandbox / Non-Production'
+      : 'Preview Sandbox (No Real Charge)',
+  };
+}
+
+function parseAndValidateAsyncVideoUrl(
+  rawUrl: unknown
+): { ok: true; url: string; provider: 'youtube' | 'google_drive' | 'vimeo' } | { ok: false; error: string } {
+  if (typeof rawUrl !== 'string' || !rawUrl.trim()) {
+    return { ok: false, error: 'Please paste your YouTube, Google Drive, or Vimeo video link.' };
+  }
+  const trimmed = rawUrl.trim();
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return { ok: false, error: 'Video link must be a valid URL starting with https://.' };
+  }
+  if (parsed.protocol !== 'https:') {
+    return { ok: false, error: 'Video link must use secure https://.' };
+  }
+  const host = parsed.hostname.toLowerCase();
+  if (host === 'youtube.com' || host === 'www.youtube.com' || host === 'm.youtube.com' || host === 'youtu.be') {
+    return { ok: true, url: parsed.toString(), provider: 'youtube' };
+  }
+  if (host === 'drive.google.com' || host === 'docs.google.com') {
+    return { ok: true, url: parsed.toString(), provider: 'google_drive' };
+  }
+  if (host === 'vimeo.com' || host === 'player.vimeo.com') {
+    return { ok: true, url: parsed.toString(), provider: 'vimeo' };
+  }
+  return {
+    ok: false,
+    error: 'Only YouTube, Google Drive (accessible without a password), or Vimeo HTTPS links are accepted.',
+  };
+}
+
+function validateAndComputePromo(
+  db: ReturnType<typeof loadDb>,
+  rawCode: unknown,
+  originalAmountUsd: number,
+  customerEmail: string,
+  isAdminBypass = false
+): {
+  valid: boolean;
+  code?: string;
+  promo?: PromoCodeRecord;
+  originalAmountUsd: number;
+  discountAmountUsd: number;
+  finalAmountUsd: number;
+  message: string;
+} {
+  const safeOriginal = Math.max(0, Number(originalAmountUsd.toFixed(2)));
+  const cleanCode = typeof rawCode === 'string' ? rawCode.trim().toUpperCase() : '';
+  if (!cleanCode) {
+    return {
+      valid: false,
+      originalAmountUsd: safeOriginal,
+      discountAmountUsd: 0,
+      finalAmountUsd: safeOriginal,
+      message: 'Enter a promo code.',
+    };
+  }
+  if (safeOriginal <= 0) {
+    return {
+      valid: false,
+      code: cleanCode,
+      originalAmountUsd: 0,
+      discountAmountUsd: 0,
+      finalAmountUsd: 0,
+      message: 'Promo codes do not apply to complimentary or $0.00 bookings.',
+    };
+  }
+  const promo = (db.promoCodes || []).find((p) => p.code.toUpperCase() === cleanCode);
+  if (!promo) {
+    return {
+      valid: false,
+      code: cleanCode,
+      originalAmountUsd: safeOriginal,
+      discountAmountUsd: 0,
+      finalAmountUsd: safeOriginal,
+      message: `Promo code "${cleanCode}" was not found.`,
+    };
+  }
+  if (!promo.enabled) {
+    return {
+      valid: false,
+      code: cleanCode,
+      originalAmountUsd: safeOriginal,
+      discountAmountUsd: 0,
+      finalAmountUsd: safeOriginal,
+      message: `Promo code "${cleanCode}" is currently disabled.`,
+    };
+  }
+  if (promo.expiresAt) {
+    const expMs = new Date(promo.expiresAt).getTime();
+    if (!Number.isNaN(expMs) && Date.now() > expMs) {
+      return {
+        valid: false,
+        code: cleanCode,
+        originalAmountUsd: safeOriginal,
+        discountAmountUsd: 0,
+        finalAmountUsd: safeOriginal,
+        message: `Promo code "${cleanCode}" has expired.`,
+      };
+    }
+  }
+  if (promo.maxRedemptions > 0 && promo.redemptionCount >= promo.maxRedemptions) {
+    return {
+      valid: false,
+      code: cleanCode,
+      originalAmountUsd: safeOriginal,
+      discountAmountUsd: 0,
+      finalAmountUsd: safeOriginal,
+      message: `Promo code "${cleanCode}" has reached its redemption limit.`,
+    };
+  }
+  const cleanEmail = customerEmail.trim().toLowerCase();
+  if (promo.requireAuthorizedAccount && !isAdminBypass) {
+    const allowed = (promo.allowedEmails || []).map((e) => e.trim().toLowerCase()).filter(Boolean);
+    if (!cleanEmail) {
+      return {
+        valid: false,
+        code: cleanCode,
+        originalAmountUsd: safeOriginal,
+        discountAmountUsd: 0,
+        finalAmountUsd: safeOriginal,
+        message: `Enter your authorized email address first to validate "${cleanCode}".`,
+      };
+    }
+    if (allowed.length > 0 && !allowed.includes(cleanEmail)) {
+      return {
+        valid: false,
+        code: cleanCode,
+        originalAmountUsd: safeOriginal,
+        discountAmountUsd: 0,
+        finalAmountUsd: safeOriginal,
+        message: `Promo code "${cleanCode}" is restricted to authorized testing accounts.`,
+      };
+    }
+  }
+  if (promo.singleUsePerCustomer && cleanEmail && (promo.redeemedByEmails || []).map((e) => e.toLowerCase()).includes(cleanEmail)) {
+    return {
+      valid: false,
+      code: cleanCode,
+      originalAmountUsd: safeOriginal,
+      discountAmountUsd: 0,
+      finalAmountUsd: safeOriginal,
+      message: `Promo code "${cleanCode}" has already been redeemed by ${cleanEmail}.`,
+    };
+  }
+
+  let finalAmountUsd = safeOriginal;
+  if (typeof promo.fixedFinalPriceUsd === 'number' && promo.fixedFinalPriceUsd >= 0) {
+    finalAmountUsd = Math.min(safeOriginal, Number(promo.fixedFinalPriceUsd.toFixed(2)));
+  } else if (typeof promo.discountPercent === 'number' && promo.discountPercent > 0) {
+    const pct = Math.min(100, promo.discountPercent);
+    finalAmountUsd = Math.max(0, Number((safeOriginal * (1 - pct / 100)).toFixed(2)));
+  } else if (typeof promo.discountAmountUsd === 'number' && promo.discountAmountUsd > 0) {
+    finalAmountUsd = Math.max(0, Number((safeOriginal - promo.discountAmountUsd).toFixed(2)));
+  }
+  const discountAmountUsd = Number(Math.max(0, safeOriginal - finalAmountUsd).toFixed(2));
+  return {
+    valid: true,
+    code: promo.code.toUpperCase(),
+    promo,
+    originalAmountUsd: safeOriginal,
+    discountAmountUsd,
+    finalAmountUsd,
+    message: `Promo "${promo.code}" applied! You save $${discountAmountUsd.toFixed(2)} — final total $${finalAmountUsd.toFixed(2)} USD.`,
+  };
 }
 
 function computeStudentPortalAccess(user: AuthUser): PortalAccessStatus {
@@ -289,6 +508,7 @@ function toAuthUser(userId: string): AuthUser | null {
       : undefined,
     prepaidCredits: u.prepaidCredits?.filter((c) => c.remainingCount > 0),
     hasCompletedTour: Boolean(u.hasCompletedTour),
+    toolboxSubscribed: Boolean((u as { toolboxSubscribed?: boolean }).toolboxSubscribed),
     wizardCompleted: teacher ? Boolean(teacher.wizardCompleted) : undefined,
   };
 }
@@ -1335,9 +1555,8 @@ async function startServer() {
 
     const selectedServiceIds = Array.isArray(serviceIdsOffered)
       ? serviceIdsOffered.map(String)
-      : db.services.filter((s) => s.id !== 'consult-15' && s.id !== 'piano-30').map((s) => s.id);
+      : db.services.filter((s) => s.id !== 'piano-30').map((s) => s.id);
     for (const s of db.services) {
-      if (s.id === 'consult-15') continue; // 15m consultation stays with Founder Alize
       if (selectedServiceIds.includes(s.id) && !s.teacherIds.includes(teacherId)) {
         s.teacherIds.push(teacherId);
       }
@@ -1371,26 +1590,40 @@ async function startServer() {
       res.json({
         ok: true,
         deliveryMethod: 'none',
-        message: 'If an account matches that email, password reset instructions have been issued.',
+        message: 'If an account matches that email, a password reset link has been sent.',
       });
       return;
     }
     const code = String(crypto.randomInt(100000, 999999));
+    const rawToken = crypto.randomBytes(32).toString('hex');
+    const linkTokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
     const resetId = crypto.randomUUID().slice(0, 12);
     db.passwordResetTokens[email] = {
       userId: user.id,
       email,
       code,
+      linkTokenHash,
       expiresAt: Date.now() + 20 * 60 * 1000,
     };
     saveDb(db);
+
+    const appBase = (process.env.APP_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
+    const resetUrl = `${appBase}/#reset-password?token=${encodeURIComponent(rawToken)}&email=${encodeURIComponent(email)}`;
 
     let sentEmail = false;
     try {
       sentEmail = await sendSmtpReminderEmail({
         to: email,
-        subject: 'Vocal Mastery Voice Studio — Password Reset Code',
-        html: `<p>Your Vocal Mastery password reset verification code is: <strong>${code}</strong></p><p>This code expires in 20 minutes.</p>`,
+        subject: 'Vocal Mastery Voice Studio — Reset Your Password',
+        html: [
+          `<div style="font-family:Inter,Arial,sans-serif;max-width:520px;margin:0 auto;padding:24px;background:#09090b;color:#f4f4f5;border-radius:12px;">`,
+          `<h2 style="margin:0 0 12px;color:#97ecfa;">Reset Your Vocal Mastery Password</h2>`,
+          `<p style="font-size:14px;line-height:1.5;color:#d4d4d8;">We received a request to reset the password for <strong>${escapeHtmlText(email)}</strong>. Click the secure button below to choose a new password (expires in 20 minutes):</p>`,
+          `<p style="margin:22px 0;"><a href="${escapeHtmlText(resetUrl)}" style="display:inline-block;padding:12px 22px;background:#97ecfa;color:#09090b;font-weight:700;text-decoration:none;border-radius:999px;">Reset My Password</a></p>`,
+          `<p style="font-size:12px;color:#a1a1aa;">Or enter this backup verification code in the sign-in window: <strong style="color:#fff;">${code}</strong></p>`,
+          `<p style="font-size:12px;color:#71717a;">If you did not request this change, you can safely ignore this email.</p>`,
+          `</div>`,
+        ].join(''),
       });
     } catch {
       sentEmail = false;
@@ -1400,24 +1633,42 @@ async function startServer() {
       ok: true,
       resetId,
       deliveryMethod: sentEmail ? 'smtp' : 'smtp_not_configured',
+      previewResetUrl: !sentEmail && process.env.NODE_ENV !== 'production' ? resetUrl : undefined,
       previewCode: !sentEmail && process.env.NODE_ENV !== 'production' ? code : undefined,
       message: sentEmail
-        ? `A 6-digit password reset code was emailed to ${email}.`
-        : 'SMTP email is not configured on this server yet; ask the Master Administrator to reset or configure SMTP in Admin Console.',
+        ? `A password reset link was emailed to ${email}. Click the link in your inbox (or use the backup 6-digit code) within 20 minutes.`
+        : 'SMTP email is not configured on this server yet, so an email could not be dispatched. Configure SMTP_HOST, SMTP_USER, and SMTP_PASS in Secrets to send live reset emails.',
     });
   });
 
   app.post('/api/auth/reset-password', (req, res) => {
-    const { email, code, newPassword } = req.body || {};
+    const { email, code, token, newPassword } = req.body || {};
     const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
-    if (!cleanEmail || typeof code !== 'string' || typeof newPassword !== 'string' || newPassword.length < 6) {
-      res.status(400).json({ error: 'Valid email, 6-digit code, and new password (6+ chars) are required.' });
+    const hasToken = typeof token === 'string' && token.trim().length > 0;
+    const hasCode = typeof code === 'string' && code.trim().length > 0;
+    if (!cleanEmail || (!hasToken && !hasCode) || typeof newPassword !== 'string' || newPassword.length < 6) {
+      res.status(400).json({ error: 'Valid email, reset link token (or 6-digit code), and new password (6+ chars) are required.' });
       return;
     }
     const db = loadDb();
     const tokenRec = db.passwordResetTokens[cleanEmail];
-    if (!tokenRec || tokenRec.expiresAt < Date.now() || tokenRec.code !== code.trim()) {
-      res.status(400).json({ error: 'Invalid or expired reset verification code.' });
+    if (!tokenRec || tokenRec.expiresAt < Date.now()) {
+      res.status(400).json({ error: 'This password reset link or code has expired. Please request a new reset email.' });
+      return;
+    }
+
+    let valid = false;
+    if (hasToken && tokenRec.linkTokenHash) {
+      const providedHash = crypto.createHash('sha256').update(token.trim()).digest('hex');
+      const a = Buffer.from(providedHash, 'hex');
+      const b = Buffer.from(tokenRec.linkTokenHash, 'hex');
+      valid = a.length === b.length && crypto.timingSafeEqual(a, b);
+    } else if (hasCode) {
+      valid = tokenRec.code === code.trim();
+    }
+
+    if (!valid) {
+      res.status(400).json({ error: 'Invalid or already-used reset link or verification code.' });
       return;
     }
     const user = db.users.find((u) => u.id === tokenRec.userId);
@@ -1445,7 +1696,7 @@ async function startServer() {
       user = db.users.find((u) => u.teacherId === teacherId);
     }
     if (!user) {
-      res.status(401).json({ error: 'Invalid email or password.' });
+      res.status(401).json({ error: 'Invalid email or password.', code: 'INVALID_CREDENTIALS' });
       return;
     }
     if (!user.passwordHash) {
@@ -1457,7 +1708,10 @@ async function startServer() {
       return;
     }
     if (!verifyPassword(password, user.passwordHash)) {
-      res.status(401).json({ error: 'Invalid email or password.' });
+      res.status(401).json({
+        error: 'Invalid password. Forgot your password?',
+        code: 'INVALID_PASSWORD',
+      });
       return;
     }
     const token = signSessionToken(user.id);
@@ -1492,33 +1746,85 @@ async function startServer() {
     res.json({ token, user: toAuthUser(user.id) });
   });
 
-  // Verify Google OAuth access token via Google userinfo API and issue app session
+  // Verify Google OAuth access token or Firebase Google ID token and issue app session
   app.post('/api/auth/google', async (req, res) => {
-    const { googleAccessToken, targetTeacherId } = req.body || {};
-    if (typeof googleAccessToken !== 'string' || !googleAccessToken) {
-      res.status(400).json({ error: 'Missing Google access token.' });
-      return;
-    }
+    const {
+      firebaseIdToken,
+      googleAccessToken,
+      targetTeacherId,
+      registerAsNewTeacher,
+      teacherProfile,
+    } = req.body || {};
+
+    let verifiedEmail = '';
+    let verifiedFlag = false;
+    let givenName = '';
+    let familyName = '';
+    let fullDisplayName = '';
+
     try {
-      const infoRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
-        headers: { Authorization: `Bearer ${googleAccessToken}` },
-      });
-      if (!infoRes.ok) {
-        res.status(401).json({ error: 'Unable to verify Google account.' });
+      if (typeof firebaseIdToken === 'string' && firebaseIdToken) {
+        if (!FIREBASE_WEB_API_KEY) {
+          res.status(500).json({ error: 'Firebase Web API key is not configured on the server.' });
+          return;
+        }
+        const lookupRes = await fetch(
+          `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(FIREBASE_WEB_API_KEY)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ idToken: firebaseIdToken }),
+          }
+        );
+        if (!lookupRes.ok) {
+          res.status(401).json({ error: 'Unable to verify Firebase Google ID token.' });
+          return;
+        }
+        const lookupJson = (await lookupRes.json()) as {
+          users?: Array<{ email?: string; emailVerified?: boolean; displayName?: string }>;
+        };
+        const fbRecord = lookupJson.users?.[0];
+        if (!fbRecord?.email) {
+          res.status(401).json({ error: 'Firebase Google token missing email.' });
+          return;
+        }
+        verifiedEmail = fbRecord.email;
+        verifiedFlag = fbRecord.emailVerified !== false;
+        fullDisplayName = fbRecord.displayName || '';
+        const parts = fullDisplayName.trim().split(/\s+/).filter(Boolean);
+        givenName = parts[0] || '';
+        familyName = parts.slice(1).join(' ');
+      } else if (typeof googleAccessToken === 'string' && googleAccessToken) {
+        const infoRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+          headers: { Authorization: `Bearer ${googleAccessToken}` },
+        });
+        if (!infoRes.ok) {
+          res.status(401).json({ error: 'Unable to verify Google account.' });
+          return;
+        }
+        const profile = (await infoRes.json()) as {
+          email?: string;
+          email_verified?: boolean;
+          given_name?: string;
+          family_name?: string;
+          name?: string;
+        };
+        verifiedEmail = profile.email || '';
+        verifiedFlag = Boolean(profile.email_verified);
+        givenName = profile.given_name || '';
+        familyName = profile.family_name || '';
+        fullDisplayName = profile.name || '';
+      } else {
+        res.status(400).json({ error: 'Missing Google or Firebase authentication token.' });
         return;
       }
-      const profile = (await infoRes.json()) as {
-        email?: string;
-        email_verified?: boolean;
-        given_name?: string;
-        family_name?: string;
-        name?: string;
-      };
-      if (!profile.email || !profile.email_verified) {
+
+      if (!verifiedEmail || !verifiedFlag) {
         res.status(401).json({ error: 'Google account email must be verified.' });
         return;
       }
-      const cleanEmail = profile.email.toLowerCase();
+
+      const cleanEmail = verifiedEmail.toLowerCase();
       const db = loadDb();
 
       let user = db.users.find((u) => u.email.toLowerCase() === cleanEmail);
@@ -1526,8 +1832,8 @@ async function startServer() {
         const teacher = db.teachers.find((t) => t.id === targetTeacherId);
         // Only link if target teacher hasn't been claimed by another email yet OR email matches calendarEmail
         if (teacher && (!teacher.googleConnectedEmail || teacher.calendarEmail.toLowerCase() === cleanEmail)) {
-          teacher.googleConnectedEmail = profile.email;
-          teacher.calendarEmail = profile.email;
+          teacher.googleConnectedEmail = verifiedEmail;
+          teacher.calendarEmail = verifiedEmail;
           user = db.users.find((u) => u.teacherId === teacher.id);
           saveDb(db);
         }
@@ -1540,16 +1846,99 @@ async function startServer() {
           if (user) {
             const teacher = db.teachers.find((t) => t.id === (user!.teacherId || 'alize'));
             if (teacher) {
-              teacher.googleConnectedEmail = profile.email;
+              teacher.googleConnectedEmail = verifiedEmail;
               saveDb(db);
             }
           }
         }
       }
+
+      let createdOrLinkedTeacher: TeacherProfile | undefined;
+      if (!user && registerAsNewTeacher) {
+        const teacherDisplayName =
+          (teacherProfile && typeof teacherProfile.name === 'string' && teacherProfile.name.trim()) ||
+          fullDisplayName.trim() ||
+          cleanEmail.split('@')[0] ||
+          'Voice Faculty';
+        const parts = teacherDisplayName.split(/\s+/).filter(Boolean);
+        const firstName = parts[0] || givenName || 'Voice';
+        const lastName = parts.slice(1).join(' ') || familyName || '';
+        const slugBase = teacherDisplayName
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-|-$/g, '')
+          .slice(0, 28) || 'faculty';
+        const teacherId = `${slugBase}-${crypto.randomUUID().slice(0, 4)}`;
+        const userId = `usr_${crypto.randomUUID().slice(0, 10)}`;
+
+        const newTeacher: TeacherProfile = {
+          id: teacherId,
+          name: teacherDisplayName,
+          shortName: formatShortName(firstName, lastName),
+          title:
+            (teacherProfile && typeof teacherProfile.title === 'string' && teacherProfile.title.trim()) ||
+            'Associate Voice Teacher',
+          credentials:
+            (teacherProfile && typeof teacherProfile.credentials === 'string' && teacherProfile.credentials.trim()) ||
+            'Vocal Mastery Voice Studio Faculty',
+          specialties:
+            Array.isArray(teacherProfile?.specialties) && teacherProfile.specialties.length > 0
+              ? teacherProfile.specialties.map(String)
+              : ['Vocal Technique', 'Body Mapping', 'Repertoire'],
+          bio:
+            (teacherProfile && typeof teacherProfile.bio === 'string' && teacherProfile.bio.trim()) ||
+            `${teacherDisplayName} is a voice instructor at Vocal Mastery Voice Studio.`,
+          imageUrl:
+            (teacherProfile && typeof teacherProfile.imageUrl === 'string' && teacherProfile.imageUrl.trim()) ||
+            '/studio/logo.png',
+          calendarEmail: cleanEmail,
+          googleConnectedEmail: verifiedEmail,
+          phone:
+            teacherProfile && typeof teacherProfile.phone === 'string' ? teacherProfile.phone : undefined,
+          timeZone:
+            (teacherProfile && typeof teacherProfile.timeZone === 'string' && isValidTimeZone(teacherProfile.timeZone)
+              ? teacherProfile.timeZone
+              : 'America/New_York'),
+          weeklyHours: [
+            { dayIndex: 0, dayName: 'Sunday', enabled: false, startTime: '10:00', endTime: '16:00' },
+            { dayIndex: 1, dayName: 'Monday', enabled: true, startTime: '09:00', endTime: '18:00' },
+            { dayIndex: 2, dayName: 'Tuesday', enabled: true, startTime: '09:00', endTime: '18:00' },
+            { dayIndex: 3, dayName: 'Wednesday', enabled: true, startTime: '09:00', endTime: '18:00' },
+            { dayIndex: 4, dayName: 'Thursday', enabled: true, startTime: '09:00', endTime: '18:00' },
+            { dayIndex: 5, dayName: 'Friday', enabled: true, startTime: '09:00', endTime: '16:00' },
+            { dayIndex: 6, dayName: 'Saturday', enabled: false, startTime: '10:00', endTime: '15:00' },
+          ],
+          breaks: [],
+          timeOff: [],
+          blockedSlots: [],
+          teachesInPerson: Boolean(teacherProfile?.teachesInPerson),
+          wizardCompleted: false,
+          isActive: true,
+          passwordClaimed: true,
+        };
+        db.teachers.push(newTeacher);
+        for (const svc of db.services) {
+          if (!svc.teacherIds.includes(teacherId)) svc.teacherIds.push(teacherId);
+        }
+        user = {
+          id: userId,
+          email: cleanEmail,
+          firstName,
+          lastName,
+          phone: newTeacher.phone,
+          role: 'teacher',
+          teacherId,
+          createdAt: new Date().toISOString(),
+        };
+        db.users.push(user);
+        saveDb(db);
+        createdOrLinkedTeacher = newTeacher;
+      }
+
       if (!user) {
         const id = `usr_${crypto.randomUUID().slice(0, 10)}`;
-        const firstName = profile.given_name || profile.name?.split(' ')[0] || 'Student';
-        const lastName = profile.family_name || profile.name?.split(' ').slice(1).join(' ') || '';
+        const firstName = givenName || fullDisplayName.split(' ')[0] || 'Student';
+        const lastName = familyName || fullDisplayName.split(' ').slice(1).join(' ') || '';
         user = {
           id,
           email: cleanEmail,
@@ -1579,7 +1968,12 @@ async function startServer() {
         saveDb(db);
       }
       const token = signSessionToken(user.id);
-      res.json({ token, user: toAuthUser(user.id), googleEmail: profile.email });
+      res.json({
+        token,
+        user: toAuthUser(user.id),
+        teacher: createdOrLinkedTeacher,
+        googleEmail: verifiedEmail,
+      });
     } catch (err) {
       console.error('Google auth verification failed:', err);
       res.status(500).json({ error: 'Google verification failed.' });
@@ -1614,6 +2008,9 @@ async function startServer() {
       bookingType,
       isRecurring,
       recurringConsentAccepted,
+      promoCode,
+      asyncVideoUrl,
+      asyncFocusArea,
     } = req.body || {};
 
     let resolvedBookingType: 'a_la_carte' | 'pack_5' | 'recurring_weekly' =
@@ -1623,9 +2020,34 @@ async function startServer() {
         ? 'pack_5'
         : 'a_la_carte';
 
-    if (!serviceId || !teacherId || !studentName || !studentEmail || !studentPhone || !date || !startTime) {
-      res.status(400).json({ error: 'Please complete your name, email, phone number, and selected lesson time.' });
+    const db = loadDb();
+    const service = db.services.find((s) => s.id === serviceId && s.isActive !== false);
+    if (!service) {
+      res.status(404).json({ error: 'Selected service was not found.' });
       return;
+    }
+    const isAsyncCourse = Boolean(service.isAsyncVideoCourse);
+
+    const effectiveTeacherId = isAsyncCourse ? (service.teacherIds[0] || 'alize') : teacherId;
+    const effectiveDate = isAsyncCourse ? (typeof date === 'string' && date ? date : new Date().toISOString().slice(0, 10)) : date;
+    const effectiveStartTime = isAsyncCourse ? (typeof startTime === 'string' && startTime ? startTime : '00:00') : startTime;
+
+    if (!serviceId || !effectiveTeacherId || !studentName || !studentEmail || !studentPhone || (!isAsyncCourse && (!effectiveDate || !effectiveStartTime))) {
+      res.status(400).json({ error: 'Please complete your name, email, phone number, and selected lesson details.' });
+      return;
+    }
+
+    let cleanAsyncVideoUrl: string | undefined;
+    let cleanAsyncVideoProvider: 'youtube' | 'google_drive' | 'vimeo' | undefined;
+    if (isAsyncCourse) {
+      const checkUrl = parseAndValidateAsyncVideoUrl(asyncVideoUrl);
+      if (!checkUrl.ok) {
+        res.status(400).json({ error: checkUrl.error });
+        return;
+      }
+      cleanAsyncVideoUrl = checkUrl.url;
+      cleanAsyncVideoProvider = checkUrl.provider;
+      resolvedBookingType = 'a_la_carte';
     }
 
     const cleanEmail = String(studentEmail).trim().toLowerCase();
@@ -1662,7 +2084,6 @@ async function startServer() {
       country: addr.country.trim().slice(0, 60),
     };
 
-    const db = loadDb();
     const loggedUser = getUserFromRequest(req);
     const existingByEmail = db.users.find((u) => u.email.toLowerCase() === cleanEmail);
 
@@ -1684,10 +2105,9 @@ async function startServer() {
       }
     }
 
-    const service = db.services.find((s) => s.id === serviceId && s.isActive !== false);
-    const teacher = db.teachers.find((t) => t.id === teacherId && t.isActive);
-    if (!service || !teacher) {
-      res.status(404).json({ error: 'Selected service or teacher was not found.' });
+    const teacher = db.teachers.find((t) => t.id === effectiveTeacherId && t.isActive);
+    if (!teacher) {
+      res.status(404).json({ error: 'Selected teacher was not found.' });
       return;
     }
 
@@ -1709,9 +2129,9 @@ async function startServer() {
       return;
     }
 
-    if (service.id === 'consult-15' && teacher.id !== 'alize') {
+    if (!service.teacherIds.includes(teacher.id)) {
       res.status(400).json({
-        error: '15-minute new-student consultations are always with Founder Alize Francheska Rozsnyai.',
+        error: `${teacher.name} does not offer ${service.name}. Please select another teacher.`,
       });
       return;
     }
@@ -1725,14 +2145,18 @@ async function startServer() {
       return;
     }
 
-    const available = computeAvailableSlots(teacher, String(date), service.durationMinutes);
-    if (!available.includes(String(startTime))) {
-      res.status(409).json({ error: 'That time slot is no longer available. Please select another slot.' });
-      return;
+    if (!isAsyncCourse) {
+      const available = computeAvailableSlots(teacher, String(effectiveDate), service.durationMinutes);
+      if (!available.includes(String(effectiveStartTime))) {
+        res.status(409).json({ error: 'That time slot is no longer available. Please select another slot.' });
+        return;
+      }
     }
 
+    const envInfo = getPaymentEnvironmentInfo();
+
     // Case 1: Redeeming a prepaid 5-pack credit at $0.00 due
-    if (typeof useCreditId === 'string' && useCreditId) {
+    if (!isAsyncCourse && typeof useCreditId === 'string' && useCreditId) {
       if (!loggedUser) {
         res.status(401).json({ error: 'Sign in to redeem your prepaid 5-lesson pack credit.' });
         return;
@@ -1757,36 +2181,44 @@ async function startServer() {
         checkoutToken,
         bookingDraft: {
           serviceId,
-          teacherId,
+          teacherId: effectiveTeacherId,
           studentId: loggedUser.id,
           studentName: String(studentName).trim(),
           studentEmail: cleanEmail,
           studentPhone: cleanPhone,
           address: cleanAddress,
           format: requestedFormat,
-          date: String(date),
-          startTime: String(startTime),
+          date: String(effectiveDate),
+          startTime: String(effectiveStartTime),
           useCreditId,
           notes: String(notes || '').slice(0, 500),
           bookingType: 'pack_5',
           unitRateUsd,
         },
+        originalAmountUsd: 0,
+        discountAmountUsd: 0,
         amountUsd: 0,
+        paymentEnvironment: envInfo.paymentEnvironment,
+        isLiveCharge: false,
         createdAt: Date.now(),
       });
       res.json({
         mode: 'credit_redemption',
         checkoutToken,
+        originalAmountUsd: 0,
+        discountAmountUsd: 0,
         amountUsd: 0,
         unitRateUsd,
         bookingType: 'pack_5',
+        paymentEnvironment: envInfo.paymentEnvironment,
+        isLiveCharge: false,
       });
       return;
     }
 
     const cleanExtraSlots: { date: string; startTime: string }[] = [];
-    if (resolvedBookingType === 'pack_5' && Array.isArray(extraSlots)) {
-      const seenKeys = new Set<string>([`${date}::${startTime}`]);
+    if (!isAsyncCourse && resolvedBookingType === 'pack_5' && Array.isArray(extraSlots)) {
+      const seenKeys = new Set<string>([`${effectiveDate}::${effectiveStartTime}`]);
       for (const item of extraSlots.slice(0, 4)) {
         if (!item || typeof item.date !== 'string' || typeof item.startTime !== 'string') continue;
         const k = `${item.date}::${item.startTime}`;
@@ -1804,12 +2236,34 @@ async function startServer() {
     }
 
     const unitRateUsd = computeUnitRateUsd(service, requestedFormat, resolvedBookingType);
-    const amountUsd = resolvedBookingType === 'pack_5' ? unitRateUsd * 5 : unitRateUsd;
-    const requiresCardVerify = resolvedBookingType === 'recurring_weekly' || Boolean(service.requiresCardOnFile);
+    const originalAmountUsd = resolvedBookingType === 'pack_5' ? unitRateUsd * 5 : unitRateUsd;
+
+    let appliedPromoCode: string | undefined;
+    let discountAmountUsd = 0;
+    let amountUsd = originalAmountUsd;
+    if (typeof promoCode === 'string' && promoCode.trim()) {
+      const promoCheck = validateAndComputePromo(
+        db,
+        promoCode,
+        originalAmountUsd,
+        cleanEmail,
+        isAdminUser(loggedUser)
+      );
+      if (!promoCheck.valid) {
+        res.status(400).json({ error: promoCheck.message });
+        return;
+      }
+      appliedPromoCode = promoCheck.code;
+      discountAmountUsd = promoCheck.discountAmountUsd;
+      amountUsd = promoCheck.finalAmountUsd;
+    }
+
+    const requiresCardVerify =
+      !isAsyncCourse && (resolvedBookingType === 'recurring_weekly' || Boolean(service.requiresCardOnFile));
 
     const bookingDraft: PendingCheckout['bookingDraft'] = {
       serviceId,
-      teacherId,
+      teacherId: effectiveTeacherId,
       studentId: loggedUser?.id,
       studentName: String(studentName).trim(),
       studentEmail: cleanEmail,
@@ -1817,13 +2271,17 @@ async function startServer() {
       password: typeof password === 'string' && password.length >= 6 ? password : undefined,
       address: cleanAddress,
       format: requestedFormat,
-      date: String(date),
-      startTime: String(startTime),
+      date: String(effectiveDate),
+      startTime: String(effectiveStartTime),
       extraSlots: cleanExtraSlots,
       notes: String(notes || '').slice(0, 500),
       bookingType: resolvedBookingType,
       unitRateUsd,
       recurringConsentAccepted: Boolean(recurringConsentAccepted),
+      isAsyncVideoCourse: isAsyncCourse,
+      asyncVideoUrl: cleanAsyncVideoUrl,
+      asyncVideoProvider: cleanAsyncVideoProvider,
+      asyncFocusArea: typeof asyncFocusArea === 'string' ? asyncFocusArea.trim().slice(0, 200) : undefined,
     };
 
     if (amountUsd === 0 && !requiresCardVerify) {
@@ -1831,10 +2289,26 @@ async function startServer() {
       pendingCheckouts.set(checkoutToken, {
         checkoutToken,
         bookingDraft,
+        originalAmountUsd,
+        promoCode: appliedPromoCode,
+        discountAmountUsd,
         amountUsd: 0,
+        paymentEnvironment: envInfo.paymentEnvironment,
+        isLiveCharge: false,
         createdAt: Date.now(),
       });
-      res.json({ mode: 'complimentary', checkoutToken, amountUsd: 0, unitRateUsd: 0, bookingType: 'a_la_carte' });
+      res.json({
+        mode: 'complimentary',
+        checkoutToken,
+        originalAmountUsd,
+        promoCode: appliedPromoCode,
+        discountAmountUsd,
+        amountUsd: 0,
+        unitRateUsd: 0,
+        bookingType: 'a_la_carte',
+        paymentEnvironment: envInfo.paymentEnvironment,
+        isLiveCharge: false,
+      });
       return;
     }
 
@@ -1844,19 +2318,29 @@ async function startServer() {
       pendingCheckouts.set(checkoutToken, {
         checkoutToken,
         bookingDraft,
+        originalAmountUsd,
+        promoCode: appliedPromoCode,
+        discountAmountUsd,
         amountUsd,
+        paymentEnvironment: 'sandbox',
+        isLiveCharge: false,
         createdAt: Date.now(),
       });
       res.json({
         mode: 'helcim_preview',
         checkoutToken,
+        originalAmountUsd,
+        promoCode: appliedPromoCode,
+        discountAmountUsd,
         amountUsd,
         unitRateUsd,
         extraSlotsCount: cleanExtraSlots.length,
         bookingType: resolvedBookingType,
         requiresCardOnFile: requiresCardVerify,
-        noShowFeeUsd: db.bookingPolicies?.consultNoShowFeeUsd ?? service.noShowFeeUsd ?? 5,
-        message: 'HELCIM_API_TOKEN is not configured in Secrets yet; Helcim sandbox card checkout/vault is active.',
+        paymentEnvironment: 'sandbox',
+        isLiveCharge: false,
+        noShowFeeUsd: service.requiresCardOnFile ? (service.noShowFeeUsd ?? db.bookingPolicies?.consultNoShowFeeUsd ?? 0) : 0,
+        message: 'HELCIM_API_TOKEN is not configured in Secrets yet — running in Sandbox Preview Mode (no real credit card charge).',
       });
       return;
     }
@@ -1888,18 +2372,28 @@ async function startServer() {
         checkoutToken: helcimData.checkoutToken,
         secretToken: helcimData.secretToken,
         bookingDraft,
+        originalAmountUsd,
+        promoCode: appliedPromoCode,
+        discountAmountUsd,
         amountUsd,
+        paymentEnvironment: envInfo.paymentEnvironment,
+        isLiveCharge: envInfo.isLiveCharge,
         createdAt: Date.now(),
       });
       res.json({
         mode: 'helcim_live',
         checkoutToken: helcimData.checkoutToken,
+        originalAmountUsd,
+        promoCode: appliedPromoCode,
+        discountAmountUsd,
         amountUsd,
         unitRateUsd,
         extraSlotsCount: cleanExtraSlots.length,
         bookingType: resolvedBookingType,
         requiresCardOnFile: requiresCardVerify,
-        noShowFeeUsd: db.bookingPolicies?.consultNoShowFeeUsd ?? service.noShowFeeUsd ?? 5,
+        paymentEnvironment: envInfo.paymentEnvironment,
+        isLiveCharge: envInfo.isLiveCharge,
+        noShowFeeUsd: service.requiresCardOnFile ? (service.noShowFeeUsd ?? db.bookingPolicies?.consultNoShowFeeUsd ?? 0) : 0,
       });
     } catch (err) {
       console.error('Helcim initialize error:', err);
@@ -1924,15 +2418,34 @@ async function startServer() {
         return { errorStatus: 404, error: 'Service or teacher missing.' };
       }
 
-      const available = computeAvailableSlots(teacher, pending.bookingDraft.date, service.durationMinutes);
-      if (!available.includes(pending.bookingDraft.startTime)) {
-        return { errorStatus: 409, error: 'Selected slot was just booked by someone else. Please pick another time.' };
+      const isAsyncCourse = Boolean(pending.bookingDraft.isAsyncVideoCourse || service.isAsyncVideoCourse);
+
+      if (!isAsyncCourse) {
+        const available = computeAvailableSlots(teacher, pending.bookingDraft.date, service.durationMinutes);
+        if (!available.includes(pending.bookingDraft.startTime)) {
+          return { errorStatus: 409, error: 'Selected slot was just booked by someone else. Please pick another time.' };
+        }
+      }
+
+      // Re-validate promo code right before charging / committing to prevent race-condition abuse
+      if (pending.promoCode) {
+        const loggedReqUser = getUserFromRequest(req);
+        const recheck = validateAndComputePromo(
+          db,
+          pending.promoCode,
+          pending.originalAmountUsd,
+          pending.bookingDraft.studentEmail,
+          isAdminUser(loggedReqUser)
+        );
+        if (!recheck.valid || recheck.finalAmountUsd !== pending.amountUsd) {
+          return { errorStatus: 400, error: recheck.message || 'Promo code is no longer valid.' };
+        }
       }
 
       const isCreditRedemption = Boolean(pending.bookingDraft.useCreditId);
-      const isRecurring = pending.bookingDraft.bookingType === 'recurring_weekly';
-      const isPack5 = pending.bookingDraft.bookingType === 'pack_5' && !isCreditRedemption;
-      const requiresCardVerify = isRecurring || Boolean(service.requiresCardOnFile);
+      const isRecurring = !isAsyncCourse && pending.bookingDraft.bookingType === 'recurring_weekly';
+      const isPack5 = !isAsyncCourse && pending.bookingDraft.bookingType === 'pack_5' && !isCreditRedemption;
+      const requiresCardVerify = !isAsyncCourse && (isRecurring || Boolean(service.requiresCardOnFile));
 
       let processor: BookingRecord['paymentProcessor'] = 'none';
       let paymentStatus: BookingRecord['paymentStatus'] = 'complimentary';
@@ -1994,6 +2507,19 @@ async function startServer() {
             paymentStatus = 'paid';
             transactionId = String(data.transactionId || data.cardTransactionId || `HX-${Date.now()}`);
           }
+        }
+      }
+
+      // Increment promo code redemption count ONLY after payment succeeded/verified
+      if (pending.promoCode) {
+        const promo = (db.promoCodes || []).find((p) => p.code.toUpperCase() === pending.promoCode!.toUpperCase());
+        if (promo) {
+          promo.redemptionCount = (promo.redemptionCount || 0) + 1;
+          if (!Array.isArray(promo.redeemedByEmails)) promo.redeemedByEmails = [];
+          if (!promo.redeemedByEmails.includes(pending.bookingDraft.studentEmail)) {
+            promo.redeemedByEmails.push(pending.bookingDraft.studentEmail);
+          }
+          promo.updatedAt = new Date().toISOString();
         }
       }
 
@@ -2064,6 +2590,7 @@ async function startServer() {
       const createdSchedules = [];
       const tz = normalizeTimeZone(teacher.timeZone);
       const weeksCount = Math.max(1, Math.min(12, db.bookingPolicies?.recurringWeeksPerSeries || 4));
+      let createdAsyncSubmission: ToolboxVideoSubmission | undefined;
 
       const slotsToCreate: { date: string; startTime: string }[] = [
         { date: pending.bookingDraft.date, startTime: pending.bookingDraft.startTime },
@@ -2086,9 +2613,19 @@ async function startServer() {
         }
       }
 
-      for (const slot of slotsToCreate) {
-        const endMinutes = timeToMinutes(slot.startTime) + service.durationMinutes;
+      for (let i = 0; i < slotsToCreate.length; i++) {
+        const slot = slotsToCreate[i];
+        const endMinutes = timeToMinutes(slot.startTime) + (isAsyncCourse ? 10 : service.durationMinutes);
         const bookingId = `bk_${crypto.randomUUID().slice(0, 10)}`;
+        const asyncDueBy = isAsyncCourse
+          ? new Date(Date.now() + (service.turnaroundHours || 48) * 60 * 60 * 1000).toISOString()
+          : undefined;
+        const slotAmountUsd = isAsyncCourse
+          ? pending.amountUsd
+          : i === 0 && pending.promoCode && slotsToCreate.length === 1
+          ? pending.amountUsd
+          : pending.bookingDraft.unitRateUsd;
+
         const booking: BookingRecord = {
           id: bookingId,
           confirmationNumber: `VMVS-${crypto.randomUUID().slice(0, 6).toUpperCase()}`,
@@ -2111,12 +2648,21 @@ async function startServer() {
           date: slot.date,
           startTime: slot.startTime,
           endTime: minutesToTime(endMinutes),
-          durationMinutes: service.durationMinutes,
+          durationMinutes: isAsyncCourse ? 10 : service.durationMinutes,
           timeZone: tz,
-          amountUsd: pending.bookingDraft.unitRateUsd,
+          originalAmountUsd: i === 0 ? pending.originalAmountUsd : pending.bookingDraft.unitRateUsd,
+          promoCode: i === 0 ? pending.promoCode : undefined,
+          discountAmountUsd: i === 0 ? pending.discountAmountUsd : 0,
+          amountUsd: slotAmountUsd,
+          paymentEnvironment: pending.paymentEnvironment,
           paymentStatus,
           paymentProcessor: processor,
           helcimTransactionId: transactionId,
+          isAsyncVideoCourse: isAsyncCourse,
+          asyncVideoUrl: isAsyncCourse ? pending.bookingDraft.asyncVideoUrl : undefined,
+          asyncVideoProvider: isAsyncCourse ? pending.bookingDraft.asyncVideoProvider : undefined,
+          asyncFocusArea: isAsyncCourse ? pending.bookingDraft.asyncFocusArea : undefined,
+          asyncDueBy,
           remindersSent: {
             h24: false,
             h1: false,
@@ -2139,13 +2685,40 @@ async function startServer() {
           studentId: booking.studentId,
           studentEmail: booking.studentEmail,
           studentDisplay: booking.studentDisplay,
-          studentNotes: '',
+          studentNotes: isAsyncCourse ? `Video Link: ${booking.asyncVideoUrl}\nFocus: ${booking.asyncFocusArea || ''}` : '',
           teacherRemarks: [],
           aiTranscript: '',
           aiStructuredNotes: '',
           whiteboards: [],
           updatedAt: new Date().toISOString(),
         });
+
+        if (isAsyncCourse && booking.asyncVideoUrl) {
+          const submission: ToolboxVideoSubmission = {
+            id: `tbv_${crypto.randomUUID().slice(0, 10)}`,
+            studentId: linkedStudent.id,
+            studentName: booking.studentName,
+            studentEmail: booking.studentEmail,
+            exerciseTitle: booking.asyncFocusArea || 'Asynchronous Vocal Studies Course (up to 10 min)',
+            repertoireOrFocus: booking.asyncFocusArea || 'Song Excerpt / Vocalizes',
+            studentNotes: booking.notes || '',
+            videoUrl: booking.asyncVideoUrl,
+            videoProvider: booking.asyncVideoProvider,
+            isAsyncCourse: true,
+            asyncBookingId: booking.id,
+            turnaroundHours: service.turnaroundHours || 48,
+            amountUsd: pending.amountUsd,
+            paymentStatus: 'paid',
+            paymentProcessor: processor === 'helcim' ? 'helcim' : 'helcim_preview',
+            helcimTransactionId: transactionId,
+            status: 'pending_review',
+            createdAt: new Date().toISOString(),
+            dueBy: asyncDueBy || new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString(),
+          };
+          booking.asyncSubmissionId = submission.id;
+          db.toolboxSubmissions.unshift(submission);
+          createdAsyncSubmission = submission;
+        }
 
         // Create individual 24h pre-appointment PaymentScheduleRecord for recurring weekly lessons
         if (isRecurring && booking.amountUsd > 0) {
@@ -2156,18 +2729,26 @@ async function startServer() {
         createdBookings.push(booking);
       }
 
-      // Record immediate upfront / verify transaction in Payment Ledger
+      // Record immediate upfront / verify transaction in Payment Ledger with full promo & customer reporting
       if (pending.amountUsd > 0 && !isRecurring && !isCreditRedemption) {
         recordTransaction(db, {
           bookingId: createdBookings[0]?.id,
           studentId: linkedStudent.id,
           studentName: pending.bookingDraft.studentName,
           studentEmail: pending.bookingDraft.studentEmail,
+          studentPhone: pending.bookingDraft.studentPhone,
           teacherId: teacher.id,
           teacherName: teacher.name,
           serviceName: service.name,
-          type: isPack5 ? 'pack_5' : 'purchase',
+          appointmentDate: isAsyncCourse ? 'Async (48h turnaround)' : pending.bookingDraft.date,
+          appointmentTime: isAsyncCourse ? 'No fixed time' : pending.bookingDraft.startTime,
+          type: isAsyncCourse ? 'async_50' : isPack5 ? 'pack_5' : 'purchase',
+          originalAmountUsd: pending.originalAmountUsd,
+          promoCode: pending.promoCode,
+          discountAmountUsd: pending.discountAmountUsd,
           amountUsd: pending.amountUsd,
+          paymentEnvironment: pending.paymentEnvironment,
+          isLiveCharge: pending.isLiveCharge,
           status: 'succeeded',
           processor: processor === 'helcim' ? 'helcim' : 'helcim_preview',
           helcimTransactionId: transactionId || `HX-${Date.now()}`,
@@ -2178,11 +2759,19 @@ async function startServer() {
           studentId: linkedStudent.id,
           studentName: pending.bookingDraft.studentName,
           studentEmail: pending.bookingDraft.studentEmail,
+          studentPhone: pending.bookingDraft.studentPhone,
           teacherId: teacher.id,
           teacherName: teacher.name,
           serviceName: service.name,
+          appointmentDate: pending.bookingDraft.date,
+          appointmentTime: pending.bookingDraft.startTime,
           type: 'verify',
+          originalAmountUsd: pending.originalAmountUsd,
+          promoCode: pending.promoCode,
+          discountAmountUsd: pending.discountAmountUsd,
           amountUsd: 0,
+          paymentEnvironment: pending.paymentEnvironment,
+          isLiveCharge: false,
           status: 'verified',
           processor: processor === 'helcim' ? 'helcim' : 'helcim_preview',
           helcimTransactionId: savedPaymentMethod.id,
@@ -2212,8 +2801,12 @@ async function startServer() {
         recipientType: 'teacher',
         recipientId: teacher.id,
         category: 'booking_created',
-        title: `New Booking: ${createdBookings[0]?.studentDisplay}`,
-        message: `${service.name} (${pending.bookingDraft.format}) booked for ${createdBookings.length} session(s) starting ${pending.bookingDraft.date} at ${pending.bookingDraft.startTime}.`,
+        title: isAsyncCourse
+          ? `New Async Vocal Studies Submission: ${createdBookings[0]?.studentDisplay}`
+          : `New Booking: ${createdBookings[0]?.studentDisplay}`,
+        message: isAsyncCourse
+          ? `${service.name} submitted by ${createdBookings[0]?.studentDisplay} (${pending.bookingDraft.asyncVideoUrl}). Feedback due within 48 hours.`
+          : `${service.name} (${pending.bookingDraft.format}) booked for ${createdBookings.length} session(s) starting ${pending.bookingDraft.date} at ${pending.bookingDraft.startTime}.`,
         bookingId: createdBookings[0]?.id,
       });
 
@@ -2228,6 +2821,8 @@ async function startServer() {
         createdBookings,
         createdSchedules,
         creditsGranted,
+        createdAsyncSubmission,
+        isAsyncCourse,
       };
     });
 
@@ -2236,10 +2831,12 @@ async function startServer() {
       return;
     }
 
-    // Immediate Google Calendar push if connected + exact 24h billing check
+    // Immediate Google Calendar push if connected (skip async video courses) + exact 24h billing check
     const tokenOverride = typeof googleCalendarToken === 'string' ? googleCalendarToken : undefined;
-    for (const bk of lockResult.createdBookings) {
-      await syncBookingMutationToGoogle(lockResult.teacherId, bk, 'upsert', tokenOverride);
+    if (!lockResult.isAsyncCourse) {
+      for (const bk of lockResult.createdBookings) {
+        await syncBookingMutationToGoogle(lockResult.teacherId, bk, 'upsert', tokenOverride);
+      }
     }
 
     await evaluateDueScheduledPayments(() => broadcastGlobal({ type: 'billing:auto-charged' }));
@@ -2254,14 +2851,71 @@ async function startServer() {
       teacherId: lockResult.teacherId,
       date: pending.bookingDraft.date,
     });
+    if (lockResult.createdAsyncSubmission) {
+      broadcastGlobal({
+        type: 'toolbox:submission-created',
+        submissionId: lockResult.createdAsyncSubmission.id,
+      });
+    }
 
     res.json({
       booking: refreshedBookings[0],
       recurringBookings: refreshedBookings,
       paymentSchedules: lockResult.createdSchedules,
       creditsGranted: lockResult.creditsGranted,
+      asyncSubmission: lockResult.createdAsyncSubmission,
       token: lockResult.issuedToken,
       user: issuedUser,
+    });
+  });
+
+  // Public Promo Code Validation Endpoint (re-verified server-side on initialize & confirm)
+  app.post('/api/promo-codes/validate', (req, res) => {
+    const { code, serviceId, format, bookingType, email } = req.body || {};
+    const db = loadDb();
+    const user = getUserFromRequest(req);
+    const service = db.services.find((s) => s.id === serviceId && s.isActive !== false);
+    if (!service) {
+      res.status(404).json({ error: 'Selected service not found.' });
+      return;
+    }
+    const fmt: 'in-person' | 'online' =
+      service.format === 'online' ? 'online' : format === 'in-person' ? 'in-person' : 'online';
+    const bType: 'a_la_carte' | 'pack_5' | 'recurring_weekly' =
+      service.isAsyncVideoCourse || service.priceUsd === 0
+        ? 'a_la_carte'
+        : bookingType === 'recurring_weekly'
+        ? 'recurring_weekly'
+        : bookingType === 'pack_5'
+        ? 'pack_5'
+        : 'a_la_carte';
+    const unit = computeUnitRateUsd(service, fmt, bType);
+    const originalAmountUsd = bType === 'pack_5' ? unit * 5 : unit;
+    const customerEmail = typeof email === 'string' && email.trim() ? email.trim() : (user?.email || '');
+    const result = validateAndComputePromo(db, code, originalAmountUsd, customerEmail, isAdminUser(user));
+    const envInfo = getPaymentEnvironmentInfo();
+    const safePromo = result.promo
+      ? {
+          code: result.promo.code,
+          enabled: result.promo.enabled,
+          description: result.promo.description,
+          fixedFinalPriceUsd: result.promo.fixedFinalPriceUsd,
+          discountPercent: result.promo.discountPercent,
+          discountAmountUsd: result.promo.discountAmountUsd,
+          expiresAt: result.promo.expiresAt,
+        }
+      : undefined;
+    res.status(result.valid ? 200 : 400).json({
+      valid: result.valid,
+      code: result.code,
+      promo: safePromo,
+      originalAmountUsd: result.originalAmountUsd,
+      discountAmountUsd: result.discountAmountUsd,
+      finalAmountUsd: result.finalAmountUsd,
+      message: result.message,
+      paymentEnvironment: envInfo.paymentEnvironment,
+      isLiveCharge: envInfo.isLiveCharge,
+      environmentLabel: envInfo.label,
     });
   });
 
@@ -2528,6 +3182,10 @@ async function startServer() {
     res.json({
       serverOAuthConfigured: hasServerGoogleOAuthConfig(),
       authUrl,
+      firebaseProjectId: 'gen-lang-client-0919892193',
+      firebaseAuthDomain: 'gen-lang-client-0919892193.firebaseapp.com',
+      redirectUri: 'https://gen-lang-client-0919892193.firebaseapp.com/__/auth/handler',
+      scopes: GOOGLE_CALENDAR_REQUIRED_SCOPES,
     });
   });
 
@@ -2589,6 +3247,10 @@ async function startServer() {
     if (!targetId) {
       res.status(400).json({ error: 'Teacher profile required.' });
       return;
+    }
+
+    if (typeof googleAccessToken === 'string' && googleAccessToken.trim()) {
+      cacheTeacherClientAccessToken(targetId, googleAccessToken.trim());
     }
 
     const accessToken = await getValidTeacherGoogleAccessToken(
@@ -2661,6 +3323,10 @@ async function startServer() {
       teacher.googleCalendar.syncToken = undefined;
     }
     saveDb(db);
+
+    if (typeof googleAccessToken === 'string' && googleAccessToken.trim()) {
+      cacheTeacherClientAccessToken(targetId, googleAccessToken.trim());
+    }
 
     const syncResult = await performTwoWayGoogleSync(
       targetId,
@@ -3127,6 +3793,9 @@ async function startServer() {
       integrationConfig: {
         ...db.integrationConfig,
         helcimApiTokenPresent: Boolean(process.env.HELCIM_API_TOKEN),
+        helcimEnvironment: getPaymentEnvironmentInfo().paymentEnvironment,
+        helcimIsLiveCharge: getPaymentEnvironmentInfo().isLiveCharge,
+        helcimEnvironmentLabel: getPaymentEnvironmentInfo().label,
         helcimWebhookVerifierPresent: Boolean(process.env.HELCIM_WEBHOOK_VERIFIER_TOKEN),
         googleOAuthConfigured: hasServerGoogleOAuthConfig(),
         smtpConfigured: Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS),
@@ -3135,6 +3804,7 @@ async function startServer() {
       bookingPolicies: db.bookingPolicies,
       teachers: db.teachers,
       services: db.services,
+      promoCodes: db.promoCodes || [],
       clients,
       bookings: db.bookings,
       paymentSchedules: db.paymentSchedules,
@@ -3143,6 +3813,137 @@ async function startServer() {
       applications: db.applications,
       reminderLogs: db.reminderLogs.slice(0, 80),
     });
+  });
+
+  // --- Admin Promo Codes CRUD ---
+  app.get('/api/admin/promo-codes', (req, res) => {
+    const user = getUserFromRequest(req);
+    if (!isAdminUser(user)) {
+      res.status(403).json({ error: 'Master Administrator authorization required.' });
+      return;
+    }
+    const db = loadDb();
+    res.json({ promoCodes: db.promoCodes || [] });
+  });
+
+  app.post('/api/admin/promo-codes', (req, res) => {
+    const user = getUserFromRequest(req);
+    if (!isAdminUser(user)) {
+      res.status(403).json({ error: 'Master Administrator authorization required.' });
+      return;
+    }
+    const {
+      code,
+      description,
+      enabled,
+      fixedFinalPriceUsd,
+      percentOff,
+      amountOffUsd,
+      expiresAt,
+      maxRedemptions,
+      allowedEmails,
+      requireAuthorizedAccount,
+      singleUsePerCustomer,
+    } = req.body || {};
+    const cleanCode = typeof code === 'string' ? code.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '') : '';
+    if (!cleanCode || cleanCode.length < 3) {
+      res.status(400).json({ error: 'Promo code must be at least 3 alphanumeric characters.' });
+      return;
+    }
+    const db = loadDb();
+    if (!Array.isArray(db.promoCodes)) db.promoCodes = [];
+    if (db.promoCodes.some((p) => p.code.toUpperCase() === cleanCode)) {
+      res.status(409).json({ error: `Promo code "${cleanCode}" already exists.` });
+      return;
+    }
+    const parsedEmails = Array.isArray(allowedEmails)
+      ? allowedEmails.map((e) => String(e).trim().toLowerCase()).filter(Boolean)
+      : typeof allowedEmails === 'string'
+      ? allowedEmails.split(/[\s,;]+/).map((e) => e.trim().toLowerCase()).filter(Boolean)
+      : [];
+    const nowIso = new Date().toISOString();
+    const record: PromoCodeRecord = {
+      code: cleanCode,
+      description: String(description || 'Studio promotional code').slice(0, 200),
+      enabled: enabled !== false,
+      fixedFinalPriceUsd: typeof fixedFinalPriceUsd === 'number' && fixedFinalPriceUsd >= 0 ? Number(fixedFinalPriceUsd.toFixed(2)) : undefined,
+      discountPercent: typeof percentOff === 'number' && percentOff > 0 ? Math.min(100, percentOff) : undefined,
+      discountAmountUsd: typeof amountOffUsd === 'number' && amountOffUsd > 0 ? Number(amountOffUsd.toFixed(2)) : undefined,
+      expiresAt: typeof expiresAt === 'string' && expiresAt.trim() ? expiresAt.trim() : undefined,
+      maxRedemptions: typeof maxRedemptions === 'number' && maxRedemptions >= 0 ? Math.floor(maxRedemptions) : 0,
+      redemptionCount: 0,
+      allowedEmails: parsedEmails,
+      requireAuthorizedAccount: Boolean(requireAuthorizedAccount),
+      singleUsePerCustomer: Boolean(singleUsePerCustomer),
+      redeemedByEmails: [],
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+    db.promoCodes.unshift(record);
+    saveDb(db);
+    res.json({ promoCode: record, promoCodes: db.promoCodes });
+  });
+
+  app.put('/api/admin/promo-codes/:code', (req, res) => {
+    const user = getUserFromRequest(req);
+    if (!isAdminUser(user)) {
+      res.status(403).json({ error: 'Master Administrator authorization required.' });
+      return;
+    }
+    const targetCode = req.params.code.trim().toUpperCase();
+    const db = loadDb();
+    const promo = (db.promoCodes || []).find((p) => p.code.toUpperCase() === targetCode);
+    if (!promo) {
+      res.status(404).json({ error: 'Promo code not found.' });
+      return;
+    }
+    const {
+      description,
+      enabled,
+      fixedFinalPriceUsd,
+      percentOff,
+      amountOffUsd,
+      expiresAt,
+      maxRedemptions,
+      allowedEmails,
+      requireAuthorizedAccount,
+      singleUsePerCustomer,
+    } = req.body || {};
+    if (typeof description === 'string') promo.description = description.slice(0, 200);
+    if (typeof enabled === 'boolean') promo.enabled = enabled;
+    if (fixedFinalPriceUsd === null || fixedFinalPriceUsd === '') promo.fixedFinalPriceUsd = undefined;
+    else if (typeof fixedFinalPriceUsd === 'number' && fixedFinalPriceUsd >= 0) promo.fixedFinalPriceUsd = Number(fixedFinalPriceUsd.toFixed(2));
+    if (percentOff === null || percentOff === '') promo.discountPercent = undefined;
+    else if (typeof percentOff === 'number' && percentOff >= 0) promo.discountPercent = Math.min(100, percentOff);
+    if (amountOffUsd === null || amountOffUsd === '') promo.discountAmountUsd = undefined;
+    else if (typeof amountOffUsd === 'number' && amountOffUsd >= 0) promo.discountAmountUsd = Number(amountOffUsd.toFixed(2));
+    if (expiresAt === null || expiresAt === '') promo.expiresAt = undefined;
+    else if (typeof expiresAt === 'string') promo.expiresAt = expiresAt.trim();
+    if (maxRedemptions === null || maxRedemptions === '') promo.maxRedemptions = 0;
+    else if (typeof maxRedemptions === 'number' && maxRedemptions >= 0) promo.maxRedemptions = Math.floor(maxRedemptions);
+    if (allowedEmails !== undefined) {
+      promo.allowedEmails = Array.isArray(allowedEmails)
+        ? allowedEmails.map((e) => String(e).trim().toLowerCase()).filter(Boolean)
+        : String(allowedEmails).split(/[\s,;]+/).map((e) => e.trim().toLowerCase()).filter(Boolean);
+    }
+    if (typeof requireAuthorizedAccount === 'boolean') promo.requireAuthorizedAccount = requireAuthorizedAccount;
+    if (typeof singleUsePerCustomer === 'boolean') promo.singleUsePerCustomer = singleUsePerCustomer;
+    promo.updatedAt = new Date().toISOString();
+    saveDb(db);
+    res.json({ promoCode: promo, promoCodes: db.promoCodes });
+  });
+
+  app.delete('/api/admin/promo-codes/:code', (req, res) => {
+    const user = getUserFromRequest(req);
+    if (!isAdminUser(user)) {
+      res.status(403).json({ error: 'Master Administrator authorization required.' });
+      return;
+    }
+    const targetCode = req.params.code.trim().toUpperCase();
+    const db = loadDb();
+    db.promoCodes = (db.promoCodes || []).filter((p) => p.code.toUpperCase() !== targetCode);
+    saveDb(db);
+    res.json({ ok: true, promoCodes: db.promoCodes });
   });
 
   app.put('/api/admin/teachers/:teacherId', (req, res) => {
@@ -4299,6 +5100,12 @@ async function startServer() {
 
       if (booking.serviceId === 'consult-15') {
         if (hoursUntil <= cutoffHours) {
+          if (booking.paymentStatus !== 'card_on_file_scheduled') {
+            return {
+              errorStatus: 403,
+              error: `Cancellations or reschedules of the consultation require ${cutoffHours}-hour advance notice. Please email Alize@VocalMasteryVoiceStudio.com for urgent changes.`,
+            };
+          }
           const studentUser = db.users.find(
             (u) => u.id === booking.studentId || u.email.toLowerCase() === booking.studentEmail.toLowerCase()
           );
@@ -5490,6 +6297,17 @@ async function startServer() {
         if (peers.size === 0) roomClients.delete(currentRoomId);
       }
     });
+  });
+
+  // Never let unknown or failing /api/* routes fall through to SPA HTML
+  app.all('/api/*', (_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
+  });
+
+  app.use('/api', (err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    console.error('Unhandled /api error:', err);
+    const message = err instanceof Error ? err.message : 'Internal server error.';
+    res.status(500).json({ error: message });
   });
 
   if (process.env.NODE_ENV === 'production') {
