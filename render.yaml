@@ -1,0 +1,57 @@
+services:
+  - type: web
+    name: vocal-mastery-api
+    runtime: node
+    plan: starter
+    region: oregon
+    buildCommand: npm install --include=dev
+    startCommand: npx tsx server.ts
+    healthCheckPath: /api/health
+    autoDeploy: true
+    # Optional persistent disk so bookings, users, and promo counts survive redeploys.
+    # (Requires Starter plan or higher. Remove this block if testing on Render Free plan.)
+    disk:
+      name: vmvs-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: 22.24.0
+      - key: APP_URL
+        value: https://vocalmasteryvoicestudio.help
+      - key: CORS_ORIGINS
+        value: https://vocalmasteryvoicestudio.help,https://www.vocalmasteryvoicestudio.help
+      - key: STUDIO_DATA_FILE
+        value: /var/data/studio-db.json
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: HELCIM_ENVIRONMENT
+        value: sandbox
+      - key: HELCIM_API_TOKEN
+        sync: false
+      - key: HELCIM_WEBHOOK_VERIFIER_TOKEN
+        sync: false
+      - key: GOOGLE_OAUTH_CLIENT_ID
+        sync: false
+      - key: GOOGLE_OAUTH_CLIENT_SECRET
+        sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: SMTP_FROM
+        sync: false
+      - key: TWILIO_ACCOUNT_SID
+        sync: false
+      - key: TWILIO_AUTH_TOKEN
+        sync: false
+      - key: TWILIO_PHONE_NUMBER
+        sync: false
+      - key: STUDIO_PRACTICE_SMS_NUMBER
+        value: "(484) 474-0883"

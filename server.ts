@@ -1113,6 +1113,52 @@ function getOrCreateLessonArchive(roomId: string): LessonArchive {
 
 async function startServer() {
   const app = express();
+  app.set('trust proxy', 1);
+
+  // Origin-allowlisted CORS for separated static frontend (e.g. GitHub Pages)
+  const defaultAllowedOrigins = [
+    'https://vocalmasteryvoicestudio.help',
+    'https://www.vocalmasteryvoicestudio.help',
+  ];
+  const envCorsOrigins = String(process.env.CORS_ORIGINS || '')
+    .split(',')
+    .map((o) => o.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+  const envAppOrigin = (() => {
+    try {
+      return process.env.APP_URL ? new URL(process.env.APP_URL).origin : '';
+    } catch {
+      return '';
+    }
+  })();
+  const allowedOrigins = new Set<string>([
+    ...defaultAllowedOrigins,
+    ...envCorsOrigins,
+    ...(envAppOrigin ? [envAppOrigin] : []),
+    ...(process.env.NODE_ENV !== 'production'
+      ? ['http://localhost:3000', 'http://localhost:5173', 'http://127.0.0.1:3000', 'http://127.0.0.1:5173']
+      : []),
+  ]);
+
+  app.use((req, res, next) => {
+    const requestOrigin = typeof req.headers.origin === 'string' ? req.headers.origin.replace(/\/+$/, '') : '';
+    if (requestOrigin && allowedOrigins.has(requestOrigin)) {
+      res.setHeader('Access-Control-Allow-Origin', requestOrigin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With');
+    }
+    if (req.method === 'OPTIONS') {
+      if (requestOrigin && !allowedOrigins.has(requestOrigin)) {
+        res.status(403).json({ error: 'Origin not allowed by CORS policy.' });
+        return;
+      }
+      res.status(204).end();
+      return;
+    }
+    next();
+  });
+
   app.use(
     express.json({
       limit: '45mb',
@@ -1122,6 +1168,19 @@ async function startServer() {
     })
   );
   app.use(express.urlencoded({ extended: false }));
+
+  // Lightweight health check for Render / uptime monitoring
+  app.get('/api/health', (_req, res) => {
+    const envInfo = getPaymentEnvironmentInfo();
+    res.json({
+      ok: true,
+      service: 'vocal-mastery-api',
+      timestamp: new Date().toISOString(),
+      helcimConfigured: Boolean(process.env.HELCIM_API_TOKEN && process.env.HELCIM_API_TOKEN.trim()),
+      paymentEnvironment: envInfo.paymentEnvironment,
+      isLiveCharge: envInfo.isLiveCharge,
+    });
+  });
 
   // --- Public Studio Data ---
   app.get('/api/studio/public', (_req, res) => {
@@ -2485,6 +2544,58 @@ async function startServer() {
           if (!data || (data.status !== 'APPROVED' && helcimResponse?.status !== 'APPROVED')) {
             return { errorStatus: 402, error: 'Helcim payment or card verification was not approved.' };
           }
+          const helcimToken = process.env.HELCIM_API_TOKEN;
+          const rawTxId = data.transactionId || data.cardTransactionId;
+
+          // Authoritative server-side verification so a forged client payload cannot mark a booking paid
+          if (pending.secretToken && typeof helcimResponse?.hash === 'string' && helcimResponse.hash.trim()) {
+            const expectedHash = crypto
+              .createHash('sha256')
+              .update(JSON.stringify(data) + pending.secretToken)
+              .digest('hex');
+            const a = Buffer.from(expectedHash.toLowerCase());
+            const b = Buffer.from(helcimResponse.hash.trim().toLowerCase());
+            if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+              return { errorStatus: 402, error: 'Helcim payment response signature verification failed.' };
+            }
+          }
+
+          if (!requiresCardVerify && pending.amountUsd > 0 && helcimToken) {
+            if (!rawTxId) {
+              return { errorStatus: 402, error: 'Missing Helcim transaction ID for server verification.' };
+            }
+            const verifyRes = await fetch(
+              `https://api.helcim.com/v2/card-transactions/${encodeURIComponent(String(rawTxId))}`,
+              {
+                method: 'GET',
+                headers: {
+                  accept: 'application/json',
+                  'api-token': helcimToken,
+                },
+              }
+            );
+            const verifiedTx = (await verifyRes.json().catch(() => null)) as {
+              status?: string;
+              amount?: number | string;
+              currency?: string;
+              transactionId?: number | string;
+              cardType?: string;
+              cardNumber?: string;
+            } | null;
+            if (!verifyRes.ok || !verifiedTx || String(verifiedTx.status || '').toUpperCase() !== 'APPROVED') {
+              return { errorStatus: 402, error: 'Helcim transaction could not be verified as approved on the server.' };
+            }
+            if (verifiedTx.currency && String(verifiedTx.currency).toUpperCase() !== 'USD') {
+              return { errorStatus: 402, error: 'Helcim transaction currency mismatch.' };
+            }
+            if (
+              verifiedTx.amount !== undefined &&
+              Math.abs(Number(verifiedTx.amount) - Number(pending.amountUsd)) > 0.01
+            ) {
+              return { errorStatus: 402, error: 'Helcim transaction amount did not match the booking total.' };
+            }
+          }
+
           processor = 'helcim';
           if (requiresCardVerify) {
             paymentStatus = 'card_on_file_scheduled';
@@ -2505,7 +2616,7 @@ async function startServer() {
             };
           } else {
             paymentStatus = 'paid';
-            transactionId = String(data.transactionId || data.cardTransactionId || `HX-${Date.now()}`);
+            transactionId = String(rawTxId || `HX-${Date.now()}`);
           }
         }
       }
@@ -6312,10 +6423,22 @@ async function startServer() {
 
   if (process.env.NODE_ENV === 'production') {
     const distDir = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distDir, 'index.html'));
-    });
+    const indexHtml = path.join(distDir, 'index.html');
+    if (fs.existsSync(indexHtml)) {
+      app.use(express.static(distDir));
+      app.get('*', (_req, res) => {
+        res.sendFile(indexHtml);
+      });
+    } else {
+      // API-only deployment (e.g. Render paired with GitHub Pages frontend)
+      app.get('/', (_req, res) => {
+        res.json({
+          service: 'Vocal Mastery Voice Studio API',
+          status: 'ok',
+          health: '/api/health',
+        });
+      });
+    }
   } else {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
