@@ -25,7 +25,11 @@ services:
         value: https://vocalmasteryvoicestudio.help,https://www.vocalmasteryvoicestudio.help
       - key: STUDIO_DATA_FILE
         value: /var/data/studio-db.json
+      - key: PUBLIC_API_URL
+        sync: false
       - key: SESSION_SECRET
+        generateValue: true
+      - key: GOOGLE_TOKEN_ENCRYPTION_KEY
         generateValue: true
       - key: HELCIM_ENVIRONMENT
         value: sandbox

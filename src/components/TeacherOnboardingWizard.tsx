@@ -85,7 +85,9 @@ export function TeacherOnboardingWizard({
   const [teachesInPerson, setTeachesInPerson] = useState(teacher.teachesInPerson !== false);
   const [bio, setBio] = useState(teacher.bio || '');
   const [specialtiesText, setSpecialtiesText] = useState((teacher.specialties || []).join(', '));
-  const [imageUrl, setImageUrl] = useState(teacher.imageUrl || '/assets/alize.jpg');
+  const [imageUrl, setImageUrl] = useState(
+    teacher.imageUrl || '/assets/aistudio/Alize_Francheska_Rozsnyai_-_EA_Headshot__48d8d7f0.jpg'
+  );
 
   // Step 2-4: Google Calendar
   const [oauthStatus, setOauthStatus] = useState<{
@@ -644,7 +646,7 @@ export function TeacherOnboardingWizard({
                     onClick={() => void handleConnectGoogleAccount()}
                     className="bg-[#E8B954] hover:bg-[#F7D986] px-4 py-2 text-xs font-extrabold text-[#06080D] cursor-pointer shrink-0"
                   >
-                    {connectedEmailDisplay ? 'Reconnect / Switch Google' : 'Connect Google Calendar'}
+                    {connectedEmailDisplay ? 'Reconnect My Google Calendar' : 'Connect My Google Calendar'}
                   </button>
                 </div>
 
