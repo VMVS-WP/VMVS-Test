@@ -714,41 +714,41 @@ export function VocalToolbox({
   };
 
   return (
-    <main className="min-h-[calc(100vh-73px)] bg-black-brick text-[#FAFAFA] py-10">
+    <main className="min-h-[calc(100vh-73px)] bg-black-brick text-[#FBF6EC] py-10">
       <div className="mx-auto max-w-[1200px] px-6 space-y-12">
         {/* Top Bar & 2027 Platform Announcement */}
         <div>
           <button
             type="button"
             onClick={onBackHome}
-            className="text-xs font-bold text-[#DED3BE] hover:text-[#97ECFA] inline-flex items-center gap-1.5 mb-5 cursor-pointer"
+            className="text-xs font-bold text-[#F5E7C8] hover:text-[#E8B954] inline-flex items-center gap-1.5 mb-5 cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             Back to Vocal Mastery Studio Home
           </button>
 
-          <div className="border border-white/15 bg-[#121216] p-7 lg:p-9 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+          <div className="border border-white/15 bg-[#0E121A] p-7 lg:p-9 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
             <div className="lg:col-span-8 space-y-3">
-              <p className="text-xs font-bold uppercase tracking-wider text-[#97ECFA]">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#E8B954]">
                 The Toolbox Method · Self-Paced Singing Exercises &amp; Online Resources
               </p>
               <h1 className="font-display text-3xl sm:text-4xl lg:text-5xl font-extrabold text-white leading-tight">
                 The Vocal Toolbox
               </h1>
-              <p className="text-sm sm:text-base text-[#E4E4E7] leading-relaxed max-w-2xl">
+              <p className="text-sm sm:text-base text-[#EDE5D5] leading-relaxed max-w-2xl">
                 Practice foundational Body Mapping exercises, passaggio agility, contemporary mix projection, and acting
                 through song at your own pace with our studio grand piano synthesizer. When you finish your practice
                 run, submit a performance video clip for thorough written critique from{' '}
                 <strong className="text-white">Founder Alize Francheska Rozsnyai</strong> within{' '}
-                <strong className="text-[#97ECFA]">24 hours</strong> ($15.00 per clip via Helcim).
+                <strong className="text-[#E8B954]">24 hours</strong> ($15.00 per clip via Helcim).
               </p>
             </div>
 
-            <div className="lg:col-span-4 border border-[#DED3BE]/30 bg-[#09090B] p-5 space-y-2.5">
-              <p className="text-xs font-bold uppercase tracking-wider text-[#97ECFA]">
+            <div className="lg:col-span-4 border border-[#F5E7C8]/30 bg-[#06080D] p-5 space-y-2.5">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#E8B954]">
                 Login Only · $12.99/mo · Not Available Until March 2027
               </p>
-              <p className="text-xs text-[#D4D4D8] leading-relaxed">
+              <p className="text-xs text-[#DCD3C2] leading-relaxed">
                 Self-Paced Singing Exercises are accessible by login with a <strong>$12.99/month subscription</strong>{' '}
                 and will not be available until <strong>March 2027</strong>. In the meantime, please book a live lesson
                 with Alize or Alan—or submit a video in our new $50 Asynchronous Vocal Studies Course!
@@ -757,14 +757,14 @@ export function VocalToolbox({
                 <button
                   type="button"
                   onClick={() => onOpenBooking()}
-                  className="bg-[#97ECFA] hover:bg-[#7DE2F4] px-3.5 py-2 text-xs font-extrabold text-[#09090B] cursor-pointer"
+                  className="bg-[#E8B954] hover:bg-[#F7D986] px-3.5 py-2 text-xs font-extrabold text-[#06080D] cursor-pointer"
                 >
                   Book a Lesson Instead
                 </button>
                 <button
                   type="button"
                   onClick={() => onOpenBooking('async-vocal-studies')}
-                  className="border border-[#97ECFA]/60 px-3.5 py-2 text-xs font-bold text-[#97ECFA] hover:bg-[#97ECFA]/15 cursor-pointer"
+                  className="border border-[#E8B954]/60 px-3.5 py-2 text-xs font-bold text-[#E8B954] hover:bg-[#E8B954]/15 cursor-pointer"
                 >
                   $50 Async Vocal Course
                 </button>
@@ -772,7 +772,7 @@ export function VocalToolbox({
                   <button
                     type="button"
                     onClick={() => onOpenAuth('student')}
-                    className="border border-white/25 px-3.5 py-2 text-xs font-bold text-[#DED3BE] hover:border-[#97ECFA] cursor-pointer"
+                    className="border border-white/25 px-3.5 py-2 text-xs font-bold text-[#F5E7C8] hover:border-[#E8B954] cursor-pointer"
                   >
                     Student Sign In
                   </button>
@@ -786,7 +786,7 @@ export function VocalToolbox({
         <section aria-labelledby="toolbox-exercises-heading" className="space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div>
-              <p className="text-xs font-bold uppercase tracking-wider text-[#97ECFA]">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#E8B954]">
                 Step 1 · Members-Only Self-Paced Library ($12.99/month · Launching March 2027)
               </p>
               <h2 id="toolbox-exercises-heading" className="font-display text-2xl sm:text-3xl font-extrabold text-white">
@@ -794,21 +794,21 @@ export function VocalToolbox({
               </h2>
             </div>
             {(user?.toolboxSubscribed || user?.role === 'teacher' || user?.role === 'owner' || user?.role === 'admin') && (
-              <p className="font-mono text-xs text-[#DED3BE] tabular-nums">
+              <p className="font-mono text-xs text-[#F5E7C8] tabular-nums">
                 Completed: {completedIds.length} / {TOOLBOX_EXERCISES.length} Exercises
               </p>
             )}
           </div>
 
           {!user || (!user.toolboxSubscribed && user.role === 'student') ? (
-            <div className="border border-[#97ECFA]/40 bg-[#121216] p-8 sm:p-10 text-center space-y-5">
-              <p className="font-mono text-xs font-bold uppercase tracking-widest text-[#97ECFA]">
+            <div className="border border-[#E8B954]/40 bg-[#0E121A] p-8 sm:p-10 text-center space-y-5">
+              <p className="font-mono text-xs font-bold uppercase tracking-widest text-[#E8B954]">
                 Members Only · $12.99/Month Subscription
               </p>
               <h3 className="font-display text-2xl sm:text-3xl font-extrabold text-white max-w-xl mx-auto">
                 Not Available Until March 2027 — Book a Lesson Instead!
               </h3>
-              <p className="text-sm text-[#D4D4D8] max-w-2xl mx-auto leading-relaxed">
+              <p className="text-sm text-[#DCD3C2] max-w-2xl mx-auto leading-relaxed">
                 Our Self-Paced Singing Exercises are accessible by <strong>login only</strong> with a{' '}
                 <strong>$12.99/month subscription</strong> and launch in <strong>March 2027</strong>. Ready to work on
                 your voice right now? Book a live 1-on-1 voice lesson with Alize or Alan, or enroll in our{' '}
@@ -819,14 +819,14 @@ export function VocalToolbox({
                 <button
                   type="button"
                   onClick={() => onOpenBooking()}
-                  className="bg-[#97ECFA] hover:bg-[#7DE2F4] px-6 py-3 text-sm font-extrabold text-[#09090B] cursor-pointer"
+                  className="bg-[#E8B954] hover:bg-[#F7D986] px-6 py-3 text-sm font-extrabold text-[#06080D] cursor-pointer"
                 >
                   Book a Lesson Instead
                 </button>
                 <button
                   type="button"
                   onClick={() => onOpenBooking('async-vocal-studies')}
-                  className="border border-[#97ECFA] bg-[#97ECFA]/15 hover:bg-[#97ECFA]/25 px-6 py-3 text-sm font-bold text-[#97ECFA] cursor-pointer"
+                  className="border border-[#E8B954] bg-[#E8B954]/15 hover:bg-[#E8B954]/25 px-6 py-3 text-sm font-bold text-[#E8B954] cursor-pointer"
                 >
                   Book $50 Async Vocal Studies Course
                 </button>
@@ -860,12 +860,12 @@ export function VocalToolbox({
                     }}
                     className={`w-full text-left border p-4 transition-colors cursor-pointer ${
                       isSelected
-                        ? 'border-[#97ECFA] bg-[#121216]'
-                        : 'border-white/15 bg-[#09090B] hover:border-white/35'
+                        ? 'border-[#E8B954] bg-[#0E121A]'
+                        : 'border-white/15 bg-[#06080D] hover:border-white/35'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2 text-xs mb-1">
-                      <span className="font-mono font-bold text-[#97ECFA]">
+                      <span className="font-mono font-bold text-[#E8B954]">
                         {ex.number} · {ex.category}
                       </span>
                       {isDone && (
@@ -882,12 +882,12 @@ export function VocalToolbox({
             </div>
 
             {/* Right: Interactive Acoustic Piano Guide & Mic Pitch Monitor */}
-            <div className="lg:col-span-7 border border-white/15 bg-[#121216] p-6 space-y-6">
+            <div className="lg:col-span-7 border border-white/15 bg-[#0E121A] p-6 space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-white/12 pb-4">
                 <div>
-                  <p className="text-xs font-mono font-bold text-[#97ECFA]">{activeExercise.category}</p>
+                  <p className="text-xs font-mono font-bold text-[#E8B954]">{activeExercise.category}</p>
                   <h3 className="font-display text-2xl font-extrabold text-white mt-0.5">{activeExercise.title}</h3>
-                  <p className="text-xs text-[#DED3BE] mt-1">{activeExercise.targetPrompt}</p>
+                  <p className="text-xs text-[#F5E7C8] mt-1">{activeExercise.targetPrompt}</p>
                 </div>
                 <button
                   type="button"
@@ -895,7 +895,7 @@ export function VocalToolbox({
                   className={`border px-3.5 py-2 text-xs font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer ${
                     completedIds.includes(activeExercise.id)
                       ? 'border-[#4ADE80] bg-[#166534]/30 text-[#86EFAC]'
-                      : 'border-white/25 text-white hover:border-[#97ECFA]'
+                      : 'border-white/25 text-white hover:border-[#E8B954]'
                   }`}
                 >
                   <CheckCircle2 className="w-4 h-4" />
@@ -904,26 +904,26 @@ export function VocalToolbox({
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                <div className="border border-white/12 bg-[#09090B] p-4 space-y-1">
-                  <p className="font-bold uppercase tracking-wider text-[#97ECFA]">Body Mapping Cue</p>
-                  <p className="text-[#E4E4E7] leading-relaxed">{activeExercise.bodyMappingCue}</p>
+                <div className="border border-white/12 bg-[#06080D] p-4 space-y-1">
+                  <p className="font-bold uppercase tracking-wider text-[#E8B954]">Body Mapping Cue</p>
+                  <p className="text-[#EDE5D5] leading-relaxed">{activeExercise.bodyMappingCue}</p>
                 </div>
-                <div className="border border-white/12 bg-[#09090B] p-4 space-y-1">
-                  <p className="font-bold uppercase tracking-wider text-[#DED3BE]">Resonance &amp; Vowel Focus</p>
-                  <p className="text-[#E4E4E7] leading-relaxed">{activeExercise.vowelCue}</p>
+                <div className="border border-white/12 bg-[#06080D] p-4 space-y-1">
+                  <p className="font-bold uppercase tracking-wider text-[#F5E7C8]">Resonance &amp; Vowel Focus</p>
+                  <p className="text-[#EDE5D5] leading-relaxed">{activeExercise.vowelCue}</p>
                 </div>
               </div>
 
               {/* Controls: Starting Key, Tempo, Play Sequence, Live Mic Pitch */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 border border-white/12 bg-[#09090B] p-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 border border-white/12 bg-[#06080D] p-4">
                 <div>
-                  <label className="block text-xs font-medium text-[#D4D4D8] mb-1.5">
+                  <label className="block text-xs font-medium text-[#DCD3C2] mb-1.5">
                     Starting Key (Transpose for Your Range)
                   </label>
                   <select
                     value={rootMidi}
                     onChange={(e) => setRootMidi(Number(e.target.value))}
-                    className="w-full border border-white/20 bg-[#121216] px-3 py-2 text-sm font-mono text-white"
+                    className="w-full border border-white/20 bg-[#0E121A] px-3 py-2 text-sm font-mono text-white"
                   >
                     {ROOT_OPTIONS.map((opt) => (
                       <option key={opt.midi} value={opt.midi}>
@@ -934,7 +934,7 @@ export function VocalToolbox({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-[#D4D4D8] mb-1.5 font-mono tabular-nums">
+                  <label className="block text-xs font-medium text-[#DCD3C2] mb-1.5 font-mono tabular-nums">
                     Practice Tempo: {bpm} BPM
                   </label>
                   <input
@@ -944,14 +944,14 @@ export function VocalToolbox({
                     step={2}
                     value={bpm}
                     onChange={(e) => setBpm(Number(e.target.value))}
-                    className="w-full accent-[#97ECFA] cursor-pointer mt-2"
+                    className="w-full accent-[#E8B954] cursor-pointer mt-2"
                   />
                 </div>
               </div>
 
               {/* Clickable Pattern Notes */}
               <div className="space-y-2">
-                <p className="text-xs text-[#A1A1AA]">
+                <p className="text-xs text-[#B3A996]">
                   Click any individual note to hear the reference pitch, or turn on Live Mic Pitch Check, sing the
                   pattern, and pause for 5 seconds when finished to receive your accuracy grade:
                 </p>
@@ -967,12 +967,12 @@ export function VocalToolbox({
                         onClick={() => playPianoNote(midi, 0.9)}
                         className={`px-3.5 py-2 border font-mono text-xs font-bold tabular-nums transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
                           isPianoPlaying
-                            ? 'border-[#97ECFA] bg-[#97ECFA] text-[#09090B]'
+                            ? 'border-[#E8B954] bg-[#E8B954] text-[#06080D]'
                             : isVoiceMatched
                             ? 'border-[#4ADE80] bg-[#166534]/35 text-[#86EFAC]'
                             : isVoiceTarget
-                            ? 'border-[#97ECFA] bg-[#97ECFA]/15 text-[#97ECFA]'
-                            : 'border-white/20 bg-[#09090B] text-white hover:border-[#97ECFA]'
+                            ? 'border-[#E8B954] bg-[#E8B954]/15 text-[#E8B954]'
+                            : 'border-white/20 bg-[#06080D] text-white hover:border-[#E8B954]'
                         }`}
                       >
                         {isVoiceMatched && <Check className="w-3 h-3" />}
@@ -988,7 +988,7 @@ export function VocalToolbox({
                   <button
                     type="button"
                     onClick={handlePlayExercise}
-                    className="bg-[#97ECFA] hover:bg-[#7DE2F4] px-5 py-2.5 text-xs font-extrabold text-[#09090B] inline-flex items-center gap-2 cursor-pointer"
+                    className="bg-[#E8B954] hover:bg-[#F7D986] px-5 py-2.5 text-xs font-extrabold text-[#06080D] inline-flex items-center gap-2 cursor-pointer"
                   >
                     <Play className="w-4 h-4" />
                     Play Pattern on Studio Piano
@@ -999,7 +999,7 @@ export function VocalToolbox({
                     className={`border px-4 py-2.5 text-xs font-bold inline-flex items-center gap-2 cursor-pointer ${
                       micActive
                         ? 'border-[#4ADE80] bg-[#166534]/30 text-[#86EFAC]'
-                        : 'border-white/25 text-[#DED3BE] hover:border-[#97ECFA]'
+                        : 'border-white/25 text-[#F5E7C8] hover:border-[#E8B954]'
                     }`}
                   >
                     {micActive ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
@@ -1009,8 +1009,8 @@ export function VocalToolbox({
 
                 {micActive && (
                   <div className="font-mono text-xs text-right tabular-nums">
-                    <span className="text-[#97ECFA] font-bold text-base mr-2">{micNote}</span>
-                    <span className="text-[#A1A1AA]">
+                    <span className="text-[#E8B954] font-bold text-base mr-2">{micNote}</span>
+                    <span className="text-[#B3A996]">
                       {micHz ? `${micHz} Hz · ${micCents >= 0 ? `+${micCents}` : micCents}¢` : 'Sing a tone...'}
                     </span>
                   </div>
@@ -1018,9 +1018,9 @@ export function VocalToolbox({
               </div>
 
               {micActive && (
-                <div className="border border-white/15 bg-[#09090B] p-4 space-y-2.5 text-xs">
+                <div className="border border-white/15 bg-[#06080D] p-4 space-y-2.5 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-bold text-[#97ECFA] font-mono tabular-nums">
+                    <span className="font-bold text-[#E8B954] font-mono tabular-nums">
                       Pattern Progress: {matchedStepIdx} / {exerciseNotes.length} notes matched
                       {matchedStepIdx < exerciseNotes.length
                         ? ` · Target next: ${midiToNoteName(exerciseNotes[matchedStepIdx])}`
@@ -1029,7 +1029,7 @@ export function VocalToolbox({
                     <button
                       type="button"
                       onClick={() => resetPitchTracker(exerciseNotes)}
-                      className="text-[#DED3BE] hover:text-white inline-flex items-center gap-1 cursor-pointer"
+                      className="text-[#F5E7C8] hover:text-white inline-flex items-center gap-1 cursor-pointer"
                     >
                       <RotateCcw className="w-3 h-3" />
                       Reset Take
@@ -1038,25 +1038,25 @@ export function VocalToolbox({
 
                   {hasSungInTake ? (
                     <div className="space-y-1">
-                      <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-[#D4D4D8]">
+                      <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-[#DCD3C2]">
                         <span>
                           {silenceSeconds >= 0.35
                             ? 'Silence detected after singing — assigning grade in:'
                             : 'Singing detected — pause 5.0s when finished'}
                         </span>
-                        <span className="text-[#97ECFA] font-bold">
+                        <span className="text-[#E8B954] font-bold">
                           {silenceSeconds >= 0.35 ? `${Math.max(0, 5 - silenceSeconds).toFixed(1)}s` : 'Listening'}
                         </span>
                       </div>
-                      <div className="h-1.5 w-full bg-[#18181B] overflow-hidden">
+                      <div className="h-1.5 w-full bg-[#161B26] overflow-hidden">
                         <div
-                          className="h-full bg-[#97ECFA] transition-all duration-100"
+                          className="h-full bg-[#E8B954] transition-all duration-100"
                           style={{ width: `${Math.min(100, (silenceSeconds / 5) * 100)}%` }}
                         />
                       </div>
                     </div>
                   ) : (
-                    <p className="text-[11px] text-[#A1A1AA]">
+                    <p className="text-[11px] text-[#B3A996]">
                       Sing the highlighted notes starting on{' '}
                       <strong className="text-white">{midiToNoteName(exerciseNotes[0])}</strong> (use headphones if
                       playing the piano guide while your mic is live).
@@ -1066,17 +1066,17 @@ export function VocalToolbox({
               )}
 
               {pitchGrade && !micActive && (
-                <div className="border border-[#97ECFA] bg-[#09090B] p-5 space-y-3">
+                <div className="border border-[#E8B954] bg-[#06080D] p-5 space-y-3">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/12 pb-3">
                     <div className="flex items-center gap-3">
-                      <div className="border border-[#97ECFA]/60 bg-[#97ECFA]/15 px-3.5 py-2 text-center min-w-[64px]">
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-[#DED3BE]">Grade</p>
-                        <p className="font-mono text-2xl font-extrabold text-[#97ECFA] tabular-nums">
+                      <div className="border border-[#E8B954]/60 bg-[#E8B954]/15 px-3.5 py-2 text-center min-w-[64px]">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-[#F5E7C8]">Grade</p>
+                        <p className="font-mono text-2xl font-extrabold text-[#E8B954] tabular-nums">
                           {pitchGrade.letterGrade}
                         </p>
                       </div>
                       <div>
-                        <p className="text-xs font-bold uppercase tracking-wider text-[#97ECFA] inline-flex items-center gap-1.5">
+                        <p className="text-xs font-bold uppercase tracking-wider text-[#E8B954] inline-flex items-center gap-1.5">
                           <Award className="w-3.5 h-3.5" />
                           Pitch Accuracy Report · Key of {pitchGrade.rootNoteName}
                         </p>
@@ -1088,15 +1088,15 @@ export function VocalToolbox({
 
                     <div className="flex items-center gap-5 font-mono text-xs tabular-nums">
                       <div>
-                        <p className="text-[#A1A1AA]">Accuracy</p>
+                        <p className="text-[#B3A996]">Accuracy</p>
                         <p className="text-lg font-bold text-white">{pitchGrade.accuracyPct}%</p>
                       </div>
                       <div>
-                        <p className="text-[#A1A1AA]">Avg Deviation</p>
-                        <p className="text-lg font-bold text-[#DED3BE]">±{pitchGrade.avgCentsOff}¢</p>
+                        <p className="text-[#B3A996]">Avg Deviation</p>
+                        <p className="text-lg font-bold text-[#F5E7C8]">±{pitchGrade.avgCentsOff}¢</p>
                       </div>
                       <div>
-                        <p className="text-[#A1A1AA]">Pattern</p>
+                        <p className="text-[#B3A996]">Pattern</p>
                         <p className="text-lg font-bold text-[#86EFAC]">
                           {pitchGrade.matchedNotes}/{pitchGrade.totalNotes}
                         </p>
@@ -1104,13 +1104,13 @@ export function VocalToolbox({
                     </div>
                   </div>
 
-                  <p className="text-xs text-[#E4E4E7] leading-relaxed">{pitchGrade.summary}</p>
+                  <p className="text-xs text-[#EDE5D5] leading-relaxed">{pitchGrade.summary}</p>
 
                   <div className="flex flex-wrap items-center gap-3 pt-1">
                     <button
                       type="button"
                       onClick={() => void handleToggleMic(true)}
-                      className="bg-[#97ECFA] hover:bg-[#7DE2F4] px-4 py-2 text-xs font-extrabold text-[#09090B] inline-flex items-center gap-1.5 cursor-pointer"
+                      className="bg-[#E8B954] hover:bg-[#F7D986] px-4 py-2 text-xs font-extrabold text-[#06080D] inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <Mic className="w-3.5 h-3.5" />
                       Sing Take Again
@@ -1128,24 +1128,24 @@ export function VocalToolbox({
         {/* Section 2: Submit Performance Video Clip ($15 Helcim, 24h Feedback from Alize) */}
         <section
           aria-labelledby="toolbox-critique-heading"
-          className="border border-white/15 bg-[#121216] p-6 sm:p-8 space-y-6"
+          className="border border-white/15 bg-[#0E121A] p-6 sm:p-8 space-y-6"
         >
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-white/12 pb-5">
             <div>
-              <p className="text-xs font-bold uppercase tracking-wider text-[#97ECFA]">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#E8B954]">
                 Step 2 · Optional Individual Critique From Founder Alize
               </p>
               <h2 id="toolbox-critique-heading" className="font-display text-2xl sm:text-3xl font-extrabold text-white">
                 Submit a Performance Video for 24-Hour Critique
               </h2>
-              <p className="text-sm text-[#D4D4D8] mt-1 max-w-2xl">
+              <p className="text-sm text-[#DCD3C2] mt-1 max-w-2xl">
                 Record or upload a clip of your self-paced exercise, audition cut, or song. Alize personally reviews
                 every clip and delivers thorough written technique and acting feedback within 24 hours.
               </p>
             </div>
-            <div className="border border-[#97ECFA]/50 bg-[#09090B] px-4 py-3 shrink-0">
-              <p className="font-mono text-2xl font-extrabold text-[#97ECFA] tabular-nums">$15.00 USD</p>
-              <p className="text-[11px] text-[#DED3BE]">Per Video Clip · Paid via Helcim · 24h Turnaround</p>
+            <div className="border border-[#E8B954]/50 bg-[#06080D] px-4 py-3 shrink-0">
+              <p className="font-mono text-2xl font-extrabold text-[#E8B954] tabular-nums">$15.00 USD</p>
+              <p className="text-[11px] text-[#F5E7C8]">Per Video Clip · Paid via Helcim · 24h Turnaround</p>
             </div>
           </div>
 
@@ -1158,8 +1158,8 @@ export function VocalToolbox({
                   onClick={() => setCaptureMode('record')}
                   className={`py-2.5 px-2 font-bold border inline-flex items-center justify-center gap-1.5 cursor-pointer ${
                     captureMode === 'record'
-                      ? 'border-[#97ECFA] bg-[#97ECFA] text-[#09090B]'
-                      : 'border-white/20 bg-[#09090B] text-white'
+                      ? 'border-[#E8B954] bg-[#E8B954] text-[#06080D]'
+                      : 'border-white/20 bg-[#06080D] text-white'
                   }`}
                 >
                   <Video className="w-3.5 h-3.5" />
@@ -1170,8 +1170,8 @@ export function VocalToolbox({
                   onClick={() => setCaptureMode('upload')}
                   className={`py-2.5 px-2 font-bold border inline-flex items-center justify-center gap-1.5 cursor-pointer ${
                     captureMode === 'upload'
-                      ? 'border-[#97ECFA] bg-[#97ECFA] text-[#09090B]'
-                      : 'border-white/20 bg-[#09090B] text-white'
+                      ? 'border-[#E8B954] bg-[#E8B954] text-[#06080D]'
+                      : 'border-white/20 bg-[#06080D] text-white'
                   }`}
                 >
                   <Upload className="w-3.5 h-3.5" />
@@ -1182,8 +1182,8 @@ export function VocalToolbox({
                   onClick={() => setCaptureMode('link')}
                   className={`py-2.5 px-2 font-bold border inline-flex items-center justify-center gap-1.5 cursor-pointer ${
                     captureMode === 'link'
-                      ? 'border-[#97ECFA] bg-[#97ECFA] text-[#09090B]'
-                      : 'border-white/20 bg-[#09090B] text-white'
+                      ? 'border-[#E8B954] bg-[#E8B954] text-[#06080D]'
+                      : 'border-white/20 bg-[#06080D] text-white'
                   }`}
                 >
                   <Sparkles className="w-3.5 h-3.5" />
@@ -1192,7 +1192,7 @@ export function VocalToolbox({
               </div>
 
               {captureMode === 'record' && (
-                <div className="border border-white/15 bg-[#09090B] p-4 space-y-3">
+                <div className="border border-white/15 bg-[#06080D] p-4 space-y-3">
                   <div className="aspect-video bg-black border border-white/10 overflow-hidden relative flex items-center justify-center">
                     {recording ? (
                       <video ref={previewVideoRef} muted playsInline className="w-full h-full object-cover" />
@@ -1200,8 +1200,8 @@ export function VocalToolbox({
                       <video src={previewObjectUrl} controls playsInline className="w-full h-full object-contain" />
                     ) : (
                       <div className="text-center p-6 space-y-2">
-                        <Video className="w-8 h-8 text-[#97ECFA] mx-auto" />
-                        <p className="text-xs text-[#A1A1AA]">
+                        <Video className="w-8 h-8 text-[#E8B954] mx-auto" />
+                        <p className="text-xs text-[#B3A996]">
                           Click Start Camera Recording below to sing your exercise or song excerpt (up to 24MB).
                         </p>
                       </div>
@@ -1213,7 +1213,7 @@ export function VocalToolbox({
                       <button
                         type="button"
                         onClick={() => void handleStartCameraRecord()}
-                        className="bg-[#97ECFA] hover:bg-[#7DE2F4] px-4 py-2 text-xs font-extrabold text-[#09090B] inline-flex items-center gap-1.5 cursor-pointer"
+                        className="bg-[#E8B954] hover:bg-[#F7D986] px-4 py-2 text-xs font-extrabold text-[#06080D] inline-flex items-center gap-1.5 cursor-pointer"
                       >
                         <Video className="w-4 h-4" />
                         {previewObjectUrl ? 'Re-Record Performance Clip' : 'Start Camera Recording'}
@@ -1222,28 +1222,28 @@ export function VocalToolbox({
                       <button
                         type="button"
                         onClick={handleStopCameraRecord}
-                        className="bg-[#FCA5A5] hover:bg-[#F87171] px-4 py-2 text-xs font-extrabold text-[#09090B] inline-flex items-center gap-1.5 cursor-pointer"
+                        className="bg-[#FCA5A5] hover:bg-[#F87171] px-4 py-2 text-xs font-extrabold text-[#06080D] inline-flex items-center gap-1.5 cursor-pointer"
                       >
                         <VideoOff className="w-4 h-4" />
                         Stop Recording ({recSeconds}s)
                       </button>
                     )}
 
-                    {fileNameLabel && <span className="text-[11px] font-mono text-[#DED3BE]">{fileNameLabel}</span>}
+                    {fileNameLabel && <span className="text-[11px] font-mono text-[#F5E7C8]">{fileNameLabel}</span>}
                   </div>
                 </div>
               )}
 
               {captureMode === 'upload' && (
-                <div className="border border-white/15 bg-[#09090B] p-5 space-y-3">
-                  <label className="block text-xs font-bold text-[#DED3BE]">
+                <div className="border border-white/15 bg-[#06080D] p-5 space-y-3">
+                  <label className="block text-xs font-bold text-[#F5E7C8]">
                     Choose a Performance Video (.mp4, .mov, or .webm · max 24MB)
                   </label>
                   <input
                     type="file"
                     accept="video/mp4,video/webm,video/quicktime"
                     onChange={(e) => handleFileSelected(e.target.files?.[0])}
-                    className="block w-full text-xs text-[#D4D4D8] file:mr-3 file:border-0 file:bg-[#97ECFA] file:px-3.5 file:py-2 file:text-xs file:font-extrabold file:text-[#09090B] cursor-pointer"
+                    className="block w-full text-xs text-[#DCD3C2] file:mr-3 file:border-0 file:bg-[#E8B954] file:px-3.5 file:py-2 file:text-xs file:font-extrabold file:text-[#06080D] cursor-pointer"
                   />
                   {previewObjectUrl && (
                     <video src={previewObjectUrl} controls playsInline className="w-full max-h-56 bg-black border border-white/10" />
@@ -1253,8 +1253,8 @@ export function VocalToolbox({
               )}
 
               {captureMode === 'link' && (
-                <div className="border border-white/15 bg-[#09090B] p-5 space-y-2">
-                  <label className="block text-xs font-bold text-[#DED3BE]">
+                <div className="border border-white/15 bg-[#06080D] p-5 space-y-2">
+                  <label className="block text-xs font-bold text-[#F5E7C8]">
                     Unlisted HTTPS Video Link (YouTube, Vimeo, or Google Drive)
                   </label>
                   <input
@@ -1262,9 +1262,9 @@ export function VocalToolbox({
                     value={externalVideoUrl}
                     onChange={(e) => setExternalVideoUrl(e.target.value)}
                     placeholder="https://youtu.be/..."
-                    className="w-full border border-white/20 bg-[#121216] px-3 py-2.5 text-sm text-white focus:border-[#97ECFA] focus:outline-none"
+                    className="w-full border border-white/20 bg-[#0E121A] px-3 py-2.5 text-sm text-white focus:border-[#E8B954] focus:outline-none"
                   />
-                  <p className="text-[11px] text-[#A1A1AA]">
+                  <p className="text-[11px] text-[#B3A996]">
                     Ensure unlisted link permissions allow Alize to view your performance clip immediately.
                   </p>
                 </div>
@@ -1277,36 +1277,36 @@ export function VocalToolbox({
             <div className="lg:col-span-6 space-y-4 text-sm">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-medium text-[#D4D4D8] mb-1">Singer Full Name *</label>
+                  <label className="block text-xs font-medium text-[#DCD3C2] mb-1">Singer Full Name *</label>
                   <input
                     required
                     value={studentName}
                     onChange={(e) => setStudentName(e.target.value)}
                     placeholder="Jordan Taylor"
-                    className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-white focus:border-[#97ECFA] focus:outline-none"
+                    className="w-full border border-white/20 bg-[#06080D] px-3 py-2 text-white focus:border-[#E8B954] focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-[#D4D4D8] mb-1">Email for Feedback Notice *</label>
+                  <label className="block text-xs font-medium text-[#DCD3C2] mb-1">Email for Feedback Notice *</label>
                   <input
                     required
                     type="email"
                     value={studentEmail}
                     onChange={(e) => setStudentEmail(e.target.value)}
                     placeholder="singer@example.com"
-                    className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-white focus:border-[#97ECFA] focus:outline-none"
+                    className="w-full border border-white/20 bg-[#06080D] px-3 py-2 text-white focus:border-[#E8B954] focus:outline-none"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#D4D4D8] mb-1">
+                <label className="block text-xs font-medium text-[#DCD3C2] mb-1">
                   Completed Toolbox Exercise / Warm-Up *
                 </label>
                 <select
                   value={submissionExercise}
                   onChange={(e) => setSubmissionExercise(e.target.value)}
-                  className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-white focus:border-[#97ECFA] focus:outline-none"
+                  className="w-full border border-white/20 bg-[#06080D] px-3 py-2 text-white focus:border-[#E8B954] focus:outline-none"
                 >
                   {TOOLBOX_EXERCISES.map((ex) => (
                     <option key={ex.id} value={ex.title}>
@@ -1318,7 +1318,7 @@ export function VocalToolbox({
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#D4D4D8] mb-1">
+                <label className="block text-xs font-medium text-[#DCD3C2] mb-1">
                   Song Title, Audition Cut, or Technical Goal *
                 </label>
                 <input
@@ -1326,12 +1326,12 @@ export function VocalToolbox({
                   value={repertoireOrFocus}
                   onChange={(e) => setRepertoireOrFocus(e.target.value)}
                   placeholder="e.g. 'Defying Gravity' bridge mix, or Opera aria breathing & passaggio"
-                  className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-white focus:border-[#97ECFA] focus:outline-none"
+                  className="w-full border border-white/20 bg-[#06080D] px-3 py-2 text-white focus:border-[#E8B954] focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#D4D4D8] mb-1">
+                <label className="block text-xs font-medium text-[#DCD3C2] mb-1">
                   Questions or Physical Sensations for Alize (Optional)
                 </label>
                 <textarea
@@ -1339,7 +1339,7 @@ export function VocalToolbox({
                   value={studentNotes}
                   onChange={(e) => setStudentNotes(e.target.value)}
                   placeholder="Tell Alize what felt effortless vs. tight, or what audition you are preparing for..."
-                  className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-white focus:border-[#97ECFA] focus:outline-none"
+                  className="w-full border border-white/20 bg-[#06080D] px-3 py-2 text-white focus:border-[#E8B954] focus:outline-none"
                 />
               </div>
 
@@ -1349,15 +1349,15 @@ export function VocalToolbox({
                 <button
                   type="submit"
                   disabled={processing}
-                  className="w-full bg-[#97ECFA] hover:bg-[#7DE2F4] py-3 text-sm font-extrabold text-[#09090B] inline-flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+                  className="w-full bg-[#E8B954] hover:bg-[#F7D986] py-3 text-sm font-extrabold text-[#06080D] inline-flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
                 >
                   <CreditCard className="w-4 h-4" />
                   {processing ? 'Preparing Helcim Checkout...' : 'Pay $15.00 via Helcim & Submit Clip'}
                 </button>
               ) : (
-                <div className="border border-[#97ECFA] bg-[#09090B] p-5 space-y-3">
+                <div className="border border-[#E8B954] bg-[#06080D] p-5 space-y-3">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-bold text-[#97ECFA] inline-flex items-center gap-1.5">
+                    <span className="font-bold text-[#E8B954] inline-flex items-center gap-1.5">
                       <ShieldCheck className="w-4 h-4" />
                       Helcim Secure Checkout · Video Critique
                     </span>
@@ -1369,13 +1369,13 @@ export function VocalToolbox({
                       type="button"
                       disabled={processing}
                       onClick={() => window.appendHelcimPayModal?.(checkoutToken)}
-                      className="w-full bg-[#97ECFA] py-2.5 text-xs font-extrabold text-[#09090B] cursor-pointer"
+                      className="w-full bg-[#E8B954] py-2.5 text-xs font-extrabold text-[#06080D] cursor-pointer"
                     >
                       {processing ? 'Finalizing Submission...' : 'Open Helcim Credit Card Modal ($15.00)'}
                     </button>
                   ) : (
                     <>
-                      <p className="text-xs text-[#A1A1AA]">
+                      <p className="text-xs text-[#B3A996]">
                         Helcim Sandbox Mode active (HELCIM_API_TOKEN optional for preview). Confirm below to record
                         your $15.00 payment and send your video clip to Alize.
                       </p>
@@ -1384,7 +1384,7 @@ export function VocalToolbox({
                           type="button"
                           disabled={processing}
                           onClick={() => void confirmToolboxPayment(checkoutToken)}
-                          className="flex-1 bg-[#97ECFA] hover:bg-[#7DE2F4] py-2.5 px-4 text-xs font-extrabold text-[#09090B] cursor-pointer"
+                          className="flex-1 bg-[#E8B954] hover:bg-[#F7D986] py-2.5 px-4 text-xs font-extrabold text-[#06080D] cursor-pointer"
                         >
                           {processing ? 'Uploading Clip...' : 'Confirm $15.00 Helcim Payment & Submit'}
                         </button>
@@ -1394,7 +1394,7 @@ export function VocalToolbox({
                             setCheckoutToken(null);
                             setCheckoutMode(null);
                           }}
-                          className="border border-white/25 px-3 py-2 text-xs text-[#D4D4D8] cursor-pointer"
+                          className="border border-white/25 px-3 py-2 text-xs text-[#DCD3C2] cursor-pointer"
                         >
                           Edit
                         </button>
@@ -1410,10 +1410,10 @@ export function VocalToolbox({
                     <CheckCircle2 className="w-4 h-4" />
                     Video Clip Submitted &amp; Paid ($15.00 · {latestSubmitted.helcimTransactionId})
                   </p>
-                  <p className="text-[#E4E4E7]">
+                  <p className="text-[#EDE5D5]">
                     Alize has received <strong>{latestSubmitted.repertoireOrFocus}</strong>. Guaranteed written feedback
                     turnaround by{' '}
-                    <span className="font-mono text-[#97ECFA]">
+                    <span className="font-mono text-[#E8B954]">
                       {new Date(latestSubmitted.dueBy).toLocaleString()}
                     </span>
                     .
@@ -1426,10 +1426,10 @@ export function VocalToolbox({
 
         {/* Section 3: Student's Submitted Critiques & Alize's 24h Feedback */}
         {(submissions.length > 0 || user) && (
-          <section aria-labelledby="toolbox-history-heading" className="border border-white/15 bg-[#121216] p-6 sm:p-8 space-y-5">
+          <section aria-labelledby="toolbox-history-heading" className="border border-white/15 bg-[#0E121A] p-6 sm:p-8 space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-[#97ECFA]">
+                <p className="text-xs font-bold uppercase tracking-wider text-[#E8B954]">
                   Your Toolbox Critique Queue
                 </p>
                 <h2 id="toolbox-history-heading" className="font-display text-2xl font-extrabold text-white">
@@ -1437,14 +1437,14 @@ export function VocalToolbox({
                 </h2>
               </div>
               {!user && (
-                <p className="text-xs text-[#A1A1AA]">
+                <p className="text-xs text-[#B3A996]">
                   Sign in with your email anytime to re-watch clips and read Alize&rsquo;s critique.
                 </p>
               )}
             </div>
 
             {submissions.length === 0 ? (
-              <p className="text-sm text-[#A1A1AA]">
+              <p className="text-sm text-[#B3A996]">
                 You haven&rsquo;t submitted a Vocal Toolbox video clip yet. Complete an exercise above and submit a
                 clip for $15.00 feedback within 24 hours.
               </p>
@@ -1466,13 +1466,13 @@ export function VocalToolbox({
                             href={sub.videoUrl}
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex items-center gap-2 border border-[#97ECFA] px-4 py-2.5 text-xs font-bold text-[#97ECFA] hover:bg-[#97ECFA]/10"
+                            className="inline-flex items-center gap-2 border border-[#E8B954] px-4 py-2.5 text-xs font-bold text-[#E8B954] hover:bg-[#E8B954]/10"
                           >
                             <Video className="w-4 h-4" />
                             Open Submitted HTTPS Video Clip
                           </a>
                         ) : (
-                          <p className="text-xs text-[#A1A1AA] border border-white/12 bg-[#09090B] p-4">
+                          <p className="text-xs text-[#B3A996] border border-white/12 bg-[#06080D] p-4">
                             Video securely stored on studio server. Sign in to stream playback.
                           </p>
                         )}
@@ -1480,12 +1480,12 @@ export function VocalToolbox({
 
                       <div className="lg:col-span-7 space-y-2.5">
                         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                          <span className="font-mono text-[#DED3BE]">
+                          <span className="font-mono text-[#F5E7C8]">
                             {new Date(sub.createdAt).toLocaleString()} · $15.00 Paid ({sub.helcimTransactionId})
                           </span>
                           <span
                             className={`font-bold inline-flex items-center gap-1 ${
-                              sub.status === 'reviewed' ? 'text-[#4ADE80]' : 'text-[#97ECFA]'
+                              sub.status === 'reviewed' ? 'text-[#4ADE80]' : 'text-[#E8B954]'
                             }`}
                           >
                             <Clock className="w-3.5 h-3.5" />
@@ -1496,16 +1496,16 @@ export function VocalToolbox({
                         </div>
 
                         <h3 className="font-display text-xl font-bold text-white">
-                          {sub.repertoireOrFocus} — <span className="text-[#DED3BE]">{sub.exerciseTitle}</span>
+                          {sub.repertoireOrFocus} — <span className="text-[#F5E7C8]">{sub.exerciseTitle}</span>
                         </h3>
 
                         {sub.studentNotes && (
-                          <p className="text-xs text-[#A1A1AA]">Your Note: &ldquo;{sub.studentNotes}&rdquo;</p>
+                          <p className="text-xs text-[#B3A996]">Your Note: &ldquo;{sub.studentNotes}&rdquo;</p>
                         )}
 
                         {sub.alizeFeedback ? (
-                          <div className="border border-[#97ECFA]/50 bg-[#09090B] p-4 space-y-1">
-                            <p className="text-xs font-bold text-[#97ECFA]">
+                          <div className="border border-[#E8B954]/50 bg-[#06080D] p-4 space-y-1">
+                            <p className="text-xs font-bold text-[#E8B954]">
                               Written Feedback from Alize Francheska Rozsnyai
                             </p>
                             <p className="text-sm text-white whitespace-pre-wrap leading-relaxed">
@@ -1513,7 +1513,7 @@ export function VocalToolbox({
                             </p>
                           </div>
                         ) : (
-                          <p className="text-xs text-[#DED3BE] border border-white/12 bg-[#09090B] p-3">
+                          <p className="text-xs text-[#F5E7C8] border border-white/12 bg-[#06080D] p-3">
                             Pending Alize&rsquo;s 24-hour critique. Check back here or inside your Student Portal notes.
                           </p>
                         )}

@@ -15,11 +15,11 @@ export function GoogleReviewsWidget({ reviews }: GoogleReviewsWidgetProps) {
   return (
     <section
       aria-label="Google Maps Studio Reviews"
-      className="border-y border-white/15 bg-[#111114]/95 py-10"
+      className="border-y border-[#E8B954]/25 bg-[#0B0E15]/95 py-10"
     >
       <div className="mx-auto max-w-[1200px] px-6">
-        {/* Google Reviews Header Bar matching studio Elfsight outlineDark + #97ECFA palette */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-white/12 mb-6">
+        {/* Google Reviews Header Bar matching concert banner gold & dark brick palette */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-[#E8B954]/20 mb-6">
           <div className="flex flex-wrap items-center gap-4">
             <div className="flex items-center gap-2.5">
               <svg width="24" height="24" viewBox="0 0 48 48" aria-hidden="true">
@@ -41,11 +41,11 @@ export function GoogleReviewsWidget({ reviews }: GoogleReviewsWidgetProps) {
                 />
               </svg>
               <div>
-                <p className="font-display text-lg font-extrabold text-white leading-tight">
+                <p className="font-display text-lg font-bold text-ivory-gold-gradient leading-tight">
                   Google Reviews · Vocal Mastery Voice Studio West Philly
                 </p>
-                <p className="text-xs text-[#DED3BE] flex items-center gap-1.5 mt-0.5">
-                  <MapPin className="w-3.5 h-3.5 text-[#97ECFA]" />
+                <p className="text-xs text-[#F5E7C8] flex items-center gap-1.5 mt-0.5">
+                  <MapPin className="w-3.5 h-3.5 text-[#E8B954]" />
                   600 Block S. Conestoga St., Philadelphia, PA 19143
                 </p>
               </div>
@@ -58,7 +58,7 @@ export function GoogleReviewsWidget({ reviews }: GoogleReviewsWidgetProps) {
                   <Star key={i} className="w-4 h-4 fill-current" />
                 ))}
               </div>
-              <span className="text-xs text-[#D4D4D8]">{reviews.length} Verified 5★ Reviews</span>
+              <span className="text-xs text-[#DCD3C2]">{reviews.length} Verified 5★ Reviews</span>
             </div>
           </div>
 
@@ -68,7 +68,7 @@ export function GoogleReviewsWidget({ reviews }: GoogleReviewsWidgetProps) {
                 <button
                   type="button"
                   onClick={() => setPage((p) => (p - 1 + totalPages) % totalPages)}
-                  className="border border-white/20 p-1.5 text-white hover:border-[#97ECFA] hover:text-[#97ECFA] cursor-pointer"
+                  className="border border-white/20 p-1.5 text-white hover:border-[#E8B954] hover:text-[#E8B954] cursor-pointer"
                   aria-label="Previous Google reviews"
                 >
                   <ChevronLeft className="w-4 h-4" />
@@ -76,7 +76,7 @@ export function GoogleReviewsWidget({ reviews }: GoogleReviewsWidgetProps) {
                 <button
                   type="button"
                   onClick={() => setPage((p) => (p + 1) % totalPages)}
-                  className="border border-white/20 p-1.5 text-white hover:border-[#97ECFA] hover:text-[#97ECFA] cursor-pointer"
+                  className="border border-white/20 p-1.5 text-white hover:border-[#E8B954] hover:text-[#E8B954] cursor-pointer"
                   aria-label="Next Google reviews"
                 >
                   <ChevronRight className="w-4 h-4" />
@@ -87,7 +87,7 @@ export function GoogleReviewsWidget({ reviews }: GoogleReviewsWidgetProps) {
               href="https://www.google.com/maps/place/?q=place_id:ChIJlb9JqcnHxokRIaVcpmkbHek"
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 bg-[#97ECFA] px-4 py-2 text-xs font-extrabold text-[#09090B] hover:bg-[#75E2F5] transition-colors whitespace-nowrap"
+              className="btn-stage-gold inline-flex items-center gap-1.5 px-4 py-2 text-xs font-display font-bold tracking-wide transition-all whitespace-nowrap"
             >
               Read All on Google Maps
               <ExternalLink className="w-3.5 h-3.5" />
@@ -100,7 +100,7 @@ export function GoogleReviewsWidget({ reviews }: GoogleReviewsWidgetProps) {
           {visible.map((rev) => (
             <article
               key={rev.id}
-              className="border border-white/15 bg-[#141418] p-5 flex flex-col justify-between"
+              className="border border-[#E8B954]/22 bg-[#111622] p-5 flex flex-col justify-between"
             >
               <div>
                 <div className="flex items-center justify-between mb-3">
@@ -109,21 +109,21 @@ export function GoogleReviewsWidget({ reviews }: GoogleReviewsWidgetProps) {
                       <Star key={i} className="w-3.5 h-3.5 fill-current" />
                     ))}
                   </div>
-                  <span className="text-[11px] font-mono text-[#97ECFA]">{rev.dateLabel || 'Google Review'}</span>
+                  <span className="text-[11px] font-mono text-[#E8B954]">{rev.dateLabel || 'Google Review'}</span>
                 </div>
                 <p className="text-sm leading-relaxed text-white/90 line-clamp-6">“{rev.quote}”</p>
               </div>
               <div className="mt-4 pt-3 border-t border-white/10 flex items-center justify-between gap-2">
                 <div>
-                  <p className="text-sm font-bold text-[#DED3BE]">{rev.author}</p>
-                  <p className="text-xs text-[#A1A1AA]">{rev.role}</p>
+                  <p className="text-sm font-bold text-[#F5E7C8]">{rev.author}</p>
+                  <p className="text-xs text-[#B3A996]">{rev.role}</p>
                 </div>
                 {rev.googleUrl && (
                   <a
                     href={rev.googleUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-[11px] font-semibold text-[#97ECFA] hover:underline shrink-0"
+                    className="text-[11px] font-semibold text-[#E8B954] hover:underline shrink-0"
                   >
                     Google ↗
                   </a>

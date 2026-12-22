@@ -84,7 +84,7 @@ export function PianoKeyboard({
               type="button"
               disabled={windowStart <= MIN_88_MIDI}
               onClick={() => shiftOctave(-12)}
-              className="border border-white/20 bg-[#121216] px-2.5 py-1 text-white hover:border-[#97ECFA] hover:text-[#97ECFA] disabled:opacity-35 inline-flex items-center gap-1 cursor-pointer"
+              className="border border-white/20 bg-[#0E121A] px-2.5 py-1 text-white hover:border-[#E8B954] hover:text-[#E8B954] disabled:opacity-35 inline-flex items-center gap-1 cursor-pointer"
               title="Shift down 1 octave toward A0"
             >
               <ChevronLeft className="w-3.5 h-3.5" />
@@ -94,7 +94,7 @@ export function PianoKeyboard({
               type="button"
               disabled={windowEnd >= MAX_88_MIDI}
               onClick={() => shiftOctave(12)}
-              className="border border-white/20 bg-[#121216] px-2.5 py-1 text-white hover:border-[#97ECFA] hover:text-[#97ECFA] disabled:opacity-35 inline-flex items-center gap-1 cursor-pointer"
+              className="border border-white/20 bg-[#0E121A] px-2.5 py-1 text-white hover:border-[#E8B954] hover:text-[#E8B954] disabled:opacity-35 inline-flex items-center gap-1 cursor-pointer"
               title="Shift up 1 octave toward C8"
             >
               Higher Octave
@@ -105,10 +105,10 @@ export function PianoKeyboard({
           <div
             onPointerDown={handlePointerDown}
             onPointerUp={handlePointerUp}
-            className="flex-1 min-w-[160px] max-w-sm flex items-center gap-2 select-none cursor-grab active:cursor-grabbing px-2 py-1 border border-white/15 bg-[#09090B]"
+            className="flex-1 min-w-[160px] max-w-sm flex items-center gap-2 select-none cursor-grab active:cursor-grabbing px-2 py-1 border border-white/15 bg-[#06080D]"
             title="Swipe left or right here (or click bar) to travel across all 88 piano keys (A0 – C8)"
           >
-            <span className="font-mono text-[10px] text-[#DED3BE] shrink-0">A0</span>
+            <span className="font-mono text-[10px] text-[#F5E7C8] shrink-0">A0</span>
             <div
               className="relative flex-1 h-2 bg-white/10 overflow-hidden cursor-pointer"
               onClick={(e) => {
@@ -119,14 +119,14 @@ export function PianoKeyboard({
               }}
             >
               <div
-                className="absolute top-0 bottom-0 bg-[#97ECFA]"
+                className="absolute top-0 bottom-0 bg-[#E8B954]"
                 style={{ left: `${barLeftPct}%`, width: `${barWidthPct}%` }}
               />
             </div>
-            <span className="font-mono text-[10px] text-[#DED3BE] shrink-0">C8</span>
+            <span className="font-mono text-[10px] text-[#F5E7C8] shrink-0">C8</span>
           </div>
 
-          <div className="flex items-center gap-1.5 font-mono text-[11px] text-[#97ECFA] tabular-nums">
+          <div className="flex items-center gap-1.5 font-mono text-[11px] text-[#E8B954] tabular-nums">
             <MoveHorizontal className="w-3.5 h-3.5" />
             <span>
               {midiToNoteName(windowStart)} – {midiToNoteName(windowEnd)} (88-Key)
@@ -138,7 +138,7 @@ export function PianoKeyboard({
       <div
         onPointerDown={handlePointerDown}
         onPointerUp={handlePointerUp}
-        className={`relative select-none border border-white/20 bg-[#09090B] p-2 ${
+        className={`relative select-none border border-white/20 bg-[#06080D] p-2 ${
           compact ? 'h-36' : 'h-48 sm:h-56'
         }`}
         role="group"
@@ -151,11 +151,11 @@ export function PianoKeyboard({
             const isWrong = wrongMidi === midi;
             const isHighlight = highlightMidi === midi || activeMidis.includes(midi);
 
-            let bg = 'bg-white hover:bg-[#F4F4F5] text-[#52525B]';
+            let bg = 'bg-white hover:bg-[#F5EFE2] text-[#635B4C]';
             if (isCorrect) bg = 'bg-[#DCFCE7] text-[#166534]';
             else if (isWrong) bg = 'bg-[#FEE2E2] text-[#991B1B]';
-            else if (isRoot) bg = 'bg-[#DED3BE] text-[#09090B] font-bold';
-            else if (isHighlight) bg = 'bg-[#97ECFA] text-[#09090B] font-bold';
+            else if (isRoot) bg = 'bg-[#F5E7C8] text-[#06080D] font-bold';
+            else if (isHighlight) bg = 'bg-[#E8B954] text-[#06080D] font-bold';
 
             return (
               <button
@@ -163,7 +163,7 @@ export function PianoKeyboard({
                 type="button"
                 onClick={() => handlePress(midi)}
                 style={{ width: `${whiteWidthPercent}%` }}
-                className={`relative h-full border-r border-[#D6D0C4] last:border-r-0 flex flex-col justify-end items-center pb-2 transition-colors cursor-pointer ${bg}`}
+                className={`relative h-full border-r border-[#E5D7B8] last:border-r-0 flex flex-col justify-end items-center pb-2 transition-colors cursor-pointer ${bg}`}
               >
                 {isRoot && (
                   <span className="text-[9px] font-mono font-bold uppercase tracking-tight mb-0.5">
@@ -186,11 +186,11 @@ export function PianoKeyboard({
             const isWrong = wrongMidi === midi;
             const isHighlight = highlightMidi === midi || activeMidis.includes(midi);
 
-            let bg = 'bg-[#18181B] hover:bg-[#27272A] text-white';
+            let bg = 'bg-[#161B26] hover:bg-[#232A38] text-white';
             if (isCorrect) bg = 'bg-[#15803D] text-white';
             else if (isWrong) bg = 'bg-[#B91C1C] text-white';
-            else if (isRoot) bg = 'bg-[#DED3BE] text-[#09090B] font-bold';
-            else if (isHighlight) bg = 'bg-[#97ECFA] text-[#09090B] font-bold';
+            else if (isRoot) bg = 'bg-[#F5E7C8] text-[#06080D] font-bold';
+            else if (isHighlight) bg = 'bg-[#E8B954] text-[#06080D] font-bold';
 
             return (
               <button

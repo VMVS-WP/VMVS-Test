@@ -97,7 +97,7 @@ function renderStaffLinesSvg(x1: number, x2: number, bottomY: number, stepPx: nu
   const lines: string[] = [];
   for (let s = 0; s <= 8; s += 2) {
     const y = bottomY - s * stepPx;
-    lines.push(`<line x1="${x1}" y1="${y}" x2="${x2}" y2="${y}" stroke="#DED3BE" stroke-opacity="0.55" stroke-width="1.2" />`);
+    lines.push(`<line x1="${x1}" y1="${y}" x2="${x2}" y2="${y}" stroke="#F5E7C8" stroke-opacity="0.55" stroke-width="1.2" />`);
   }
   return lines.join('');
 }
@@ -125,7 +125,7 @@ function renderKeySigSvg(
     .map((st, idx) => {
       const x = startX + idx * 10;
       const y = bottomY - st * stepPx + 5;
-      return `<text x="${x}" y="${y}" font-size="16" font-weight="700" fill="#97ECFA">${glyph}</text>`;
+      return `<text x="${x}" y="${y}" font-size="16" font-weight="700" fill="#E8B954">${glyph}</text>`;
     })
     .join('');
 }
@@ -158,40 +158,40 @@ function renderNotationItemSvg(
   // Ledger lines below bottom line (stepOffset <= -2)
   for (let s = -2; s >= item.stepOffset; s -= 2) {
     const ly = bottomY - s * stepPx;
-    parts.push(`<line x1="${x - 12}" y1="${ly}" x2="${x + 12}" y2="${ly}" stroke="#DED3BE" stroke-width="1.3" />`);
+    parts.push(`<line x1="${x - 12}" y1="${ly}" x2="${x + 12}" y2="${ly}" stroke="#F5E7C8" stroke-width="1.3" />`);
   }
   // Ledger lines above top line (stepOffset >= 10)
   for (let s = 10; s <= item.stepOffset; s += 2) {
     const ly = bottomY - s * stepPx;
-    parts.push(`<line x1="${x - 12}" y1="${ly}" x2="${x + 12}" y2="${ly}" stroke="#DED3BE" stroke-width="1.3" />`);
+    parts.push(`<line x1="${x - 12}" y1="${ly}" x2="${x + 12}" y2="${ly}" stroke="#F5E7C8" stroke-width="1.3" />`);
   }
 
   if (item.accidental !== 'none') {
     parts.push(
-      `<text x="${x - 18}" y="${y + 5}" font-size="16" font-weight="700" fill="#DED3BE">${accidentalGlyph(item.accidental)}</text>`
+      `<text x="${x - 18}" y="${y + 5}" font-size="16" font-weight="700" fill="#F5E7C8">${accidentalGlyph(item.accidental)}</text>`
     );
   }
 
   const filled = item.duration !== 'whole' && item.duration !== 'half';
   parts.push(
     `<ellipse cx="${x}" cy="${y}" rx="7.5" ry="5.5" transform="rotate(-18 ${x} ${y})" fill="${
-      filled ? '#97ECFA' : '#09090B'
-    }" stroke="#97ECFA" stroke-width="2" />`
+      filled ? '#E8B954' : '#06080D'
+    }" stroke="#E8B954" stroke-width="2" />`
   );
 
   if (item.duration !== 'whole') {
     const stemUp = item.stepOffset < 4;
     const stemX = stemUp ? x + 6.5 : x - 6.5;
     const stemY2 = stemUp ? y - 34 : y + 34;
-    parts.push(`<line x1="${stemX}" y1="${y}" x2="${stemX}" y2="${stemY2}" stroke="#97ECFA" stroke-width="2" />`);
+    parts.push(`<line x1="${stemX}" y1="${y}" x2="${stemX}" y2="${stemY2}" stroke="#E8B954" stroke-width="2" />`);
     if (item.duration === 'eighth' || item.duration === 'sixteenth') {
       const dir = stemUp ? 1 : -1;
       parts.push(
-        `<path d="M${stemX} ${stemY2} Q${stemX + 12} ${stemY2 + 10 * dir} ${stemX + 7} ${stemY2 + 20 * dir}" stroke="#97ECFA" stroke-width="2.2" fill="none" />`
+        `<path d="M${stemX} ${stemY2} Q${stemX + 12} ${stemY2 + 10 * dir} ${stemX + 7} ${stemY2 + 20 * dir}" stroke="#E8B954" stroke-width="2.2" fill="none" />`
       );
       if (item.duration === 'sixteenth') {
         parts.push(
-          `<path d="M${stemX} ${stemY2 + 7 * dir} Q${stemX + 12} ${stemY2 + 17 * dir} ${stemX + 7} ${stemY2 + 27 * dir}" stroke="#97ECFA" stroke-width="2.2" fill="none" />`
+          `<path d="M${stemX} ${stemY2 + 7 * dir} Q${stemX + 12} ${stemY2 + 17 * dir} ${stemX + 7} ${stemY2 + 27 * dir}" stroke="#E8B954" stroke-width="2.2" fill="none" />`
         );
       }
     }
@@ -219,10 +219,10 @@ export function buildWhiteboardSvgMarkup(snapshot: WhiteboardSnapshot): string {
       const trebleBottomY = 78 + rowIdx * 175;
       const bassBottomY = trebleBottomY + 86;
       staffBlocks.push(
-        `<line x1="${xStart}" y1="${trebleBottomY - 8 * stepPx}" x2="${xStart}" y2="${bassBottomY}" stroke="#DED3BE" stroke-width="2.2" />`
+        `<line x1="${xStart}" y1="${trebleBottomY - 8 * stepPx}" x2="${xStart}" y2="${bassBottomY}" stroke="#F5E7C8" stroke-width="2.2" />`
       );
       staffBlocks.push(
-        `<text x="${xStart - 16}" y="${(trebleBottomY - 8 * stepPx + bassBottomY) / 2 + 28}" font-size="78" fill="#DED3BE" font-family="serif">{</text>`
+        `<text x="${xStart - 16}" y="${(trebleBottomY - 8 * stepPx + bassBottomY) / 2 + 28}" font-size="78" fill="#F5E7C8" font-family="serif">{</text>`
       );
       staffBlocks.push(renderStaffLinesSvg(xStart, xEnd, trebleBottomY, stepPx));
       staffBlocks.push(renderStaffLinesSvg(xStart, xEnd, bassBottomY, stepPx));
@@ -230,18 +230,18 @@ export function buildWhiteboardSvgMarkup(snapshot: WhiteboardSnapshot): string {
       staffBlocks.push(`<text x="${xStart + 8}" y="${bassBottomY - 14}" font-size="36" fill="#FFFFFF">𝄢</text>`);
       staffBlocks.push(renderKeySigSvg('treble', keySig, xStart + 46, trebleBottomY, stepPx));
       staffBlocks.push(renderKeySigSvg('bass', keySig, xStart + 46, bassBottomY, stepPx));
-      staffBlocks.push(`<line x1="${xEnd}" y1="${trebleBottomY - 8 * stepPx}" x2="${xEnd}" y2="${bassBottomY}" stroke="#DED3BE" stroke-width="2" />`);
+      staffBlocks.push(`<line x1="${xEnd}" y1="${trebleBottomY - 8 * stepPx}" x2="${xEnd}" y2="${bassBottomY}" stroke="#F5E7C8" stroke-width="2" />`);
     });
   } else {
     [0, 1].forEach((rowIdx) => {
       const trebleBottomY = 82 + rowIdx * 125;
       staffBlocks.push(
-        `<line x1="${xStart}" y1="${trebleBottomY - 8 * stepPx}" x2="${xStart}" y2="${trebleBottomY}" stroke="#DED3BE" stroke-width="2" />`
+        `<line x1="${xStart}" y1="${trebleBottomY - 8 * stepPx}" x2="${xStart}" y2="${trebleBottomY}" stroke="#F5E7C8" stroke-width="2" />`
       );
       staffBlocks.push(renderStaffLinesSvg(xStart, xEnd, trebleBottomY, stepPx));
       staffBlocks.push(`<text x="${xStart + 6}" y="${trebleBottomY - 8}" font-size="42" fill="#FFFFFF">𝄞</text>`);
       staffBlocks.push(renderKeySigSvg('treble', keySig, xStart + 46, trebleBottomY, stepPx));
-      staffBlocks.push(`<line x1="${xEnd}" y1="${trebleBottomY - 8 * stepPx}" x2="${xEnd}" y2="${trebleBottomY}" stroke="#DED3BE" stroke-width="2" />`);
+      staffBlocks.push(`<line x1="${xEnd}" y1="${trebleBottomY - 8 * stepPx}" x2="${xEnd}" y2="${trebleBottomY}" stroke="#F5E7C8" stroke-width="2" />`);
     });
   }
 
@@ -255,7 +255,7 @@ export function buildWhiteboardSvgMarkup(snapshot: WhiteboardSnapshot): string {
     return renderNotationItemSvg(item, x, bottomY, stepPx);
   });
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" style="width:100%;height:auto;background:#09090B;border:1px solid rgba(255,255,255,0.2);">${staffBlocks.join('')}${itemSvgs.join('')}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" style="width:100%;height:auto;background:#06080D;border:1px solid rgba(255,255,255,0.2);">${staffBlocks.join('')}${itemSvgs.join('')}</svg>`;
 }
 
 export function downloadLessonNotesPackage(archive: LessonArchive): void {
@@ -272,71 +272,72 @@ export function downloadLessonNotesPackage(archive: LessonArchive): void {
       ? archive.teacherRemarks
           .map(
             (r) =>
-              `<div style="border-left:3px solid #97ECFA;padding:10px 14px;margin-bottom:10px;background:#121216;">
-                <div style="font-size:12px;color:#DED3BE;margin-bottom:4px;"><strong>${escapeHtml(r.author)}</strong> · ${escapeHtml(new Date(r.createdAt).toLocaleString())}</div>
+              `<div style="border-left:3px solid #E8B954;padding:10px 14px;margin-bottom:10px;background:#0E121A;">
+                <div style="font-size:12px;color:#F5E7C8;margin-bottom:4px;"><strong>${escapeHtml(r.author)}</strong> · ${escapeHtml(new Date(r.createdAt).toLocaleString())}</div>
                 <div style="font-size:14px;color:#FFFFFF;white-space:pre-wrap;">${escapeHtml(r.text)}</div>
               </div>`
           )
           .join('')
-      : '<p style="color:#A1A1AA;font-size:14px;">No teacher remarks recorded for this lesson yet.</p>';
+      : '<p style="color:#B3A996;font-size:14px;">No teacher remarks recorded for this lesson yet.</p>';
 
   const whiteboardsHtml =
     archive.whiteboards.length > 0
       ? archive.whiteboards
           .map((wb, idx) => {
             const svg = buildWhiteboardSvgMarkup(wb);
-            return `<div style="margin-bottom:20px;border:1px solid #27272A;padding:14px;background:#09090B;">
-              <div style="font-size:13px;color:#97ECFA;font-weight:700;margin-bottom:8px;">
+            return `<div style="margin-bottom:20px;border:1px solid #232A38;padding:14px;background:#06080D;">
+              <div style="font-size:13px;color:#E8B954;font-weight:700;margin-bottom:8px;">
                 Whiteboard #${idx + 1}: ${escapeHtml(wb.title)} (${wb.staffMode === 'grand' ? 'Grand Staff R & L Hand' : 'Treble Clef Staves'} · Key of ${escapeHtml(wb.keySignature)})
               </div>
               ${svg}
             </div>`;
           })
           .join('')
-      : '<p style="color:#A1A1AA;font-size:14px;">No musical whiteboards were saved during this session.</p>';
+      : '<p style="color:#B3A996;font-size:14px;">No musical whiteboards were saved during this session.</p>';
 
   const html = `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
   <title>Vocal Mastery Voice Studio — Lesson Notes (${safeDate})</title>
+<style>h1,h2,h3{font-family:'Cinzel',Georgia,serif;color:#F5E7C8;letter-spacing:0.03em;}</style>
 </head>
-<body style="margin:0;padding:32px;background:#09090B;color:#FFFFFF;font-family:Inter,system-ui,-apple-system,sans-serif;line-height:1.6;">
+<body style="margin:0;padding:32px;background:#06080D;color:#FBF6EC;font-family:'Plus Jakarta Sans',system-ui,-apple-system,sans-serif;line-height:1.6;">
   <div style="max-width:940px;margin:0 auto;">
-    <div style="border-bottom:2px solid #97ECFA;padding-bottom:18px;margin-bottom:24px;">
-      <p style="margin:0;color:#DED3BE;font-size:12px;text-transform:uppercase;letter-spacing:0.14em;">Vocal Mastery Voice Studio · Lesson Notes &amp; Whiteboards</p>
+    <div style="border-bottom:2px solid #E8B954;padding-bottom:18px;margin-bottom:24px;">
+      <p style="margin:0;color:#F5E7C8;font-size:12px;text-transform:uppercase;letter-spacing:0.14em;">Vocal Mastery Voice Studio · Lesson Notes &amp; Whiteboards</p>
       <h1 style="margin:6px 0 8px;font-size:28px;color:#FFFFFF;">${safeTitle}</h1>
-      <p style="margin:0;font-size:14px;color:#E4E4E7;">
+      <p style="margin:0;font-size:14px;color:#EDE5D5;">
         Date: <strong>${safeDate}</strong> · Teacher: <strong>${safeTeacher}</strong> · Student: <strong>${safeStudent}</strong>
       </p>
     </div>
 
     <section style="margin-bottom:28px;">
-      <h2 style="font-size:18px;color:#97ECFA;margin-bottom:10px;">Teacher Remarks &amp; Action Plan</h2>
+      <h2 style="font-size:18px;color:#E8B954;margin-bottom:10px;">Teacher Remarks &amp; Action Plan</h2>
       ${remarksHtml}
     </section>
 
     <section style="margin-bottom:28px;">
-      <h2 style="font-size:18px;color:#DED3BE;margin-bottom:10px;">Student Lesson Notes</h2>
-      <div style="background:#121216;border:1px solid #27272A;padding:14px;white-space:pre-wrap;font-size:14px;">${safeStudentNotes}</div>
+      <h2 style="font-size:18px;color:#F5E7C8;margin-bottom:10px;">Student Lesson Notes</h2>
+      <div style="background:#0E121A;border:1px solid #232A38;padding:14px;white-space:pre-wrap;font-size:14px;">${safeStudentNotes}</div>
     </section>
 
     <section style="margin-bottom:28px;">
-      <h2 style="font-size:18px;color:#97ECFA;margin-bottom:10px;">AI-Generated Full Written Lesson Notes</h2>
-      <div style="background:#121216;border:1px solid #27272A;padding:14px;white-space:pre-wrap;font-size:14px;">${safeAiNotes}</div>
+      <h2 style="font-size:18px;color:#E8B954;margin-bottom:10px;">AI-Generated Full Written Lesson Notes</h2>
+      <div style="background:#0E121A;border:1px solid #232A38;padding:14px;white-space:pre-wrap;font-size:14px;">${safeAiNotes}</div>
     </section>
 
     ${
       safeAiTranscript
         ? `<section style="margin-bottom:28px;">
-            <h2 style="font-size:18px;color:#DED3BE;margin-bottom:10px;">Verbatim Session Transcript</h2>
-            <div style="background:#121216;border:1px solid #27272A;padding:14px;white-space:pre-wrap;font-size:13px;color:#D4D4D8;">${safeAiTranscript}</div>
+            <h2 style="font-size:18px;color:#F5E7C8;margin-bottom:10px;">Verbatim Session Transcript</h2>
+            <div style="background:#0E121A;border:1px solid #232A38;padding:14px;white-space:pre-wrap;font-size:13px;color:#DCD3C2;">${safeAiTranscript}</div>
           </section>`
         : ''
     }
 
     <section style="margin-bottom:28px;">
-      <h2 style="font-size:18px;color:#97ECFA;margin-bottom:12px;">Music Whiteboards Used in This Lesson</h2>
+      <h2 style="font-size:18px;color:#E8B954;margin-bottom:12px;">Music Whiteboards Used in This Lesson</h2>
       ${whiteboardsHtml}
     </section>
   </div>

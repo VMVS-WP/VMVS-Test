@@ -3,21 +3,34 @@
 
 @layer base {
   :root {
-    --font-display: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-display: 'Cinzel', Georgia, 'Times New Roman', serif;
     --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
     --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+
+    /* Concert Banner Palette */
+    --stage-black: #06080D;
+    --stage-surface: #0E121A;
+    --stage-elevated: #161B26;
+    --stage-ivory: #F5E7C8;
+    --stage-cream: #FFF6E3;
+    --stage-gold: #E8B954;
+    --stage-gold-bright: #F7D986;
+    --stage-gold-deep: #B98324;
+    --stage-cyan: #00C8FF;
+    --stage-magenta: #E028A8;
   }
 
   html {
     scroll-behavior: smooth;
     font-family: var(--font-sans);
-    background-color: #09090B;
-    color: #FAFAFA;
+    background-color: #06080D;
+    color: #FBF6EC;
   }
 
   h1, h2, h3, .font-display {
     font-family: var(--font-display);
     font-weight: 700;
+    letter-spacing: 0.025em;
   }
 
   .font-mono {
@@ -25,11 +38,54 @@
   }
 }
 
-/* Sleek matte black painted brick wall texture overlay */
+/* Sculpted champagne-ivory gradient matching "VOCAL MASTERY" in the banner */
+.text-ivory-gold-gradient {
+  background: linear-gradient(180deg, #FFFBF0 0%, #F5E7C8 55%, #DFC081 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Rich brushed gold gradient matching "VOICE STUDIO" in the banner */
+.text-gold-gradient {
+  background: linear-gradient(180deg, #FCE9A6 0%, #E8B954 55%, #C6902A 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Primary stage gold CTA button */
+.btn-stage-gold {
+  background: linear-gradient(180deg, #F7D986 0%, #E8B954 55%, #CE9932 100%);
+  color: #06080D;
+  box-shadow: 0 0 0 1px rgba(247, 217, 134, 0.35), 0 6px 20px rgba(232, 185, 84, 0.2);
+}
+
+.btn-stage-gold:hover {
+  background: linear-gradient(180deg, #FBE7AD 0%, #F2C967 55%, #D9A53E 100%);
+  box-shadow: 0 0 0 1px rgba(251, 231, 173, 0.55), 0 8px 24px rgba(232, 185, 84, 0.32);
+}
+
+/* Glowing horizontal hairline inspired by the banner's gold flare divider */
+.stage-gold-rule {
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(232, 185, 84, 0.35) 20%,
+    rgba(247, 217, 134, 0.9) 50%,
+    rgba(232, 185, 84, 0.35) 80%,
+    transparent 100%
+  );
+}
+
+/* Sleek concert brick wall backdrop with subtle cyan (left) & magenta (right) spotlights */
 .bg-black-brick {
-  background-color: #09090B;
+  background-color: #06080D;
   background-image:
-    linear-gradient(180deg, rgba(9, 9, 11, 0.72) 0%, rgba(9, 9, 11, 0.88) 100%),
+    radial-gradient(ellipse 46% 34% at 0% 6%, rgba(0, 200, 255, 0.16) 0%, transparent 70%),
+    radial-gradient(ellipse 46% 34% at 100% 6%, rgba(224, 40, 168, 0.14) 0%, transparent 70%),
+    linear-gradient(180deg, rgba(6, 8, 13, 0.72) 0%, rgba(6, 8, 13, 0.9) 100%),
     url('/src/assets/images/black_brick_texture_1797212910294.jpg');
   background-size: cover;
   background-position: center;
@@ -37,11 +93,28 @@
 }
 
 .bg-brick-subtle {
-  background-color: #0C0C0F;
+  background-color: #090C13;
   background-image:
-    linear-gradient(rgba(255, 255, 255, 0.028) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
-  background-size: 48px 24px;
+    radial-gradient(ellipse 40% 50% at 0% 50%, rgba(0, 200, 255, 0.055) 0%, transparent 70%),
+    radial-gradient(ellipse 40% 50% at 100% 50%, rgba(224, 40, 168, 0.05) 0%, transparent 70%),
+    linear-gradient(rgba(232, 185, 84, 0.032) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(232, 185, 84, 0.028) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 48px 24px, 48px 24px;
+}
+
+/* Concert banner wave accent strip along bottom edge of banner header */
+.concert-wave-border {
+  height: 3px;
+  background: linear-gradient(
+    90deg,
+    #00C8FF 0%,
+    #0099D6 14%,
+    #E8B954 38%,
+    #FBE79B 50%,
+    #E8B954 64%,
+    #B01E7C 86%,
+    #E028A8 100%
+  );
 }
 
 .tabular-nums {

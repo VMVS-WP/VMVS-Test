@@ -90,22 +90,22 @@ export function StudentPortalTourModal({
       aria-modal="true"
       aria-labelledby="student-tour-title"
     >
-      <div className="w-full max-w-xl border border-[#97ECFA] bg-[#121216] p-6 sm:p-8 shadow-2xl space-y-5 relative text-white">
+      <div className="w-full max-w-xl border border-[#E8B954] bg-[#0E121A] p-6 sm:p-8 shadow-2xl space-y-5 relative text-white">
         <button
           type="button"
           onClick={onFinish}
           aria-label="Skip portal tour"
-          className="absolute top-4 right-4 p-1.5 text-[#A1A1AA] hover:text-white cursor-pointer"
+          className="absolute top-4 right-4 p-1.5 text-[#B3A996] hover:text-white cursor-pointer"
         >
           <X className="w-4 h-4" />
         </button>
 
         <div className="flex items-start gap-3.5 pr-6">
-          <div className="w-10 h-10 border border-[#97ECFA]/50 bg-[#97ECFA]/15 flex items-center justify-center shrink-0">
-            <IconComp className="w-5 h-5 text-[#97ECFA]" />
+          <div className="w-10 h-10 border border-[#E8B954]/50 bg-[#E8B954]/15 flex items-center justify-center shrink-0">
+            <IconComp className="w-5 h-5 text-[#E8B954]" />
           </div>
           <div>
-            <p className="text-xs font-bold uppercase tracking-wider text-[#97ECFA] inline-flex items-center gap-1.5 font-mono tabular-nums">
+            <p className="text-xs font-bold uppercase tracking-wider text-[#E8B954] inline-flex items-center gap-1.5 font-mono tabular-nums">
               <Sparkles className="w-3.5 h-3.5" />
               Welcome, {studentFirstName} · Portal Tour ({current.number} / 0{steps.length})
             </p>
@@ -123,17 +123,17 @@ export function StudentPortalTourModal({
               type="button"
               onClick={() => setStepIdx(idx)}
               className={`h-1.5 transition-colors cursor-pointer ${
-                idx <= stepIdx ? 'bg-[#97ECFA]' : 'bg-white/15'
+                idx <= stepIdx ? 'bg-[#E8B954]' : 'bg-white/15'
               }`}
               aria-label={`Jump to step ${idx + 1}: ${st.title}`}
             />
           ))}
         </div>
 
-        <ul className="border border-white/15 bg-[#09090B] p-5 space-y-3 text-sm text-[#E4E4E7] leading-relaxed">
+        <ul className="border border-white/15 bg-[#06080D] p-5 space-y-3 text-sm text-[#EDE5D5] leading-relaxed">
           {current.highlights.map((line, i) => (
             <li key={i} className="flex items-start gap-2.5">
-              <Check className="w-4 h-4 text-[#97ECFA] shrink-0 mt-0.5" />
+              <Check className="w-4 h-4 text-[#E8B954] shrink-0 mt-0.5" />
               <span>{line}</span>
             </li>
           ))}
@@ -143,7 +143,7 @@ export function StudentPortalTourModal({
           <button
             type="button"
             onClick={onFinish}
-            className="text-xs font-bold text-[#A1A1AA] hover:text-white cursor-pointer"
+            className="text-xs font-bold text-[#B3A996] hover:text-white cursor-pointer"
           >
             Skip Tour
           </button>
@@ -153,7 +153,7 @@ export function StudentPortalTourModal({
               <button
                 type="button"
                 onClick={() => setStepIdx((i) => Math.max(0, i - 1))}
-                className="border border-white/25 px-4 py-2 text-xs font-bold text-[#DED3BE] hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
+                className="border border-white/25 px-4 py-2 text-xs font-bold text-[#F5E7C8] hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 Back
@@ -163,7 +163,7 @@ export function StudentPortalTourModal({
               <button
                 type="button"
                 onClick={() => setStepIdx((i) => Math.min(steps.length - 1, i + 1))}
-                className="bg-[#97ECFA] hover:bg-[#7DE2F4] px-5 py-2 text-xs font-extrabold text-[#09090B] inline-flex items-center gap-1.5 cursor-pointer"
+                className="bg-[#E8B954] hover:bg-[#F7D986] px-5 py-2 text-xs font-extrabold text-[#06080D] inline-flex items-center gap-1.5 cursor-pointer"
               >
                 Next Step
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -172,7 +172,7 @@ export function StudentPortalTourModal({
               <button
                 type="button"
                 onClick={onFinish}
-                className="bg-[#97ECFA] hover:bg-[#7DE2F4] px-5 py-2 text-xs font-extrabold text-[#09090B] inline-flex items-center gap-1.5 cursor-pointer"
+                className="bg-[#E8B954] hover:bg-[#F7D986] px-5 py-2 text-xs font-extrabold text-[#06080D] inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Check className="w-3.5 h-3.5" />
                 Enter My Portal

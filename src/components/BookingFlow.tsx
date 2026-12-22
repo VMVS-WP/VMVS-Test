@@ -605,29 +605,29 @@ export function BookingFlow({
         <button
           type="button"
           onClick={onBackHome}
-          className="inline-flex items-center gap-2 text-xs font-bold text-[#D4D4D8] hover:text-white mb-6 cursor-pointer"
+          className="inline-flex items-center gap-2 text-xs font-bold text-[#DCD3C2] hover:text-white mb-6 cursor-pointer"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           Back to Vocal Mastery Home
         </button>
 
-        <div className="bg-[#121216] border border-white/15 overflow-hidden">
-          <div className="border-b border-white/15 px-6 py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-[#09090B]">
+        <div className="bg-[#0E121A] border border-white/15 overflow-hidden">
+          <div className="border-b border-white/15 px-6 py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-[#06080D]">
             <div>
-              <p className="text-xs font-bold text-[#97ECFA]">Online Studio Scheduling &amp; Helcim Checkout</p>
+              <p className="text-xs font-bold text-[#E8B954]">Online Studio Scheduling &amp; Helcim Checkout</p>
               <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-white">
                 Reserve Your Voice Lesson
               </h1>
             </div>
             {step < 5 && (
-              <div className="flex items-center gap-3 text-xs font-mono tabular-nums text-[#A1A1AA]">
-                <span className={step >= 1 ? 'text-[#97ECFA] font-bold' : ''}>01. Service</span>
+              <div className="flex items-center gap-3 text-xs font-mono tabular-nums text-[#B3A996]">
+                <span className={step >= 1 ? 'text-[#E8B954] font-bold' : ''}>01. Service</span>
                 <span>/</span>
-                <span className={step >= 2 ? 'text-[#97ECFA] font-bold' : ''}>02. Faculty</span>
+                <span className={step >= 2 ? 'text-[#E8B954] font-bold' : ''}>02. Faculty</span>
                 <span>/</span>
-                <span className={step >= 3 ? 'text-[#97ECFA] font-bold' : ''}>03. Time</span>
+                <span className={step >= 3 ? 'text-[#E8B954] font-bold' : ''}>03. Time</span>
                 <span>/</span>
-                <span className={step >= 4 ? 'text-[#97ECFA] font-bold' : ''}>04. Helcim</span>
+                <span className={step >= 4 ? 'text-[#E8B954] font-bold' : ''}>04. Helcim</span>
               </div>
             )}
           </div>
@@ -650,12 +650,12 @@ export function BookingFlow({
                           type="button"
                           onClick={() => setServiceId(srv.id)}
                           className={`w-full text-left py-4 px-4 flex items-center justify-between gap-4 transition-colors cursor-pointer ${
-                            active ? 'bg-[#97ECFA]/15 border border-[#97ECFA]' : 'hover:bg-white/5'
+                            active ? 'bg-[#E8B954]/15 border border-[#E8B954]' : 'hover:bg-white/5'
                           }`}
                         >
                           <div>
                             <p className="font-bold text-sm text-white">{srv.name}</p>
-                            <p className="text-xs text-[#A1A1AA] mt-0.5">
+                            <p className="text-xs text-[#B3A996] mt-0.5">
                               {srv.isAsyncVideoCourse
                                 ? 'Up to 10-min Video Link (YouTube, Google Drive, or Vimeo) · 48h Feedback from Alize'
                                 : srv.id === 'consult-15'
@@ -670,10 +670,10 @@ export function BookingFlow({
                               <p className="font-mono text-base font-bold text-white tabular-nums">Free</p>
                             ) : srv.isAsyncVideoCourse ? (
                               <>
-                                <p className="font-mono text-sm font-bold text-[#97ECFA] tabular-nums">
+                                <p className="font-mono text-sm font-bold text-[#E8B954] tabular-nums">
                                   ${srv.priceUsd}.00 Upfront
                                 </p>
-                                <p className="text-[11px] text-[#DED3BE] font-mono">
+                                <p className="text-[11px] text-[#F5E7C8] font-mono">
                                   No fixed time · 48h critique
                                 </p>
                               </>
@@ -683,7 +683,7 @@ export function BookingFlow({
                                   ${srv.priceUsd} Online{srv.inPersonPriceUsd ? ` / $${srv.inPersonPriceUsd} In-Person` : ''}
                                 </p>
                                 {srv.recurringPriceUsd && (
-                                  <p className="text-[11px] text-[#97ECFA] font-mono tabular-nums">
+                                  <p className="text-[11px] text-[#E8B954] font-mono tabular-nums">
                                     ${discShown}/lesson weekly or 5-pack ({effectiveFormat === 'in-person' ? 'In-Person' : 'Online'} · ${singleShown} single)
                                   </p>
                                 )}
@@ -696,12 +696,12 @@ export function BookingFlow({
                   </div>
 
                   {isAsyncCourse && (
-                    <div className="mb-6 border border-[#97ECFA]/50 bg-[#09090B] p-5 space-y-4">
+                    <div className="mb-6 border border-[#E8B954]/50 bg-[#06080D] p-5 space-y-4">
                       <div className="space-y-1">
-                        <p className="text-xs font-bold uppercase tracking-wider text-[#97ECFA]">
+                        <p className="text-xs font-bold uppercase tracking-wider text-[#E8B954]">
                           Asynchronous Vocal Studies Course · $50.00
                         </p>
-                        <p className="text-xs text-[#DED3BE] leading-relaxed">
+                        <p className="text-xs text-[#F5E7C8] leading-relaxed">
                           Record up to <strong>10 minutes</strong> of a song excerpt or vocalizes on your schedule—ideal
                           if you live in another time zone or have a busy calendar. Paste your{' '}
                           <strong>YouTube</strong>, <strong>Google Drive (accessible without a password)</strong>, or{' '}
@@ -711,7 +711,7 @@ export function BookingFlow({
                       </div>
                       <div className="space-y-3 text-sm">
                         <div>
-                          <label className="block text-xs font-bold text-[#D4D4D8] mb-1">
+                          <label className="block text-xs font-bold text-[#DCD3C2] mb-1">
                             Song Excerpt / Vocalizes Title &amp; Focus Area *
                           </label>
                           <input
@@ -719,11 +719,11 @@ export function BookingFlow({
                             value={asyncFocusArea}
                             onChange={(e) => setAsyncFocusArea(e.target.value)}
                             placeholder="e.g., 'Defying Gravity' bridge + breath support / Bb3–F5 mix"
-                            className="w-full border border-white/20 bg-[#121216] px-3 py-2 text-white focus:border-[#97ECFA] focus:outline-none"
+                            className="w-full border border-white/20 bg-[#0E121A] px-3 py-2 text-white focus:border-[#E8B954] focus:outline-none"
                           />
                         </div>
                         <div>
-                          <label className="block text-xs font-bold text-[#D4D4D8] mb-1">
+                          <label className="block text-xs font-bold text-[#DCD3C2] mb-1">
                             Video Link (YouTube, Google Drive without password, or Vimeo) *
                           </label>
                           <input
@@ -732,9 +732,9 @@ export function BookingFlow({
                             value={asyncVideoUrl}
                             onChange={(e) => setAsyncVideoUrl(e.target.value)}
                             placeholder="https://youtu.be/... or https://drive.google.com/file/d/... or https://vimeo.com/..."
-                            className="w-full border border-white/20 bg-[#121216] px-3 py-2 font-mono text-xs text-white focus:border-[#97ECFA] focus:outline-none"
+                            className="w-full border border-white/20 bg-[#0E121A] px-3 py-2 font-mono text-xs text-white focus:border-[#E8B954] focus:outline-none"
                           />
-                          <p className="text-[11px] text-[#A1A1AA] mt-1">
+                          <p className="text-[11px] text-[#B3A996] mt-1">
                             Google Drive tip: Set sharing to &ldquo;Anyone with the link can view&rdquo; so no password is
                             needed.
                           </p>
@@ -744,13 +744,13 @@ export function BookingFlow({
                   )}
 
                   {isConsult && (
-                    <div className="mb-6 border border-[#97ECFA]/40 bg-[#09090B] p-4 text-xs text-[#DED3BE] leading-relaxed">
-                      <strong className="text-[#97ECFA]">New-Student 15-Minute Consultation:</strong> For brand-new
+                    <div className="mb-6 border border-[#E8B954]/40 bg-[#06080D] p-4 text-xs text-[#F5E7C8] leading-relaxed">
+                      <strong className="text-[#E8B954]">New-Student 15-Minute Consultation:</strong> For brand-new
                       students: meet with Founder Alize Rozsnyai, or an Associate Voice Teacher of your choosing to
                       discuss new lessons. For advice on which teacher may be the best fit, email Alize at{' '}
                       <a
                         href="mailto:Alize@VocalMasteryVoiceStudio.com"
-                        className="text-[#97ECFA] underline underline-offset-2"
+                        className="text-[#E8B954] underline underline-offset-2"
                       >
                         Alize@VocalMasteryVoiceStudio.com
                       </a>
@@ -761,24 +761,24 @@ export function BookingFlow({
 
                   {selectedService?.format === 'both' && teacherAllowsInPerson && (
                     <div className="mb-6">
-                      <p className="text-xs font-bold text-[#D4D4D8] mb-2">Lesson Format &amp; Rate Tier</p>
+                      <p className="text-xs font-bold text-[#DCD3C2] mb-2">Lesson Format &amp; Rate Tier</p>
                       <div className="grid grid-cols-2 gap-3">
                         <button
                           type="button"
                           onClick={() => setFormat('online')}
                           className={`border px-4 py-3 text-left text-sm cursor-pointer ${
                             effectiveFormat === 'online'
-                              ? 'border-[#97ECFA] bg-[#97ECFA]/15 text-white'
-                              : 'border-white/15 text-[#A1A1AA]'
+                              ? 'border-[#E8B954] bg-[#E8B954]/15 text-white'
+                              : 'border-white/15 text-[#B3A996]'
                           }`}
                         >
                           <div className="flex items-center justify-between gap-2">
                             <p className="font-bold">Online Musician Studio</p>
-                            <span className="font-mono text-xs text-[#97ECFA] font-bold">
+                            <span className="font-mono text-xs text-[#E8B954] font-bold">
                               ${getRateFor(selectedService, 'online', false)}
                             </span>
                           </div>
-                          <p className="text-xs text-[#A1A1AA]">
+                          <p className="text-xs text-[#B3A996]">
                             ${getRateFor(selectedService, 'online', true)}/lesson weekly or 5-pack
                           </p>
                         </button>
@@ -787,17 +787,17 @@ export function BookingFlow({
                           onClick={() => setFormat('in-person')}
                           className={`border px-4 py-3 text-left text-sm cursor-pointer ${
                             effectiveFormat === 'in-person'
-                              ? 'border-[#97ECFA] bg-[#97ECFA]/15 text-white'
-                              : 'border-white/15 text-[#A1A1AA]'
+                              ? 'border-[#E8B954] bg-[#E8B954]/15 text-white'
+                              : 'border-white/15 text-[#B3A996]'
                           }`}
                         >
                           <div className="flex items-center justify-between gap-2">
                             <p className="font-bold">In-Person West Philly</p>
-                            <span className="font-mono text-xs text-[#97ECFA] font-bold">
+                            <span className="font-mono text-xs text-[#E8B954] font-bold">
                               ${getRateFor(selectedService, 'in-person', false)}
                             </span>
                           </div>
-                          <p className="text-xs text-[#A1A1AA]">
+                          <p className="text-xs text-[#B3A996]">
                             ${getRateFor(selectedService, 'in-person', true)}/lesson weekly or 5-pack (Alize)
                           </p>
                         </button>
@@ -806,19 +806,19 @@ export function BookingFlow({
                   )}
 
                   {selectedService?.format === 'both' && !teacherAllowsInPerson && (
-                    <div className="mb-6 border border-white/15 bg-[#09090B] px-4 py-3 text-xs text-[#DED3BE]">
-                      <strong className="text-[#97ECFA]">Online Musician Video Studio:</strong> {selectedTeacher?.name}{' '}
+                    <div className="mb-6 border border-white/15 bg-[#06080D] px-4 py-3 text-xs text-[#F5E7C8]">
+                      <strong className="text-[#E8B954]">Online Musician Video Studio:</strong> {selectedTeacher?.name}{' '}
                       teaches online sessions exclusively.
                     </div>
                   )}
 
                   {matchingCredit && (
-                    <div className="mb-6 border border-[#97ECFA] bg-[#97ECFA]/12 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="mb-6 border border-[#E8B954] bg-[#E8B954]/12 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div className="text-xs">
-                        <p className="font-bold text-[#97ECFA]">
+                        <p className="font-bold text-[#E8B954]">
                           You have {matchingCredit.remainingCount} Prepaid 5-Pack Credit(s) ({matchingCredit.format})
                         </p>
-                        <p className="text-[#D4D4D8] mt-0.5">
+                        <p className="text-[#DCD3C2] mt-0.5">
                           Schedule this {selectedService?.name} right now for $0.00 using one of your upfront pack
                           credits.
                         </p>
@@ -828,8 +828,8 @@ export function BookingFlow({
                         onClick={() => setSelectedCreditId(isUsingCredit ? '' : matchingCredit.id)}
                         className={`px-4 py-2 text-xs font-extrabold cursor-pointer shrink-0 ${
                           isUsingCredit
-                            ? 'bg-white text-[#09090B]'
-                            : 'bg-[#97ECFA] text-[#09090B] hover:bg-[#7DE2F4]'
+                            ? 'bg-white text-[#06080D]'
+                            : 'bg-[#E8B954] text-[#06080D] hover:bg-[#F7D986]'
                         }`}
                       >
                         {isUsingCredit ? 'Using Credit ($0 Due) ✓' : 'Redeem 1 Pack Credit ($0 Due)'}
@@ -839,7 +839,7 @@ export function BookingFlow({
 
                   {canBeDiscounted && selectedService && !isUsingCredit && (
                     <div className="mb-6">
-                      <p className="text-xs font-bold text-[#DED3BE] uppercase tracking-wider mb-2">
+                      <p className="text-xs font-bold text-[#F5E7C8] uppercase tracking-wider mb-2">
                         2. Choose How You Would Like to Book ({effectiveFormat === 'in-person' ? 'In-Person Rate' : 'Online Rate'})
                       </p>
                       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -848,8 +848,8 @@ export function BookingFlow({
                           onClick={() => setBookingType('a_la_carte')}
                           className={`border p-4 text-left transition-colors cursor-pointer ${
                             effectiveBookingType === 'a_la_carte'
-                              ? 'border-[#97ECFA] bg-[#97ECFA]/12'
-                              : 'border-white/15 bg-[#09090B] hover:border-white/35'
+                              ? 'border-[#E8B954] bg-[#E8B954]/12'
+                              : 'border-white/15 bg-[#06080D] hover:border-white/35'
                           }`}
                         >
                           <div className="flex items-center justify-between gap-2 mb-1">
@@ -858,7 +858,7 @@ export function BookingFlow({
                               ${singleUnitRate}
                             </span>
                           </div>
-                          <p className="text-xs text-[#A1A1AA] leading-relaxed">
+                          <p className="text-xs text-[#B3A996] leading-relaxed">
                             1 flexible lesson at full {effectiveFormat} rate, pre-paid via Helcim.
                           </p>
                         </button>
@@ -868,18 +868,18 @@ export function BookingFlow({
                           onClick={() => setBookingType('pack_5')}
                           className={`border p-4 text-left transition-colors cursor-pointer ${
                             effectiveBookingType === 'pack_5'
-                              ? 'border-[#97ECFA] bg-[#97ECFA]/15'
-                              : 'border-white/15 bg-[#09090B] hover:border-white/35'
+                              ? 'border-[#E8B954] bg-[#E8B954]/15'
+                              : 'border-white/15 bg-[#06080D] hover:border-white/35'
                           }`}
                         >
                           <div className="flex items-center justify-between gap-2 mb-1">
-                            <span className="font-bold text-sm text-[#DED3BE]">5-Lesson Flexible Pack</span>
-                            <span className="font-mono text-sm font-extrabold text-[#97ECFA]">
+                            <span className="font-bold text-sm text-[#F5E7C8]">5-Lesson Flexible Pack</span>
+                            <span className="font-mono text-sm font-extrabold text-[#E8B954]">
                               ${totalPackPrice}
                             </span>
                           </div>
-                          <p className="text-xs text-[#D4D4D8] leading-relaxed">
-                            <strong className="text-[#97ECFA]">${discountedUnitRate}/lesson</strong> (recurring discount
+                          <p className="text-xs text-[#DCD3C2] leading-relaxed">
+                            <strong className="text-[#E8B954]">${discountedUnitRate}/lesson</strong> (recurring discount
                             with no weekly schedule required) paid upfront for 5 lessons via Helcim.
                           </p>
                         </button>
@@ -889,20 +889,20 @@ export function BookingFlow({
                           onClick={() => setBookingType('recurring_weekly')}
                           className={`border p-4 text-left transition-colors cursor-pointer ${
                             effectiveBookingType === 'recurring_weekly'
-                              ? 'border-[#97ECFA] bg-[#97ECFA]/15'
-                              : 'border-white/15 bg-[#09090B] hover:border-white/35'
+                              ? 'border-[#E8B954] bg-[#E8B954]/15'
+                              : 'border-white/15 bg-[#06080D] hover:border-white/35'
                           }`}
                         >
                           <div className="flex items-center justify-between gap-2 mb-1">
-                            <span className="font-bold text-sm text-[#97ECFA] inline-flex items-center gap-1.5">
+                            <span className="font-bold text-sm text-[#E8B954] inline-flex items-center gap-1.5">
                               <Repeat className="w-3.5 h-3.5" />
                               Weekly Recurring
                             </span>
-                            <span className="font-mono text-sm font-extrabold text-[#97ECFA]">
+                            <span className="font-mono text-sm font-extrabold text-[#E8B954]">
                               ${discountedUnitRate}/wk
                             </span>
                           </div>
-                          <p className="text-xs text-[#D4D4D8] leading-relaxed">
+                          <p className="text-xs text-[#DCD3C2] leading-relaxed">
                             Locks your weekly slot with a saved Helcim card ($0 due now). Includes Student Portal
                             access.
                           </p>
@@ -927,7 +927,7 @@ export function BookingFlow({
                       }
                       setStep(2);
                     }}
-                    className="bg-[#97ECFA] px-6 py-2.5 text-sm font-extrabold text-[#09090B] hover:bg-[#75E2F5] cursor-pointer"
+                    className="bg-[#E8B954] px-6 py-2.5 text-sm font-extrabold text-[#06080D] hover:bg-[#F7D986] cursor-pointer"
                   >
                     {isAsyncCourse ? 'Continue to Checkout ($50.00)' : 'Continue to Teacher Selection'}
                   </button>
@@ -945,7 +945,7 @@ export function BookingFlow({
                     Select Your Voice Teacher
                   </h2>
                   {isConsult && (
-                    <p className="text-xs text-[#97ECFA] mb-4">
+                    <p className="text-xs text-[#E8B954] mb-4">
                       Meet online with Founder Alize Rozsnyai, or an Associate Voice Teacher of your choosing to
                       discuss new lessons.
                     </p>
@@ -964,7 +964,7 @@ export function BookingFlow({
                             if (isOnlineOnly) setFormat('online');
                           }}
                           className={`border p-4 text-left transition-colors cursor-pointer ${
-                            active ? 'border-[#97ECFA] bg-[#97ECFA]/15' : 'border-white/15 hover:border-white/40'
+                            active ? 'border-[#E8B954] bg-[#E8B954]/15' : 'border-white/15 hover:border-white/40'
                           }`}
                         >
                           <div className="flex items-center gap-3 mb-3">
@@ -976,11 +976,11 @@ export function BookingFlow({
                             />
                             <div>
                               <p className="font-bold text-sm text-white">{t.name}</p>
-                              <p className="text-xs text-[#97ECFA]">{t.title}</p>
+                              <p className="text-xs text-[#E8B954]">{t.title}</p>
                             </div>
                           </div>
-                          <p className="text-xs text-[#A1A1AA]">{t.specialties.slice(0, 3).join(' · ')}</p>
-                          <p className="text-[11px] font-bold text-[#DED3BE] mt-2">
+                          <p className="text-xs text-[#B3A996]">{t.specialties.slice(0, 3).join(' · ')}</p>
+                          <p className="text-[11px] font-bold text-[#F5E7C8] mt-2">
                             {t.id === 'alize'
                               ? 'In-Person West Philly & Online · Ages 15+ (By Audition Only)'
                               : t.id === 'alan'
@@ -996,7 +996,7 @@ export function BookingFlow({
 
                   {selectedService?.format === 'both' && (
                     <div className="mb-6">
-                      <p className="text-xs font-bold text-[#D4D4D8] mb-2">Lesson Format</p>
+                      <p className="text-xs font-bold text-[#DCD3C2] mb-2">Lesson Format</p>
                       {teacherAllowsInPerson ? (
                         <div className="grid grid-cols-2 gap-3">
                           <button
@@ -1004,29 +1004,29 @@ export function BookingFlow({
                             onClick={() => setFormat('online')}
                             className={`border px-4 py-3 text-left text-sm cursor-pointer ${
                               effectiveFormat === 'online'
-                                ? 'border-[#97ECFA] bg-[#97ECFA]/15 text-white'
-                                : 'border-white/15 text-[#A1A1AA]'
+                                ? 'border-[#E8B954] bg-[#E8B954]/15 text-white'
+                                : 'border-white/15 text-[#B3A996]'
                             }`}
                           >
                             <p className="font-bold">Online Musician Studio</p>
-                            <p className="text-xs text-[#A1A1AA]">Built-in 48kHz video + piano</p>
+                            <p className="text-xs text-[#B3A996]">Built-in 48kHz video + piano</p>
                           </button>
                           <button
                             type="button"
                             onClick={() => setFormat('in-person')}
                             className={`border px-4 py-3 text-left text-sm cursor-pointer ${
                               effectiveFormat === 'in-person'
-                                ? 'border-[#97ECFA] bg-[#97ECFA]/15 text-white'
-                                : 'border-white/15 text-[#A1A1AA]'
+                                ? 'border-[#E8B954] bg-[#E8B954]/15 text-white'
+                                : 'border-white/15 text-[#B3A996]'
                             }`}
                           >
                             <p className="font-bold">In-Person West Philly</p>
-                            <p className="text-xs text-[#A1A1AA]">600 Block S. Conestoga St.</p>
+                            <p className="text-xs text-[#B3A996]">600 Block S. Conestoga St.</p>
                           </button>
                         </div>
                       ) : (
-                        <div className="border border-[#97ECFA]/40 bg-[#09090B] px-4 py-3 text-xs text-[#DED3BE]">
-                          <strong className="text-[#97ECFA]">Online Musician Video Studio:</strong>{' '}
+                        <div className="border border-[#E8B954]/40 bg-[#06080D] px-4 py-3 text-xs text-[#F5E7C8]">
+                          <strong className="text-[#E8B954]">Online Musician Video Studio:</strong>{' '}
                           {selectedTeacher?.name} teaches online sessions exclusively (in-person lessons are not
                           offered with Alan).
                         </div>
@@ -1038,14 +1038,14 @@ export function BookingFlow({
                     <button
                       type="button"
                       onClick={() => setStep(1)}
-                      className="border border-white/20 px-4 py-2.5 text-sm text-[#D4D4D8] cursor-pointer"
+                      className="border border-white/20 px-4 py-2.5 text-sm text-[#DCD3C2] cursor-pointer"
                     >
                       Back
                     </button>
                     <button
                       type="button"
                       onClick={() => setStep(3)}
-                      className="bg-[#97ECFA] px-6 py-2.5 text-sm font-extrabold text-[#09090B] hover:bg-[#75E2F5] cursor-pointer"
+                      className="bg-[#E8B954] px-6 py-2.5 text-sm font-extrabold text-[#06080D] hover:bg-[#F7D986] cursor-pointer"
                     >
                       Check Calendar Availability
                     </button>
@@ -1059,14 +1059,14 @@ export function BookingFlow({
                     <h2 className="font-display text-2xl font-extrabold text-white">
                       Pick a Date &amp; Time
                     </h2>
-                    <span className="text-xs text-[#A1A1AA] flex items-center gap-1.5">
-                      <Calendar className="w-3.5 h-3.5 text-[#97ECFA]" />
+                    <span className="text-xs text-[#B3A996] flex items-center gap-1.5">
+                      <Calendar className="w-3.5 h-3.5 text-[#E8B954]" />
                       2-way synced with faculty schedule
                     </span>
                   </div>
 
                   {effectiveBookingType === 'recurring_weekly' && (
-                    <div className="mb-4 border border-[#97ECFA]/35 bg-[#09090B] px-4 py-3 text-xs text-[#DED3BE]">
+                    <div className="mb-4 border border-[#E8B954]/35 bg-[#06080D] px-4 py-3 text-xs text-[#F5E7C8]">
                       Your selected weekday &amp; time automatically reserves the next{' '}
                       <strong className="text-white">4 consecutive weekly sessions</strong> on {selectedTeacher?.name}
                       &rsquo;s calendar.
@@ -1081,7 +1081,7 @@ export function BookingFlow({
                         onClick={() => setSelectedDate(d.iso)}
                         className={`border py-2.5 px-2 text-center transition-colors cursor-pointer ${
                           selectedDate === d.iso
-                            ? 'border-[#97ECFA] bg-[#97ECFA] text-[#09090B] font-extrabold'
+                            ? 'border-[#E8B954] bg-[#E8B954] text-[#06080D] font-extrabold'
                             : 'border-white/15 hover:border-white/40 text-white'
                         }`}
                       >
@@ -1092,15 +1092,15 @@ export function BookingFlow({
                   </div>
 
                   <div className="mb-6">
-                    <p className="text-xs font-bold text-[#D4D4D8] mb-2">
+                    <p className="text-xs font-bold text-[#DCD3C2] mb-2">
                       {effectiveBookingType === 'pack_5' && !isUsingCredit
                         ? `Lesson #1 of 5 — Available Times for ${selectedTeacher?.name} (${selectedDate})`
                         : `Available Times for ${selectedTeacher?.name} (${selectedDate})`}
                     </p>
                     {slotsLoading ? (
-                      <p className="text-sm text-[#A1A1AA] py-6">Checking live teacher availability...</p>
+                      <p className="text-sm text-[#B3A996] py-6">Checking live teacher availability...</p>
                     ) : slots.length === 0 ? (
-                      <p className="text-sm text-[#A1A1AA] py-6 border border-dashed border-white/20 px-4">
+                      <p className="text-sm text-[#B3A996] py-6 border border-dashed border-white/20 px-4">
                         No open slots on this date. Please select another day.
                       </p>
                     ) : (
@@ -1112,7 +1112,7 @@ export function BookingFlow({
                             onClick={() => setSelectedTime(time)}
                             className={`border py-2 text-xs font-mono tabular-nums cursor-pointer transition-colors ${
                               selectedTime === time
-                                ? 'border-[#97ECFA] bg-[#97ECFA]/15 text-[#97ECFA] font-bold'
+                                ? 'border-[#E8B954] bg-[#E8B954]/15 text-[#E8B954] font-bold'
                                 : 'border-white/15 hover:border-white/40 text-white'
                             }`}
                           >
@@ -1124,18 +1124,18 @@ export function BookingFlow({
                   </div>
 
                   {effectiveBookingType === 'pack_5' && !isUsingCredit && selectedTime && (
-                    <div className="mb-6 border border-[#DED3BE]/35 bg-[#09090B] p-4 space-y-3 text-xs">
+                    <div className="mb-6 border border-[#F5E7C8]/35 bg-[#06080D] p-4 space-y-3 text-xs">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
-                          <p className="font-bold text-[#97ECFA]">
+                          <p className="font-bold text-[#E8B954]">
                             Optional: Schedule Remaining Lessons 2–5 Now ({extraSlots.length}/4 added)
                           </p>
-                          <p className="text-[#A1A1AA] mt-0.5">
+                          <p className="text-[#B3A996] mt-0.5">
                             Pick flexible dates/times now, or leave any unscheduled—they save automatically as Prepaid
                             Credits in your Student Portal!
                           </p>
                         </div>
-                        <span className="font-mono text-[#DED3BE]">
+                        <span className="font-mono text-[#F5E7C8]">
                           {5 - 1 - extraSlots.length} saved as Portal Credit(s)
                         </span>
                       </div>
@@ -1145,7 +1145,7 @@ export function BookingFlow({
                           {extraSlots.map((ex, idx) => (
                             <span
                               key={`${ex.date}-${ex.startTime}`}
-                              className="border border-[#97ECFA]/50 bg-[#97ECFA]/15 px-2.5 py-1 font-mono text-white inline-flex items-center gap-2"
+                              className="border border-[#E8B954]/50 bg-[#E8B954]/15 px-2.5 py-1 font-mono text-white inline-flex items-center gap-2"
                             >
                               #{idx + 2}: {ex.date} @ {ex.startTime}
                               <button
@@ -1167,11 +1167,11 @@ export function BookingFlow({
                       {extraSlots.length < 4 && (
                         <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 pt-1">
                           <div className="sm:col-span-5">
-                            <label className="block text-[#D4D4D8] mb-1">Add Flexible Date</label>
+                            <label className="block text-[#DCD3C2] mb-1">Add Flexible Date</label>
                             <select
                               value={extraPickerDate}
                               onChange={(e) => setExtraPickerDate(e.target.value)}
-                              className="w-full border border-white/20 bg-[#121216] px-2.5 py-1.5 text-white"
+                              className="w-full border border-white/20 bg-[#0E121A] px-2.5 py-1.5 text-white"
                             >
                               {upcomingDates.map((d) => (
                                 <option key={d.iso} value={d.iso}>
@@ -1181,9 +1181,9 @@ export function BookingFlow({
                             </select>
                           </div>
                           <div className="sm:col-span-7">
-                            <label className="block text-[#D4D4D8] mb-1">Tap Open Time to Add</label>
+                            <label className="block text-[#DCD3C2] mb-1">Tap Open Time to Add</label>
                             {extraPickerLoading ? (
-                              <p className="text-[#A1A1AA] py-1.5">Loading slots...</p>
+                              <p className="text-[#B3A996] py-1.5">Loading slots...</p>
                             ) : (
                               <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
                                 {extraPickerSlots
@@ -1201,7 +1201,7 @@ export function BookingFlow({
                                           prev.length >= 4 ? prev : [...prev, { date: extraPickerDate, startTime: t }]
                                         )
                                       }
-                                      className="border border-white/20 hover:border-[#97ECFA] px-2 py-1 font-mono text-white cursor-pointer"
+                                      className="border border-white/20 hover:border-[#E8B954] px-2 py-1 font-mono text-white cursor-pointer"
                                     >
                                       + {t}
                                     </button>
@@ -1218,7 +1218,7 @@ export function BookingFlow({
                     <button
                       type="button"
                       onClick={() => setStep(2)}
-                      className="border border-white/20 px-4 py-2.5 text-sm text-[#D4D4D8] cursor-pointer"
+                      className="border border-white/20 px-4 py-2.5 text-sm text-[#DCD3C2] cursor-pointer"
                     >
                       Back
                     </button>
@@ -1226,7 +1226,7 @@ export function BookingFlow({
                       type="button"
                       disabled={!selectedTime}
                       onClick={() => setStep(4)}
-                      className="bg-[#97ECFA] px-6 py-2.5 text-sm font-extrabold text-[#09090B] hover:bg-[#75E2F5] disabled:opacity-40 cursor-pointer"
+                      className="bg-[#E8B954] px-6 py-2.5 text-sm font-extrabold text-[#06080D] hover:bg-[#F7D986] disabled:opacity-40 cursor-pointer"
                     >
                       {isUsingCredit
                         ? 'Review & Confirm Credit Lesson ($0.00)'
@@ -1259,7 +1259,7 @@ export function BookingFlow({
                   </h2>
 
                   {isConsult && !isConsultWithCard && (
-                    <p className="text-xs text-[#DED3BE] mb-5">
+                    <p className="text-xs text-[#F5E7C8] mb-5">
                       For brand-new students: meet with Founder Alize Rozsnyai, or an Associate Voice Teacher of your
                       choosing to discuss new lessons. No card on file is required. Cancellations or reschedules of the
                       consultation require 24-hour advance notice.
@@ -1267,7 +1267,7 @@ export function BookingFlow({
                   )}
 
                   {isConsultWithCard && (
-                    <p className="text-xs text-[#DED3BE] mb-5">
+                    <p className="text-xs text-[#F5E7C8] mb-5">
                       Your 15-minute consultation with Founder Alize is complimentary ($0.00 to attend). A valid card
                       on file in Helcim is mandatory; a $5.00 cancellation fee is charged only for no-shows or
                       cancellations with less than 24 hours&rsquo; notice.
@@ -1275,7 +1275,7 @@ export function BookingFlow({
                   )}
 
                   {effectiveBookingType === 'pack_5' && !isUsingCredit && (
-                    <p className="text-xs text-[#DED3BE] mb-5">
+                    <p className="text-xs text-[#F5E7C8] mb-5">
                       Pay upfront for all 5 flexible {effectiveFormat} lessons at your recurring discounted rate ($
                       {discountedUnitRate}/lesson = ${totalPackPrice} total). Booked slots appear immediately on your
                       calendar and any remaining unscheduled lessons are saved as Portal Credits.
@@ -1283,22 +1283,22 @@ export function BookingFlow({
                   )}
 
                   {effectiveBookingType === 'recurring_weekly' && (
-                    <p className="text-xs text-[#DED3BE] mb-5">
+                    <p className="text-xs text-[#F5E7C8] mb-5">
                       Register your student profile with your name, address, phone, and email, then verify your card
                       in Helcim. You can log in to cancel or reschedule free more than 24 hours before class.
                     </p>
                   )}
 
                   {checkoutState.mode === 'helcim_preview' && checkoutState.checkoutToken ? (
-                    <div className="border border-white/15 bg-[#09090B] p-6 space-y-4">
+                    <div className="border border-white/15 bg-[#06080D] p-6 space-y-4">
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2 text-sm font-bold text-white">
-                          <CreditCard className="w-4 h-4 text-[#97ECFA]" />
+                          <CreditCard className="w-4 h-4 text-[#E8B954]" />
                           {checkoutState.requiresCardOnFile
                             ? 'Helcim Card Vault Verification (Preview Sandbox)'
                             : 'Helcim Payment Checkout (Preview Sandbox)'}
                         </div>
-                        <span className="font-mono text-base font-bold text-[#97ECFA] tabular-nums">
+                        <span className="font-mono text-base font-bold text-[#E8B954] tabular-nums">
                           {isConsultWithCard
                             ? '$0.00 today · $5.00 no-show fee'
                             : checkoutState.bookingType === 'recurring_weekly'
@@ -1307,7 +1307,7 @@ export function BookingFlow({
                         </span>
                       </div>
 
-                      <p className="text-xs text-[#A1A1AA] leading-relaxed">
+                      <p className="text-xs text-[#B3A996] leading-relaxed">
                         {isConsultWithCard
                           ? 'In live mode (HELCIM_API_TOKEN set), HelcimPay.js tokenizes your card via paymentType "verify" with $0 immediate charge. Only no-shows or cancellations with less than 24 hours’ notice incur the $5.00 fee.'
                           : checkoutState.bookingType === 'recurring_weekly'
@@ -1316,23 +1316,23 @@ export function BookingFlow({
                       </p>
 
                       {checkoutState.requiresCardOnFile && (
-                        <div className="border border-white/15 bg-[#121216] p-4 grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
+                        <div className="border border-white/15 bg-[#0E121A] p-4 grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
                           <div className="sm:col-span-2">
-                            <label className="block text-[#D4D4D8] mb-1">Name on Card</label>
+                            <label className="block text-[#DCD3C2] mb-1">Name on Card</label>
                             <input
                               value={cardholderName}
                               onChange={(e) => setCardholderName(e.target.value)}
-                              className="w-full border border-white/20 bg-[#09090B] px-2.5 py-1.5 text-white"
+                              className="w-full border border-white/20 bg-[#06080D] px-2.5 py-1.5 text-white"
                             />
                           </div>
                           <div>
-                            <label className="block text-[#D4D4D8] mb-1">Card Brand</label>
+                            <label className="block text-[#DCD3C2] mb-1">Card Brand</label>
                             <select
                               value={cardBrand}
                               onChange={(e) =>
                                 setCardBrand(e.target.value as 'Visa' | 'Mastercard' | 'Amex' | 'Discover')
                               }
-                              className="w-full border border-white/20 bg-[#09090B] px-2.5 py-1.5 text-white"
+                              className="w-full border border-white/20 bg-[#06080D] px-2.5 py-1.5 text-white"
                             >
                               <option value="Visa">Visa</option>
                               <option value="Mastercard">Mastercard</option>
@@ -1341,34 +1341,34 @@ export function BookingFlow({
                             </select>
                           </div>
                           <div>
-                            <label className="block text-[#D4D4D8] mb-1">Last 4 Digits</label>
+                            <label className="block text-[#DCD3C2] mb-1">Last 4 Digits</label>
                             <input
                               maxLength={4}
                               value={cardLast4}
                               onChange={(e) => setCardLast4(e.target.value.replace(/\D/g, '').slice(0, 4))}
-                              className="w-full border border-white/20 bg-[#09090B] px-2.5 py-1.5 font-mono text-white"
+                              className="w-full border border-white/20 bg-[#06080D] px-2.5 py-1.5 font-mono text-white"
                             />
                           </div>
                           <div>
-                            <label className="block text-[#D4D4D8] mb-1">Exp Month</label>
+                            <label className="block text-[#DCD3C2] mb-1">Exp Month</label>
                             <input
                               maxLength={2}
                               value={cardExpMonth}
                               onChange={(e) => setCardExpMonth(e.target.value.replace(/\D/g, '').slice(0, 2))}
-                              className="w-full border border-white/20 bg-[#09090B] px-2.5 py-1.5 font-mono text-white"
+                              className="w-full border border-white/20 bg-[#06080D] px-2.5 py-1.5 font-mono text-white"
                             />
                           </div>
                           <div>
-                            <label className="block text-[#D4D4D8] mb-1">Exp Year</label>
+                            <label className="block text-[#DCD3C2] mb-1">Exp Year</label>
                             <input
                               maxLength={4}
                               value={cardExpYear}
                               onChange={(e) => setCardExpYear(e.target.value.replace(/\D/g, '').slice(0, 4))}
-                              className="w-full border border-white/20 bg-[#09090B] px-2.5 py-1.5 font-mono text-white"
+                              className="w-full border border-white/20 bg-[#06080D] px-2.5 py-1.5 font-mono text-white"
                             />
                           </div>
                           {street && (
-                            <div className="sm:col-span-2 flex items-end text-[11px] text-[#A1A1AA]">
+                            <div className="sm:col-span-2 flex items-end text-[11px] text-[#B3A996]">
                               Billing Address verified: {street}, {city}, {stateCode} {postalCode}
                             </div>
                           )}
@@ -1403,7 +1403,7 @@ export function BookingFlow({
                               .catch((err) => setError(err instanceof Error ? err.message : 'Confirmation failed.'))
                               .finally(() => setProcessing(false));
                           }}
-                          className="bg-[#97ECFA] px-5 py-2.5 text-sm font-extrabold text-[#09090B] hover:bg-[#75E2F5] cursor-pointer"
+                          className="bg-[#E8B954] px-5 py-2.5 text-sm font-extrabold text-[#06080D] hover:bg-[#F7D986] cursor-pointer"
                         >
                           {processing
                             ? 'Processing...'
@@ -1416,7 +1416,7 @@ export function BookingFlow({
                         <button
                           type="button"
                           onClick={() => setCheckoutState({})}
-                          className="border border-white/20 px-4 py-2.5 text-sm text-[#D4D4D8] cursor-pointer"
+                          className="border border-white/20 px-4 py-2.5 text-sm text-[#DCD3C2] cursor-pointer"
                         >
                           Edit Details
                         </button>
@@ -1425,15 +1425,15 @@ export function BookingFlow({
                   ) : (
                     <div className="space-y-4">
                       {!user && (
-                        <div className="border border-white/15 bg-[#09090B] p-4 space-y-3 text-xs">
+                        <div className="border border-white/15 bg-[#06080D] p-4 space-y-3 text-xs">
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="text-[#D4D4D8]">
+                            <span className="text-[#DCD3C2]">
                               Already have a Vocal Mastery client account? Sign in right here without losing your slot.
                             </span>
                             <button
                               type="button"
                               onClick={() => setShowInlineLogin((v) => !v)}
-                              className="border border-[#97ECFA] px-3 py-1 font-bold text-[#97ECFA] hover:bg-[#97ECFA]/15 cursor-pointer"
+                              className="border border-[#E8B954] px-3 py-1 font-bold text-[#E8B954] hover:bg-[#E8B954]/15 cursor-pointer"
                             >
                               {showInlineLogin ? 'Register New Account Instead' : 'Sign In Existing Client'}
                             </button>
@@ -1446,7 +1446,7 @@ export function BookingFlow({
                                 value={inlineLoginEmail}
                                 onChange={(e) => setInlineLoginEmail(e.target.value)}
                                 placeholder="Account Email"
-                                className="border border-white/20 bg-[#121216] px-2.5 py-1.5 text-white"
+                                className="border border-white/20 bg-[#0E121A] px-2.5 py-1.5 text-white"
                               />
                               <input
                                 required
@@ -1454,12 +1454,12 @@ export function BookingFlow({
                                 value={inlineLoginPassword}
                                 onChange={(e) => setInlineLoginPassword(e.target.value)}
                                 placeholder="Password"
-                                className="border border-white/20 bg-[#121216] px-2.5 py-1.5 text-white"
+                                className="border border-white/20 bg-[#0E121A] px-2.5 py-1.5 text-white"
                               />
                               <button
                                 type="submit"
                                 disabled={inlineLoginBusy}
-                                className="bg-[#97ECFA] text-[#09090B] font-extrabold py-1.5 cursor-pointer"
+                                className="bg-[#E8B954] text-[#06080D] font-extrabold py-1.5 cursor-pointer"
                               >
                                 {inlineLoginBusy ? 'Signing In...' : 'Sign In & Prefill'}
                               </button>
@@ -1471,19 +1471,19 @@ export function BookingFlow({
                       <form onSubmit={handleInitializePayment} className="space-y-4 text-sm">
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                           <div>
-                            <label className="block text-xs font-medium text-[#D4D4D8] mb-1">
+                            <label className="block text-xs font-medium text-[#DCD3C2] mb-1">
                               Student Full Name *
                             </label>
                             <input
                               required
                               value={studentName}
                               onChange={(e) => setStudentName(e.target.value)}
-                              className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-white focus:border-[#97ECFA] focus:outline-none"
+                              className="w-full border border-white/20 bg-[#06080D] px-3 py-2 text-white focus:border-[#E8B954] focus:outline-none"
                               placeholder="Maya Reynolds"
                             />
                           </div>
                           <div>
-                            <label className="block text-xs font-medium text-[#D4D4D8] mb-1">
+                            <label className="block text-xs font-medium text-[#DCD3C2] mb-1">
                               Student Email *
                             </label>
                             <input
@@ -1491,7 +1491,7 @@ export function BookingFlow({
                               type="email"
                               value={studentEmail}
                               onChange={(e) => setStudentEmail(e.target.value)}
-                              className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-white focus:border-[#97ECFA] focus:outline-none"
+                              className="w-full border border-white/20 bg-[#06080D] px-3 py-2 text-white focus:border-[#E8B954] focus:outline-none"
                               placeholder="maya@example.com"
                             />
                           </div>
@@ -1499,21 +1499,21 @@ export function BookingFlow({
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                           <div>
-                            <label className="block text-xs font-medium text-[#D4D4D8] mb-1">
+                            <label className="block text-xs font-medium text-[#DCD3C2] mb-1">
                               Cell Phone * (for 1h SMS reminders)
                             </label>
                             <input
                               required
                               value={studentPhone}
                               onChange={(e) => setStudentPhone(e.target.value)}
-                              className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-white focus:border-[#97ECFA] focus:outline-none"
+                              className="w-full border border-white/20 bg-[#06080D] px-3 py-2 text-white focus:border-[#E8B954] focus:outline-none"
                               placeholder="(215) 555-0144"
                             />
                           </div>
 
                           {!user && (
                             <div>
-                              <label className="block text-xs font-medium text-[#D4D4D8] mb-1">
+                              <label className="block text-xs font-medium text-[#DCD3C2] mb-1">
                                 Create Client Portal Password {(effectiveBookingType === 'recurring_weekly' || (effectiveBookingType === 'pack_5' && !isUsingCredit)) ? '*' : '(Recommended)'}
                               </label>
                               <input
@@ -1522,77 +1522,77 @@ export function BookingFlow({
                                 minLength={6}
                                 value={accountPassword}
                                 onChange={(e) => setAccountPassword(e.target.value)}
-                                className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-white focus:border-[#97ECFA] focus:outline-none"
+                                className="w-full border border-white/20 bg-[#06080D] px-3 py-2 text-white focus:border-[#E8B954] focus:outline-none"
                                 placeholder="Min 6 chars (reschedules, notes & portal)"
                               />
                             </div>
                           )}
                         </div>
 
-                        <div className="border border-white/15 bg-[#09090B] p-4 space-y-3">
-                          <p className="text-xs font-bold text-[#97ECFA] flex items-center gap-1.5">
+                        <div className="border border-white/15 bg-[#06080D] p-4 space-y-3">
+                          <p className="text-xs font-bold text-[#E8B954] flex items-center gap-1.5">
                             <UserCheck className="w-3.5 h-3.5" />
                             Billing &amp; Registration Street Address *
                           </p>
                           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                             <div className="sm:col-span-2">
-                              <label className="block text-xs text-[#D4D4D8] mb-1">Street Address *</label>
+                              <label className="block text-xs text-[#DCD3C2] mb-1">Street Address *</label>
                               <input
                                 required
                                 value={street}
                                 onChange={(e) => setStreet(e.target.value)}
-                                className="w-full border border-white/20 bg-[#121216] px-3 py-2 text-white focus:border-[#97ECFA] focus:outline-none"
+                                className="w-full border border-white/20 bg-[#0E121A] px-3 py-2 text-white focus:border-[#E8B954] focus:outline-none"
                                 placeholder="612 S. Conestoga St."
                               />
                             </div>
                             <div>
-                              <label className="block text-xs text-[#D4D4D8] mb-1">Apt / Unit</label>
+                              <label className="block text-xs text-[#DCD3C2] mb-1">Apt / Unit</label>
                               <input
                                 value={unit}
                                 onChange={(e) => setUnit(e.target.value)}
-                                className="w-full border border-white/20 bg-[#121216] px-3 py-2 text-white focus:border-[#97ECFA] focus:outline-none"
+                                className="w-full border border-white/20 bg-[#0E121A] px-3 py-2 text-white focus:border-[#E8B954] focus:outline-none"
                                 placeholder="Apt 2B"
                               />
                             </div>
                           </div>
                           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                             <div>
-                              <label className="block text-xs text-[#D4D4D8] mb-1">City *</label>
+                              <label className="block text-xs text-[#DCD3C2] mb-1">City *</label>
                               <input
                                 required
                                 value={city}
                                 onChange={(e) => setCity(e.target.value)}
-                                className="w-full border border-white/20 bg-[#121216] px-3 py-2 text-white focus:border-[#97ECFA] focus:outline-none"
+                                className="w-full border border-white/20 bg-[#0E121A] px-3 py-2 text-white focus:border-[#E8B954] focus:outline-none"
                                 placeholder="Philadelphia"
                               />
                             </div>
                             <div>
-                              <label className="block text-xs text-[#D4D4D8] mb-1">State *</label>
+                              <label className="block text-xs text-[#DCD3C2] mb-1">State *</label>
                               <input
                                 required
                                 value={stateCode}
                                 onChange={(e) => setStateCode(e.target.value)}
-                                className="w-full border border-white/20 bg-[#121216] px-3 py-2 text-white focus:border-[#97ECFA] focus:outline-none"
+                                className="w-full border border-white/20 bg-[#0E121A] px-3 py-2 text-white focus:border-[#E8B954] focus:outline-none"
                                 placeholder="PA"
                               />
                             </div>
                             <div>
-                              <label className="block text-xs text-[#D4D4D8] mb-1">Postal Code *</label>
+                              <label className="block text-xs text-[#DCD3C2] mb-1">Postal Code *</label>
                               <input
                                 required
                                 value={postalCode}
                                 onChange={(e) => setPostalCode(e.target.value)}
-                                className="w-full border border-white/20 bg-[#121216] px-3 py-2 font-mono text-white focus:border-[#97ECFA] focus:outline-none"
+                                className="w-full border border-white/20 bg-[#0E121A] px-3 py-2 font-mono text-white focus:border-[#E8B954] focus:outline-none"
                                 placeholder="19143"
                               />
                             </div>
                             <div>
-                              <label className="block text-xs text-[#D4D4D8] mb-1">Country *</label>
+                              <label className="block text-xs text-[#DCD3C2] mb-1">Country *</label>
                               <input
                                 required
                                 value={country}
                                 onChange={(e) => setCountry(e.target.value)}
-                                className="w-full border border-white/20 bg-[#121216] px-3 py-2 text-white focus:border-[#97ECFA] focus:outline-none"
+                                className="w-full border border-white/20 bg-[#0E121A] px-3 py-2 text-white focus:border-[#E8B954] focus:outline-none"
                                 placeholder="United States"
                               />
                             </div>
@@ -1600,30 +1600,30 @@ export function BookingFlow({
                         </div>
 
                         <div>
-                          <label className="block text-xs font-medium text-[#D4D4D8] mb-1">
+                          <label className="block text-xs font-medium text-[#DCD3C2] mb-1">
                             Vocal Goals / Repertoire Notes
                           </label>
                           <textarea
                             rows={2}
                             value={notes}
                             onChange={(e) => setNotes(e.target.value)}
-                            className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-white focus:border-[#97ECFA] focus:outline-none"
+                            className="w-full border border-white/20 bg-[#06080D] px-3 py-2 text-white focus:border-[#E8B954] focus:outline-none"
                             placeholder="Tell your teacher what genres (classical, opera, pop, rock, musical theatre) or goals you are working on..."
                           />
                         </div>
 
                         {/* Promo Code Box (paid bookings only) */}
                         {!isConsult && !isUsingCredit && !requiresCardVerify && totalDueNow > 0 && (
-                          <div className="border border-white/15 bg-[#09090B] p-4 space-y-2.5 text-xs">
+                          <div className="border border-white/15 bg-[#06080D] p-4 space-y-2.5 text-xs">
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                              <label htmlFor="promo-code-input" className="font-bold text-[#97ECFA]">
+                              <label htmlFor="promo-code-input" className="font-bold text-[#E8B954]">
                                 Promo Code
                               </label>
                               <span
                                 className={`font-mono text-[10px] font-bold px-2 py-0.5 border ${
                                   helcimConfigured
                                     ? 'border-[#4ADE80]/60 text-[#4ADE80] bg-[#14532D]/30'
-                                    : 'border-[#DED3BE]/50 text-[#DED3BE] bg-[#27272A]/60'
+                                    : 'border-[#F5E7C8]/50 text-[#F5E7C8] bg-[#232A38]/60'
                                 }`}
                               >
                                 {helcimConfigured
@@ -1641,13 +1641,13 @@ export function BookingFlow({
                                   if (promoError) setPromoError('');
                                 }}
                                 placeholder="Enter promo code (e.g., HELCIMTEST)"
-                                className="flex-1 border border-white/20 bg-[#121216] px-3 py-2 font-mono uppercase text-white focus:border-[#97ECFA] focus:outline-none"
+                                className="flex-1 border border-white/20 bg-[#0E121A] px-3 py-2 font-mono uppercase text-white focus:border-[#E8B954] focus:outline-none"
                               />
                               <button
                                 type="button"
                                 disabled={promoLoading}
                                 onClick={() => void handleApplyPromoCode()}
-                                className="border border-[#97ECFA] bg-[#97ECFA]/15 px-4 py-2 font-bold text-[#97ECFA] hover:bg-[#97ECFA]/25 disabled:opacity-50 cursor-pointer shrink-0"
+                                className="border border-[#E8B954] bg-[#E8B954]/15 px-4 py-2 font-bold text-[#E8B954] hover:bg-[#E8B954]/25 disabled:opacity-50 cursor-pointer shrink-0"
                               >
                                 {promoLoading ? 'Checking...' : 'Apply'}
                               </button>
@@ -1660,7 +1660,7 @@ export function BookingFlow({
                                     setPromoError('');
                                     setCheckoutState({});
                                   }}
-                                  className="border border-white/20 px-3 py-2 text-[#A1A1AA] hover:text-white cursor-pointer"
+                                  className="border border-white/20 px-3 py-2 text-[#B3A996] hover:text-white cursor-pointer"
                                 >
                                   Remove
                                 </button>
@@ -1668,7 +1668,7 @@ export function BookingFlow({
                             </div>
                             {promoError && <p className="text-[#FCA5A5]">{promoError}</p>}
                             {appliedPromo && (
-                              <div className="border border-[#4ADE80]/40 bg-[#14532D]/20 p-2.5 space-y-1 text-[#D4D4D8]">
+                              <div className="border border-[#4ADE80]/40 bg-[#14532D]/20 p-2.5 space-y-1 text-[#DCD3C2]">
                                 <p className="font-bold text-[#4ADE80]">{appliedPromo.message}</p>
                                 <p className="font-mono text-[11px]">
                                   Original: ${appliedPromo.originalAmountUsd.toFixed(2)} · Discount: −$
@@ -1680,8 +1680,8 @@ export function BookingFlow({
                           </div>
                         )}
 
-                        <div className="border border-white/15 bg-[#09090B] p-4 flex items-start gap-3 text-xs text-[#D4D4D8]">
-                          <ShieldCheck className="w-4 h-4 text-[#97ECFA] shrink-0 mt-0.5" />
+                        <div className="border border-white/15 bg-[#06080D] p-4 flex items-start gap-3 text-xs text-[#DCD3C2]">
+                          <ShieldCheck className="w-4 h-4 text-[#E8B954] shrink-0 mt-0.5" />
                           <div className="space-y-2">
                             <p className="font-bold text-white">
                               {isAsyncCourse
@@ -1698,7 +1698,7 @@ export function BookingFlow({
                                 ? `5-Lesson Upfront Helcim Pre-Payment ($${discountedUnitRate}/lesson × 5 = $${effectiveFinalDue.toFixed(2)})`
                                 : 'Secured by Helcim Credit Card Pre-Payment'}
                             </p>
-                            <p className="text-[#A1A1AA] leading-relaxed">
+                            <p className="text-[#B3A996] leading-relaxed">
                               {isAsyncCourse
                                 ? 'Your video link (up to 10 minutes) is sent directly to Alize for thorough part-by-part coaching feedback within 48 hours.'
                                 : isUsingCredit
@@ -1742,14 +1742,14 @@ export function BookingFlow({
                           <button
                             type="button"
                             onClick={() => setStep(isAsyncCourse ? 1 : 3)}
-                            className="border border-white/20 px-4 py-2.5 text-sm text-[#D4D4D8] cursor-pointer"
+                            className="border border-white/20 px-4 py-2.5 text-sm text-[#DCD3C2] cursor-pointer"
                           >
                             Back
                           </button>
                           <button
                             type="submit"
                             disabled={processing}
-                            className="bg-[#97ECFA] px-6 py-2.5 text-sm font-extrabold text-[#09090B] hover:bg-[#75E2F5] disabled:opacity-50 cursor-pointer"
+                            className="bg-[#E8B954] px-6 py-2.5 text-sm font-extrabold text-[#06080D] hover:bg-[#F7D986] disabled:opacity-50 cursor-pointer"
                           >
                             {processing
                               ? isConsult && !isConsultWithCard
@@ -1789,46 +1789,46 @@ export function BookingFlow({
                     </h2>
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2 border border-white/15 bg-[#09090B] px-4 py-3 text-xs font-mono">
-                    <span className="text-[#97ECFA] font-bold">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border border-white/15 bg-[#06080D] px-4 py-3 text-xs font-mono">
+                    <span className="text-[#E8B954] font-bold">
                       Confirmation #: {confirmedBooking.confirmationNumber || confirmedBooking.id}
                     </span>
-                    <span className="text-[#DED3BE]">
+                    <span className="text-[#F5E7C8]">
                       Timezone: {confirmedBooking.timeZone || 'America/New_York'}
                     </span>
                   </div>
 
                   {confirmedBooking.isAsyncVideoCourse ? (
-                    <div className="border border-[#97ECFA]/40 bg-[#09090B] p-4 space-y-2 text-sm text-[#D4D4D8]">
-                      <p className="font-bold text-[#97ECFA]">Asynchronous Vocal Studies Course Submitted!</p>
+                    <div className="border border-[#E8B954]/40 bg-[#06080D] p-4 space-y-2 text-sm text-[#DCD3C2]">
+                      <p className="font-bold text-[#E8B954]">Asynchronous Vocal Studies Course Submitted!</p>
                       <p>
                         Alize has received your video link (up to 10 minutes) and will send thorough part-by-part
                         feedback within <strong>48 hours</strong>.
                       </p>
                       {confirmedBooking.asyncVideoUrl && (
-                        <p className="text-xs font-mono break-all text-[#DED3BE]">
+                        <p className="text-xs font-mono break-all text-[#F5E7C8]">
                           Video: {confirmedBooking.asyncVideoUrl}
                         </p>
                       )}
                       {confirmedBooking.asyncDueBy && (
-                        <p className="text-xs font-mono text-[#A1A1AA]">
+                        <p className="text-xs font-mono text-[#B3A996]">
                           Feedback due by: {new Date(confirmedBooking.asyncDueBy).toLocaleString()}
                         </p>
                       )}
                     </div>
                   ) : (
-                    <p className="text-sm text-[#D4D4D8]">
+                    <p className="text-sm text-[#DCD3C2]">
                       Your <strong>{confirmedBooking.serviceName}</strong> with{' '}
                       <strong>{confirmedBooking.teacherName}</strong> ({confirmedBooking.format}) is confirmed for{' '}
-                      <span className="font-mono text-[#97ECFA]">{confirmedBooking.date}</span> at{' '}
-                      <span className="font-mono text-[#97ECFA]">{confirmedBooking.startTime}</span>. You&rsquo;ll
+                      <span className="font-mono text-[#E8B954]">{confirmedBooking.date}</span> at{' '}
+                      <span className="font-mono text-[#E8B954]">{confirmedBooking.startTime}</span>. You&rsquo;ll
                       receive an email reminder 48 hours prior and a cell phone text reminder 1 hour prior (and your
                       teacher receives your logged practice report 12 hours before class).
                     </p>
                   )}
 
                   {confirmedBooking.promoCode && (
-                    <div className="border border-[#4ADE80]/40 bg-[#14532D]/20 px-4 py-3 text-xs font-mono text-[#D4D4D8]">
+                    <div className="border border-[#4ADE80]/40 bg-[#14532D]/20 px-4 py-3 text-xs font-mono text-[#DCD3C2]">
                       Promo Receipt ({confirmedBooking.promoCode}): Original $
                       {(confirmedBooking.originalAmountUsd ?? confirmedBooking.amountUsd).toFixed(2)} · Discount −$
                       {(confirmedBooking.discountAmountUsd ?? 0).toFixed(2)} · Final Charged $
@@ -1840,24 +1840,24 @@ export function BookingFlow({
                   )}
 
                   {isConsult && !isConsultWithCard && (
-                    <div className="border border-[#97ECFA]/35 bg-[#09090B] p-4 text-xs text-[#DED3BE]">
-                      <strong className="text-[#97ECFA]">Complimentary Consultation Confirmed ($0.00):</strong> No card
+                    <div className="border border-[#E8B954]/35 bg-[#06080D] p-4 text-xs text-[#F5E7C8]">
+                      <strong className="text-[#E8B954]">Complimentary Consultation Confirmed ($0.00):</strong> No card
                       on file was required. Cancellations or reschedules of the consultation require 24-hour advance
                       notice.
                     </div>
                   )}
 
                   {isConsultWithCard && (
-                    <div className="border border-[#97ECFA]/35 bg-[#09090B] p-4 text-xs text-[#DED3BE]">
-                      <strong className="text-[#97ECFA]">Card Verified on File ($0.00 Charged):</strong> There is no
+                    <div className="border border-[#E8B954]/35 bg-[#06080D] p-4 text-xs text-[#F5E7C8]">
+                      <strong className="text-[#E8B954]">Card Verified on File ($0.00 Charged):</strong> There is no
                       charge to attend your consultation with Alize. A $5.00 fee applies only for a no-show or
                       cancellation with less than 24 hours&rsquo; notice.
                     </div>
                   )}
 
                   {confirmedCreditsGranted > 0 && (
-                    <div className="border border-[#97ECFA]/45 bg-[#09090B] p-4 text-xs text-[#DED3BE]">
-                      <strong className="text-[#97ECFA]">
+                    <div className="border border-[#E8B954]/45 bg-[#06080D] p-4 text-xs text-[#F5E7C8]">
+                      <strong className="text-[#E8B954]">
                         {confirmedCreditsGranted} Flexible Pack Credit(s) Saved:
                       </strong>{' '}
                       Log into your Student Portal anytime to schedule your remaining pre-paid lessons at $0.00.
@@ -1865,8 +1865,8 @@ export function BookingFlow({
                   )}
 
                   {confirmedList.length > 1 && (
-                    <div className="border border-white/15 bg-[#09090B] p-4 space-y-2 text-xs">
-                      <p className="font-bold text-[#97ECFA] uppercase tracking-wider">
+                    <div className="border border-white/15 bg-[#06080D] p-4 space-y-2 text-xs">
+                      <p className="font-bold text-[#E8B954] uppercase tracking-wider">
                         {confirmedBooking.bookingType === 'pack_5'
                           ? 'Booked 5-Pack Lesson Dates (Paid Upfront)'
                           : 'Reserved Weekly Dates & Exact 24h Card Billing'}
@@ -1877,7 +1877,7 @@ export function BookingFlow({
                             <span className="font-mono text-white">
                               {bk.date} · {bk.startTime}
                             </span>
-                            <span className="text-[#DED3BE]">
+                            <span className="text-[#F5E7C8]">
                               {bk.paymentStatus === 'paid'
                                 ? `$${bk.amountUsd} Paid Upfront`
                                 : bk.paymentStatus === 'charged_24h'
@@ -1891,7 +1891,7 @@ export function BookingFlow({
                   )}
 
                   {confirmedBooking.helcimTransactionId && (
-                    <p className="text-xs font-mono text-[#A1A1AA]">
+                    <p className="text-xs font-mono text-[#B3A996]">
                       Helcim Receipt Reference: {confirmedBooking.helcimTransactionId}
                     </p>
                   )}
@@ -1900,7 +1900,7 @@ export function BookingFlow({
                     <button
                       type="button"
                       onClick={() => onEnterStudioRoom(confirmedBooking.roomId)}
-                      className="bg-[#97ECFA] px-5 py-2.5 text-sm font-extrabold text-[#09090B] hover:bg-[#75E2F5] inline-flex items-center gap-2 cursor-pointer"
+                      className="bg-[#E8B954] px-5 py-2.5 text-sm font-extrabold text-[#06080D] hover:bg-[#F7D986] inline-flex items-center gap-2 cursor-pointer"
                     >
                       <Video className="w-4 h-4" />
                       Open Musician Video Room
@@ -1909,7 +1909,7 @@ export function BookingFlow({
                       <button
                         type="button"
                         onClick={onOpenStudentPortal}
-                        className="border border-[#97ECFA] px-5 py-2.5 text-sm font-bold text-[#97ECFA] hover:bg-[#97ECFA]/15 inline-flex items-center gap-2 cursor-pointer"
+                        className="border border-[#E8B954] px-5 py-2.5 text-sm font-bold text-[#E8B954] hover:bg-[#E8B954]/15 inline-flex items-center gap-2 cursor-pointer"
                       >
                         <Sparkles className="w-4 h-4" />
                         Open Student Portal (Manage Credits, Schedule &amp; Games)
@@ -1918,7 +1918,7 @@ export function BookingFlow({
                     <button
                       type="button"
                       onClick={() => downloadIcsInvite(confirmedBooking)}
-                      className="border border-[#DED3BE]/50 px-5 py-2.5 text-sm font-bold text-[#DED3BE] hover:border-[#97ECFA] hover:text-[#97ECFA] cursor-pointer"
+                      className="border border-[#F5E7C8]/50 px-5 py-2.5 text-sm font-bold text-[#F5E7C8] hover:border-[#E8B954] hover:text-[#E8B954] cursor-pointer"
                     >
                       Add to Calendar (.ics)
                     </button>
@@ -1928,17 +1928,17 @@ export function BookingFlow({
             </div>
 
             {/* Right Summary Sidebar */}
-            <aside className="lg:col-span-4 border-t lg:border-t-0 lg:border-l border-white/15 bg-[#09090B] p-6 sm:p-8 flex flex-col justify-between">
+            <aside className="lg:col-span-4 border-t lg:border-t-0 lg:border-l border-white/15 bg-[#06080D] p-6 sm:p-8 flex flex-col justify-between">
               <div>
-                <p className="text-xs font-bold text-[#97ECFA] mb-4">Booking Summary</p>
+                <p className="text-xs font-bold text-[#E8B954] mb-4">Booking Summary</p>
                 <div className="space-y-4 text-sm">
                   <div>
-                    <p className="text-xs text-[#A1A1AA]">Session</p>
+                    <p className="text-xs text-[#B3A996]">Session</p>
                     <p className="font-bold text-white">{selectedService?.name}</p>
                   </div>
                   <div>
-                    <p className="text-xs text-[#A1A1AA]">Booking Plan</p>
-                    <p className="font-bold text-[#DED3BE]">
+                    <p className="text-xs text-[#B3A996]">Booking Plan</p>
+                    <p className="font-bold text-[#F5E7C8]">
                       {isUsingCredit
                         ? 'Redeeming Prepaid 5-Pack Credit'
                         : isConsultWithCard
@@ -1953,19 +1953,19 @@ export function BookingFlow({
                     </p>
                   </div>
                   <div>
-                    <p className="text-xs text-[#A1A1AA]">Faculty</p>
+                    <p className="text-xs text-[#B3A996]">Faculty</p>
                     <p className="font-bold text-white">{selectedTeacher?.name}</p>
                   </div>
                   <div>
-                    <p className="text-xs text-[#A1A1AA]">Format</p>
-                    <p className="font-medium text-[#E4E4E7]">
+                    <p className="text-xs text-[#B3A996]">Format</p>
+                    <p className="font-medium text-[#EDE5D5]">
                       {effectiveFormat === 'in-person'
                         ? 'In-Person · 600 Block S. Conestoga St.'
                         : 'Online · Built-in Musician Video Studio'}
                     </p>
                   </div>
                   {selectedDate && (
-                    <div className="flex items-center gap-2 text-xs font-mono text-[#97ECFA]">
+                    <div className="flex items-center gap-2 text-xs font-mono text-[#E8B954]">
                       <Clock className="w-3.5 h-3.5" />
                       <span>
                         {selectedDate} {selectedTime ? `at ${selectedTime}` : ''}
@@ -1973,7 +1973,7 @@ export function BookingFlow({
                     </div>
                   )}
                   {effectiveBookingType === 'pack_5' && !isUsingCredit && extraSlots.length > 0 && (
-                    <div className="text-[11px] font-mono text-[#DED3BE] space-y-0.5">
+                    <div className="text-[11px] font-mono text-[#F5E7C8] space-y-0.5">
                       {extraSlots.map((ex, idx) => (
                         <p key={`${ex.date}-${ex.startTime}`}>
                           + Slot #{idx + 2}: {ex.date} at {ex.startTime}
@@ -1987,7 +1987,7 @@ export function BookingFlow({
               <div className="mt-8 pt-4 border-t border-white/15 space-y-1.5">
                 {appliedPromo && !isUsingCredit && !requiresCardVerify && (
                   <div className="text-xs font-mono space-y-1 pb-2 border-b border-white/10">
-                    <div className="flex justify-between text-[#A1A1AA]">
+                    <div className="flex justify-between text-[#B3A996]">
                       <span>Original Price</span>
                       <span>${appliedPromo.originalAmountUsd.toFixed(2)}</span>
                     </div>
@@ -1998,7 +1998,7 @@ export function BookingFlow({
                   </div>
                 )}
                 <div className="flex items-baseline justify-between">
-                  <span className="text-xs text-[#A1A1AA]">
+                  <span className="text-xs text-[#B3A996]">
                     {isUsingCredit
                       ? 'Due Today (Credit)'
                       : requiresCardVerify
@@ -2018,22 +2018,22 @@ export function BookingFlow({
                   </span>
                 </div>
                 {isConsult && !isConsultWithCard && (
-                  <p className="text-[11px] text-[#97ECFA] text-right font-mono">
+                  <p className="text-[11px] text-[#E8B954] text-right font-mono">
                     24h notice required to cancel/reschedule
                   </p>
                 )}
                 {isConsultWithCard && (
-                  <p className="text-[11px] text-[#97ECFA] text-right font-mono">
+                  <p className="text-[11px] text-[#E8B954] text-right font-mono">
                     $5 fee only if no-show or &lt;24h cancel
                   </p>
                 )}
                 {!isConsultWithCard && effectiveBookingType === 'recurring_weekly' && finalUnitRate > 0 && (
-                  <p className="text-[11px] text-[#97ECFA] text-right font-mono">
+                  <p className="text-[11px] text-[#E8B954] text-right font-mono">
                     ${finalUnitRate}.00/wk billed per 24h schedule
                   </p>
                 )}
                 {effectiveBookingType === 'pack_5' && !isUsingCredit && (
-                  <p className="text-[11px] text-[#97ECFA] text-right font-mono">
+                  <p className="text-[11px] text-[#E8B954] text-right font-mono">
                     Saves ${(singleUnitRate - discountedUnitRate) * 5}.00 across 5 lessons!
                   </p>
                 )}
