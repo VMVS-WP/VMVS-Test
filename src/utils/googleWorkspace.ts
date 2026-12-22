@@ -5,7 +5,7 @@ import { auth, syncSignedInUserToFirestore } from './firebase.ts';
 const CALENDAR_SYNC_SCOPES = [
   'https://www.googleapis.com/auth/calendar.events',
   'https://www.googleapis.com/auth/calendar.freebusy',
-  'https://www.googleapis.com/auth/calendar.readonly',
+  'https://www.googleapis.com/auth/calendar.calendarlist.readonly',
   'https://www.googleapis.com/auth/userinfo.email',
 ];
 
@@ -19,7 +19,7 @@ export const GOOGLE_CALENDAR_OAUTH_DIAGNOSTICS = {
     'userinfo.profile',
     'calendar.events',
     'calendar.freebusy',
-    'calendar.readonly',
+    'calendar.calendarlist.readonly',
   ],
 };
 

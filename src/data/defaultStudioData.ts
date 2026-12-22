@@ -42,7 +42,7 @@ export const DEFAULT_PUBLIC_TEACHERS: PublicTeacherFallback[] = [
     id: 'alize',
     name: 'Alize Francheska Rozsnyai',
     shortName: 'Alize R.',
-    title: 'Founder, Owner & Principal Voice Teacher · Rutgers University, Camden Faculty',
+    title: 'Founder and Lead Voice Teacher',
     credentials:
       'B.M. & M.M. Vocal Performance & Opera, The Curtis Institute of Music · Voice Faculty, Rutgers University, Camden · 14 Years Teaching Experience',
     specialties: [
@@ -53,7 +53,7 @@ export const DEFAULT_PUBLIC_TEACHERS: PublicTeacherFallback[] = [
       'Body Mapping, The Vocal Toolbox & 6-Language Diction',
     ],
     bio: 'Founder and Owner of Vocal Mastery Voice Studio (est. 2012) and Voice Faculty at Rutgers University, Camden, with 14 years of teaching experience and a B.M. and M.M. in Vocal Performance and Opera from The Curtis Institute of Music (whose motto is “Learn by doing!”). An award-winning American-Hungarian coloratura soprano, Alize accepts students ages 15 and up by audition only—teaching every singing style from classical and opera to pop, rock, and musical theatre, plus acting coaching, audition preparation, Body Mapping methodology, and foreign language diction.',
-    imageUrl: '/studio/alize.jpg',
+    imageUrl: '/assets/aistudio/Alize_Francheska_Rozsnyai_-_EA_Headshot__48d8d7f0.jpg',
     loginEmail: 'alizesoprano@gmail.com',
     calendarEmail: 'AlizeSoprano@gmail.com',
     phone: '(484) 474-0883',

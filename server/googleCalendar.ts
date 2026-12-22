@@ -35,14 +35,81 @@ export function hasServerGoogleOAuthConfig(): boolean {
   return Boolean(process.env.GOOGLE_OAUTH_CLIENT_ID && process.env.GOOGLE_OAUTH_CLIENT_SECRET);
 }
 
+// Minimum necessary scopes for Setmore-style two-way sync across independent teachers:
+// - calendar.freebusy: read busy/free windows without exposing private event titles/descriptions
+// - calendar.events: create, update, and remove studio-booked lessons on the teacher's chosen calendar
+// - calendar.calendarlist.readonly: list calendars in the teacher's account for dropdown selection
 export const GOOGLE_CALENDAR_REQUIRED_SCOPES = [
   'openid',
   'https://www.googleapis.com/auth/userinfo.email',
   'https://www.googleapis.com/auth/userinfo.profile',
   'https://www.googleapis.com/auth/calendar.events',
   'https://www.googleapis.com/auth/calendar.freebusy',
-  'https://www.googleapis.com/auth/calendar.readonly',
+  'https://www.googleapis.com/auth/calendar.calendarlist.readonly',
 ];
+
+const TOKEN_ENC_PREFIX = 'enc:v1:';
+let cachedDevEncryptionKey: Buffer | null = null;
+
+function getTokenEncryptionKey(): Buffer {
+  const raw =
+    process.env.GOOGLE_TOKEN_ENCRYPTION_KEY?.trim() ||
+    process.env.SESSION_SECRET?.trim() ||
+    '';
+  if (raw) {
+    return crypto.createHash('sha256').update(raw).digest();
+  }
+  if (!cachedDevEncryptionKey) {
+    cachedDevEncryptionKey = crypto.randomBytes(32);
+  }
+  return cachedDevEncryptionKey;
+}
+
+function encryptTokenValue(plaintext?: string): string | undefined {
+  if (!plaintext) return undefined;
+  if (plaintext.startsWith(TOKEN_ENC_PREFIX)) return plaintext;
+  const key = getTokenEncryptionKey();
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const encrypted = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
+  const authTag = cipher.getAuthTag();
+  return `${TOKEN_ENC_PREFIX}${iv.toString('base64')}:${authTag.toString('base64')}:${encrypted.toString('base64')}`;
+}
+
+function decryptTokenValue(stored?: string): string | undefined {
+  if (!stored) return undefined;
+  if (!stored.startsWith(TOKEN_ENC_PREFIX)) return stored;
+  try {
+    const parts = stored.slice(TOKEN_ENC_PREFIX.length).split(':');
+    if (parts.length !== 3) return undefined;
+    const iv = Buffer.from(parts[0], 'base64');
+    const authTag = Buffer.from(parts[1], 'base64');
+    const ciphertext = Buffer.from(parts[2], 'base64');
+    const key = getTokenEncryptionKey();
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+    decipher.setAuthTag(authTag);
+    return Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString('utf8');
+  } catch {
+    return undefined;
+  }
+}
+
+export async function revokeTeacherGoogleToken(teacherId: string): Promise<void> {
+  const db = loadDb();
+  const rec = db.googleOAuthTokens[teacherId];
+  if (!rec) return;
+  const tokenToRevoke = decryptTokenValue(rec.refreshToken) || decryptTokenValue(rec.accessToken);
+  if (!tokenToRevoke) return;
+  try {
+    await fetch('https://oauth2.googleapis.com/revoke', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ token: tokenToRevoke }),
+    });
+  } catch {
+    // Best-effort revocation; local token record is still deleted immediately after
+  }
+}
 
 async function readGoogleErrorMessage(res: Response, fallback: string): Promise<string> {
   try {
@@ -106,7 +173,7 @@ export function cacheTeacherClientAccessToken(teacherId: string, accessToken: st
   const prev = db.googleOAuthTokens[teacherId] || {};
   db.googleOAuthTokens[teacherId] = {
     ...prev,
-    accessToken: trimmed,
+    accessToken: encryptTokenValue(trimmed),
     expiresAt: Date.now() + 50 * 60 * 1000,
     email: email || prev.email,
   };
@@ -168,8 +235,8 @@ export async function exchangeGoogleAuthCodeForTeacher(params: {
   const db = loadDb();
   const prev = db.googleOAuthTokens[params.teacherId] || {};
   db.googleOAuthTokens[params.teacherId] = {
-    accessToken: tokenData.access_token,
-    refreshToken: tokenData.refresh_token || prev.refreshToken,
+    accessToken: encryptTokenValue(tokenData.access_token),
+    refreshToken: tokenData.refresh_token ? encryptTokenValue(tokenData.refresh_token) : prev.refreshToken,
     expiresAt: Date.now() + (tokenData.expires_in || 3500) * 1000,
     email: profile.email || prev.email,
   };
@@ -217,13 +284,15 @@ export async function getValidTeacherGoogleAccessToken(
   const tokenRec = db.googleOAuthTokens[teacherId];
   if (!tokenRec) return null;
 
-  if (tokenRec.accessToken && tokenRec.expiresAt && tokenRec.expiresAt > Date.now() + 60_000) {
-    return tokenRec.accessToken;
+  const decryptedAccess = decryptTokenValue(tokenRec.accessToken);
+  if (decryptedAccess && tokenRec.expiresAt && tokenRec.expiresAt > Date.now() + 60_000) {
+    return decryptedAccess;
   }
 
   const clientId = process.env.GOOGLE_OAUTH_CLIENT_ID;
   const clientSecret = process.env.GOOGLE_OAUTH_CLIENT_SECRET;
-  if (!tokenRec.refreshToken || !clientId || !clientSecret) {
+  const decryptedRefresh = decryptTokenValue(tokenRec.refreshToken);
+  if (!decryptedRefresh || !clientId || !clientSecret) {
     return null;
   }
 
@@ -234,7 +303,7 @@ export async function getValidTeacherGoogleAccessToken(
       body: new URLSearchParams({
         client_id: clientId,
         client_secret: clientSecret,
-        refresh_token: tokenRec.refreshToken,
+        refresh_token: decryptedRefresh,
         grant_type: 'refresh_token',
       }),
     });
@@ -246,12 +315,12 @@ export async function getValidTeacherGoogleAccessToken(
       const teacher = db.teachers.find((t) => t.id === teacherId);
       if (teacher?.googleCalendar) {
         teacher.googleCalendar.syncStatus = 'expired';
-        teacher.googleCalendar.lastError = 'Google refresh token expired or revoked. Reconnect Google Calendar.';
+        teacher.googleCalendar.lastError = 'Google refresh token expired or revoked. Reconnect My Google Calendar.';
         saveDb(db);
       }
       return null;
     }
-    tokenRec.accessToken = refreshData.access_token;
+    tokenRec.accessToken = encryptTokenValue(refreshData.access_token);
     tokenRec.expiresAt = Date.now() + (refreshData.expires_in || 3500) * 1000;
     saveDb(db);
     return refreshData.access_token;
@@ -492,7 +561,7 @@ function eventToBlockedSlot(ev: GoogleCalendarApiEvent, tz: string): BlockedTime
       date: ev.start.date,
       startTime: '00:00',
       endTime: '23:59',
-      reason: ev.summary || 'Google Calendar All-Day Event',
+      reason: 'Busy (Google Calendar)',
       source: 'google_calendar',
       googleEventId: ev.id,
     };
@@ -510,7 +579,7 @@ function eventToBlockedSlot(ev: GoogleCalendarApiEvent, tz: string): BlockedTime
     date: sParts.dateStr,
     startTime: sParts.timeStr,
     endTime: eParts.dateStr === sParts.dateStr ? eParts.timeStr : '23:59',
-    reason: ev.summary || 'Google Calendar Event',
+    reason: 'Busy (Google Calendar)',
     source: 'google_calendar',
     googleEventId: ev.id,
   };

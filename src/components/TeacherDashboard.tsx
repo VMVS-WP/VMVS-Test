@@ -1577,7 +1577,7 @@ export function TeacherDashboard({
                     onClick={() => void handleConnectGoogleOAuth(calendarEmail)}
                     className="bg-[#E8B954] px-4 py-2 font-extrabold text-[#06080D] hover:bg-[#F7D986] cursor-pointer"
                   >
-                    {gState?.connected || googleEmail ? 'Switch / Reconnect Google' : 'Connect Google Calendar'}
+                    {gState?.connected || googleEmail ? 'Reconnect My Google Calendar' : 'Connect My Google Calendar'}
                   </button>
                   <button
                     type="button"

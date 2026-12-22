@@ -51,6 +51,7 @@ import {
   GOOGLE_CALENDAR_REQUIRED_SCOPES,
   hasServerGoogleOAuthConfig,
   performTwoWayGoogleSync,
+  revokeTeacherGoogleToken,
   syncBookingMutationToGoogle,
 } from './server/googleCalendar.ts';
 import {
@@ -3281,8 +3282,8 @@ async function startServer() {
       isAdminUser(user) && typeof req.query.teacherId === 'string' && req.query.teacherId
         ? req.query.teacherId
         : user!.teacherId || 'alize';
-    const appBase = process.env.APP_URL || `${req.protocol}://${req.get('host')}`;
-    const redirectUri = `${appBase}/api/auth/google/callback`;
+    const backendBase = (process.env.PUBLIC_API_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
+    const redirectUri = `${backendBase}/api/auth/google/callback`;
     const stateNonce = crypto.randomBytes(16).toString('hex');
     googleOAuthPendingStates.set(`${targetId}:${stateNonce}`, {
       teacherId: targetId,
@@ -3293,6 +3294,7 @@ async function startServer() {
     res.json({
       serverOAuthConfigured: hasServerGoogleOAuthConfig(),
       authUrl,
+      serverRedirectUri: redirectUri,
       firebaseProjectId: 'gen-lang-client-0919892193',
       firebaseAuthDomain: 'gen-lang-client-0919892193.firebaseapp.com',
       redirectUri: 'https://gen-lang-client-0919892193.firebaseapp.com/__/auth/handler',
@@ -3329,15 +3331,23 @@ async function startServer() {
         redirectUri: pending.redirectUri,
       });
       await performTwoWayGoogleSync(pending.teacherId, result.accessToken, result.email);
-      res.type('html').send(`<!doctype html><html><body style="font-family:sans-serif;background:#09090b;color:#fafafa;padding:32px;text-align:center;">
+      const targetOrigin = (() => {
+        try {
+          return process.env.APP_URL ? new URL(process.env.APP_URL).origin : 'https://vocalmasteryvoicestudio.help';
+        } catch {
+          return 'https://vocalmasteryvoicestudio.help';
+        }
+      })();
+      const appReturnUrl = `${targetOrigin}/#teacher`;
+      res.type('html').send(`<!doctype html><html><body style="font-family:sans-serif;background:#06080D;color:#FBF6EC;padding:32px;text-align:center;">
         <h2>Google Calendar Connected</h2>
         <p>${escapeHtmlText(result.email || 'Calendar')} is now authorized for two-way synchronization.</p>
         <script>
           if (window.opener) {
-            window.opener.postMessage({ type: 'vmvs-google-cal-connected', teacherId: ${JSON.stringify(pending.teacherId)} }, '*');
+            window.opener.postMessage({ type: 'vmvs-google-cal-connected', teacherId: ${JSON.stringify(pending.teacherId)} }, ${JSON.stringify(targetOrigin)});
             window.close();
           } else {
-            window.location.href = '/#teacher';
+            window.location.href = ${JSON.stringify(appReturnUrl)};
           }
         </script>
       </body></html>`);
@@ -3494,7 +3504,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/teacher/google/disconnect', (req, res) => {
+  app.post('/api/teacher/google/disconnect', async (req, res) => {
     const user = getUserFromRequest(req);
     if (!isFacultyUser(user)) {
       res.status(403).json({ error: 'Teacher authorization required.' });
@@ -3508,9 +3518,12 @@ async function startServer() {
       res.status(404).json({ error: 'Teacher not found.' });
       return;
     }
-    delete db.googleOAuthTokens[teacher.id];
-    teacher.googleConnectedEmail = undefined;
-    teacher.googleCalendar = {
+    await revokeTeacherGoogleToken(teacher.id);
+    const freshDb = loadDb();
+    const freshTeacher = freshDb.teachers.find((t) => t.id === targetId) || teacher;
+    delete freshDb.googleOAuthTokens[freshTeacher.id];
+    freshTeacher.googleConnectedEmail = undefined;
+    freshTeacher.googleCalendar = {
       connected: false,
       email: '',
       calendarId: 'primary',
@@ -3519,9 +3532,9 @@ async function startServer() {
       syncStatus: 'not_connected',
       syncedEvents: [],
     };
-    teacher.blockedSlots = teacher.blockedSlots.filter((b) => b.source !== 'google_calendar');
-    saveDb(db);
-    res.json({ ok: true, teacher });
+    freshTeacher.blockedSlots = freshTeacher.blockedSlots.filter((b) => b.source !== 'google_calendar');
+    saveDb(freshDb);
+    res.json({ ok: true, teacher: freshTeacher });
   });
 
   // Legacy client-pushed Google Calendar busy-block sync endpoint (kept compatible)
