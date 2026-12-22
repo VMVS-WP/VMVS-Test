@@ -478,10 +478,10 @@ export function AuthModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
-      <div className="w-full max-w-lg bg-[#121216] border border-white/15 p-6 sm:p-8 max-h-[92vh] overflow-y-auto text-white">
+      <div className="w-full max-w-lg bg-[#0E121A] border border-white/15 p-6 sm:p-8 max-h-[92vh] overflow-y-auto text-white">
         <div className="flex items-start justify-between gap-4 mb-6">
           <div>
-            <p className="text-xs font-bold text-[#97ECFA]">Vocal Mastery Account</p>
+            <p className="text-xs font-bold text-[#E8B954]">Vocal Mastery Account</p>
             <h2 className="font-display text-2xl font-extrabold text-white">
               {portalType === 'teacher' ? 'Faculty & Master Admin Login' : 'Student Portal Login'}
             </h2>
@@ -489,7 +489,7 @@ export function AuthModal({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 text-[#A1A1AA] hover:text-white cursor-pointer"
+            className="p-1.5 text-[#B3A996] hover:text-white cursor-pointer"
             aria-label="Close login modal"
           >
             <X className="w-5 h-5" />
@@ -497,7 +497,7 @@ export function AuthModal({
         </div>
 
         {/* Portal Switcher */}
-        <div className="grid grid-cols-2 bg-[#09090B] border border-white/10 p-1 mb-5">
+        <div className="grid grid-cols-2 bg-[#06080D] border border-white/10 p-1 mb-5">
           <button
             type="button"
             onClick={() => {
@@ -505,7 +505,7 @@ export function AuthModal({
               setError('');
             }}
             className={`py-2 text-xs font-bold transition-colors cursor-pointer ${
-              portalType === 'student' ? 'bg-[#97ECFA] text-[#09090B]' : 'text-[#A1A1AA] hover:text-white'
+              portalType === 'student' ? 'bg-[#E8B954] text-[#06080D]' : 'text-[#B3A996] hover:text-white'
             }`}
           >
             Student / Client Portal
@@ -517,7 +517,7 @@ export function AuthModal({
               setError('');
             }}
             className={`py-2 text-xs font-bold transition-colors cursor-pointer ${
-              portalType === 'teacher' ? 'bg-[#97ECFA] text-[#09090B]' : 'text-[#A1A1AA] hover:text-white'
+              portalType === 'teacher' ? 'bg-[#E8B954] text-[#06080D]' : 'text-[#B3A996] hover:text-white'
             }`}
           >
             Faculty &amp; Studio Admin
@@ -525,20 +525,20 @@ export function AuthModal({
         </div>
 
         {!bootstrapStatus.masterAdminConfigured && portalType === 'teacher' && (
-          <div className="mb-4 border border-[#97ECFA] bg-[#97ECFA]/12 p-3 text-xs flex items-center justify-between gap-3">
+          <div className="mb-4 border border-[#E8B954] bg-[#E8B954]/12 p-3 text-xs flex items-center justify-between gap-3">
             <div>
-              <p className="font-bold text-[#97ECFA] flex items-center gap-1.5">
+              <p className="font-bold text-[#E8B954] flex items-center gap-1.5">
                 <ShieldCheck className="w-4 h-4" />
                 First-Run Master Administrator Setup Required
               </p>
-              <p className="text-[#D4D4D8] mt-0.5">
+              <p className="text-[#DCD3C2] mt-0.5">
                 Create the Master Owner password before opening Admin Console controls.
               </p>
             </div>
             <button
               type="button"
               onClick={() => setTeacherAction('bootstrap_admin')}
-              className="bg-[#97ECFA] text-[#09090B] px-3 py-1.5 font-extrabold shrink-0 cursor-pointer"
+              className="bg-[#E8B954] text-[#06080D] px-3 py-1.5 font-extrabold shrink-0 cursor-pointer"
             >
               Setup Admin
             </button>
@@ -551,7 +551,7 @@ export function AuthModal({
               type="button"
               onClick={handleGoogleSignIn}
               disabled={loading}
-              className="w-full border border-white/25 bg-white hover:bg-[#F4F4F5] px-4 py-2.5 flex items-center justify-center gap-3 text-sm font-bold text-[#18181B] transition-colors cursor-pointer mb-2"
+              className="w-full border border-white/25 bg-white hover:bg-[#F5EFE2] px-4 py-2.5 flex items-center justify-center gap-3 text-sm font-bold text-[#161B26] transition-colors cursor-pointer mb-2"
             >
               <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
                 <path
@@ -580,7 +580,7 @@ export function AuthModal({
 
             <div className="relative my-4 flex items-center">
               <div className="flex-grow border-t border-white/12" />
-              <span className="mx-3 text-xs text-[#A1A1AA]">or use studio credentials</span>
+              <span className="mx-3 text-xs text-[#B3A996]">or use studio credentials</span>
               <div className="flex-grow border-t border-white/12" />
             </div>
           </>
@@ -597,8 +597,8 @@ export function AuthModal({
               }}
               className={`pb-1 border-b-2 cursor-pointer ${
                 studentAction === 'login'
-                  ? 'border-[#97ECFA] text-white font-bold'
-                  : 'border-transparent text-[#A1A1AA]'
+                  ? 'border-[#E8B954] text-white font-bold'
+                  : 'border-transparent text-[#B3A996]'
               }`}
             >
               Existing Client
@@ -611,8 +611,8 @@ export function AuthModal({
               }}
               className={`pb-1 border-b-2 cursor-pointer ${
                 studentAction === 'register'
-                  ? 'border-[#97ECFA] text-white font-bold'
-                  : 'border-transparent text-[#A1A1AA]'
+                  ? 'border-[#E8B954] text-white font-bold'
+                  : 'border-transparent text-[#B3A996]'
               }`}
             >
               Create Client Account
@@ -626,8 +626,8 @@ export function AuthModal({
               }}
               className={`pb-1 border-b-2 cursor-pointer ${
                 studentAction === 'forgot'
-                  ? 'border-[#97ECFA] text-white font-bold'
-                  : 'border-transparent text-[#A1A1AA]'
+                  ? 'border-[#E8B954] text-white font-bold'
+                  : 'border-transparent text-[#B3A996]'
               }`}
             >
               Forgot Password
@@ -643,8 +643,8 @@ export function AuthModal({
               }}
               className={`pb-1 border-b-2 cursor-pointer ${
                 teacherAction === 'login'
-                  ? 'border-[#97ECFA] text-white font-bold'
-                  : 'border-transparent text-[#A1A1AA]'
+                  ? 'border-[#E8B954] text-white font-bold'
+                  : 'border-transparent text-[#B3A996]'
               }`}
             >
               Faculty Sign In
@@ -659,8 +659,8 @@ export function AuthModal({
               }}
               className={`pb-1 border-b-2 cursor-pointer inline-flex items-center gap-1 ${
                 teacherAction === 'register_teacher'
-                  ? 'border-[#97ECFA] text-white font-bold'
-                  : 'border-transparent text-[#A1A1AA]'
+                  ? 'border-[#E8B954] text-white font-bold'
+                  : 'border-transparent text-[#B3A996]'
               }`}
             >
               <UserPlus className="w-3.5 h-3.5" />
@@ -675,8 +675,8 @@ export function AuthModal({
                 }}
                 className={`pb-1 border-b-2 cursor-pointer ${
                   teacherAction === 'bootstrap_admin'
-                    ? 'border-[#97ECFA] text-white font-bold'
-                    : 'border-transparent text-[#A1A1AA]'
+                    ? 'border-[#E8B954] text-white font-bold'
+                    : 'border-transparent text-[#B3A996]'
                 }`}
               >
                 Master Admin Setup
@@ -691,8 +691,8 @@ export function AuthModal({
               }}
               className={`pb-1 border-b-2 cursor-pointer ${
                 teacherAction === 'forgot'
-                  ? 'border-[#97ECFA] text-white font-bold'
-                  : 'border-transparent text-[#A1A1AA]'
+                  ? 'border-[#E8B954] text-white font-bold'
+                  : 'border-transparent text-[#B3A996]'
               }`}
             >
               Forgot Password
@@ -710,21 +710,21 @@ export function AuthModal({
             {!resetCodeSent ? (
               <form onSubmit={handleRequestResetCode} className="space-y-4">
                 <div>
-                  <label className="block text-xs font-medium text-[#D4D4D8] mb-1">Account Email Address</label>
+                  <label className="block text-xs font-medium text-[#DCD3C2] mb-1">Account Email Address</label>
                   <input
                     required
                     type="email"
                     value={resetEmail}
                     onChange={(e) => setResetEmail(e.target.value)}
-                    className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-white"
+                    className="w-full border border-white/20 bg-[#06080D] px-3 py-2 text-white"
                     placeholder="you@example.com"
                   />
                 </div>
-                {error && <p className="text-xs text-[#FCA5A5] bg-[#7F1D1D]/30 border border-[#97ECFA]/40 p-2.5">{error}</p>}
+                {error && <p className="text-xs text-[#FCA5A5] bg-[#7F1D1D]/30 border border-[#E8B954]/40 p-2.5">{error}</p>}
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full bg-[#97ECFA] py-2.5 font-extrabold text-[#09090B] cursor-pointer"
+                  className="w-full bg-[#E8B954] py-2.5 font-extrabold text-[#06080D] cursor-pointer"
                 >
                   {loading ? 'Sending Reset Email...' : 'Send Password Reset'}
                 </button>
@@ -732,8 +732,8 @@ export function AuthModal({
             ) : (
               <form onSubmit={handleConfirmResetPassword} className="space-y-4">
                 {resetToken ? (
-                  <div className="border border-[#97ECFA]/40 bg-[#97ECFA]/10 p-3 text-xs text-[#E4E4E7]">
-                    <p className="font-bold text-[#97ECFA]">Secure Email Link Verified</p>
+                  <div className="border border-[#E8B954]/40 bg-[#E8B954]/10 p-3 text-xs text-[#EDE5D5]">
+                    <p className="font-bold text-[#E8B954]">Secure Email Link Verified</p>
                     <p className="mt-1">Choose a new password for <strong>{resetEmail}</strong>.</p>
                   </div>
                 ) : (
@@ -759,7 +759,7 @@ export function AuthModal({
                                 // Ignore malformed preview URL
                               }
                             }}
-                            className="inline-block bg-[#97ECFA] px-3 py-1 text-[11px] font-extrabold text-[#09090B] cursor-pointer"
+                            className="inline-block bg-[#E8B954] px-3 py-1 text-[11px] font-extrabold text-[#06080D] cursor-pointer"
                           >
                             Open Dev Preview Reset Link
                           </button>
@@ -767,36 +767,36 @@ export function AuthModal({
                       </div>
                     )}
                     <div>
-                      <label className="block text-xs font-medium text-[#D4D4D8] mb-1">
+                      <label className="block text-xs font-medium text-[#DCD3C2] mb-1">
                         6-Digit Verification Code (or click the link in your email)
                       </label>
                       <input
                         required
                         value={resetCode}
                         onChange={(e) => setResetCode(e.target.value)}
-                        className="w-full border border-white/20 bg-[#09090B] px-3 py-2 font-mono text-white"
+                        className="w-full border border-white/20 bg-[#06080D] px-3 py-2 font-mono text-white"
                         placeholder="123456"
                       />
                     </div>
                   </>
                 )}
                 <div>
-                  <label className="block text-xs font-medium text-[#D4D4D8] mb-1">New Password (6+ chars)</label>
+                  <label className="block text-xs font-medium text-[#DCD3C2] mb-1">New Password (6+ chars)</label>
                   <input
                     required
                     type="password"
                     minLength={6}
                     value={resetNewPassword}
                     onChange={(e) => setResetNewPassword(e.target.value)}
-                    className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-white"
+                    className="w-full border border-white/20 bg-[#06080D] px-3 py-2 text-white"
                     placeholder="Choose a new password"
                   />
                 </div>
-                {error && <p className="text-xs text-[#FCA5A5] bg-[#7F1D1D]/30 border border-[#97ECFA]/40 p-2.5">{error}</p>}
+                {error && <p className="text-xs text-[#FCA5A5] bg-[#7F1D1D]/30 border border-[#E8B954]/40 p-2.5">{error}</p>}
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full bg-[#97ECFA] py-2.5 font-extrabold text-[#09090B] cursor-pointer"
+                  className="w-full bg-[#E8B954] py-2.5 font-extrabold text-[#06080D] cursor-pointer"
                 >
                   {loading ? 'Updating Password...' : 'Save New Password & Sign In'}
                 </button>
@@ -807,7 +807,7 @@ export function AuthModal({
           <form onSubmit={handleSubmit} className="space-y-4 text-sm">
             {portalType === 'teacher' && teacherAction === 'login' && (
               <div>
-                <label className="block text-xs font-medium text-[#D4D4D8] mb-1">Faculty Profile</label>
+                <label className="block text-xs font-medium text-[#DCD3C2] mb-1">Faculty Profile</label>
                 <select
                   value={selectedTeacherId}
                   onChange={(e) => {
@@ -815,7 +815,7 @@ export function AuthModal({
                     setClaimMode(false);
                     setError('');
                   }}
-                  className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-white focus:border-[#97ECFA] focus:outline-none"
+                  className="w-full border border-white/20 bg-[#06080D] px-3 py-2 text-white focus:border-[#E8B954] focus:outline-none"
                 >
                   {teacherOptions.map((t) => (
                     <option key={t.id} value={t.id}>
@@ -830,22 +830,22 @@ export function AuthModal({
               (portalType === 'teacher' && (teacherAction === 'register_teacher' || teacherAction === 'bootstrap_admin'))) && (
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-[#D4D4D8] mb-1">First Name *</label>
+                  <label className="block text-xs font-medium text-[#DCD3C2] mb-1">First Name *</label>
                   <input
                     required
                     value={firstName}
                     onChange={(e) => setFirstName(e.target.value)}
-                    className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-white"
+                    className="w-full border border-white/20 bg-[#06080D] px-3 py-2 text-white"
                     placeholder="Maya"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-[#D4D4D8] mb-1">Last Name *</label>
+                  <label className="block text-xs font-medium text-[#DCD3C2] mb-1">Last Name *</label>
                   <input
                     required
                     value={lastName}
                     onChange={(e) => setLastName(e.target.value)}
-                    className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-white"
+                    className="w-full border border-white/20 bg-[#06080D] px-3 py-2 text-white"
                     placeholder="Reynolds"
                   />
                 </div>
@@ -854,13 +854,13 @@ export function AuthModal({
 
             {!showClaimPrompt && (
               <div>
-                <label className="block text-xs font-medium text-[#D4D4D8] mb-1">Email Address *</label>
+                <label className="block text-xs font-medium text-[#DCD3C2] mb-1">Email Address *</label>
                 <input
                   required
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-white"
+                  className="w-full border border-white/20 bg-[#06080D] px-3 py-2 text-white"
                   placeholder={portalType === 'teacher' ? 'alizesoprano@gmail.com' : 'you@example.com'}
                 />
               </div>
@@ -869,29 +869,29 @@ export function AuthModal({
             {portalType === 'student' && studentAction === 'register' && (
               <>
                 <div>
-                  <label className="block text-xs font-medium text-[#D4D4D8] mb-1">Cell Phone *</label>
+                  <label className="block text-xs font-medium text-[#DCD3C2] mb-1">Cell Phone *</label>
                   <input
                     required
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
-                    className="w-full border border-white/20 bg-[#09090B] px-3 py-2 font-mono text-white"
+                    className="w-full border border-white/20 bg-[#06080D] px-3 py-2 font-mono text-white"
                     placeholder="(215) 555-0144"
                   />
                 </div>
-                <div className="border border-white/15 bg-[#09090B] p-3 space-y-2 text-xs">
-                  <p className="font-bold text-[#97ECFA]">Billing Address</p>
+                <div className="border border-white/15 bg-[#06080D] p-3 space-y-2 text-xs">
+                  <p className="font-bold text-[#E8B954]">Billing Address</p>
                   <div className="grid grid-cols-3 gap-2">
                     <input
                       required
                       value={street}
                       onChange={(e) => setStreet(e.target.value)}
-                      className="col-span-2 border border-white/20 bg-[#121216] px-2.5 py-1.5 text-white"
+                      className="col-span-2 border border-white/20 bg-[#0E121A] px-2.5 py-1.5 text-white"
                       placeholder="Street Address *"
                     />
                     <input
                       value={unit}
                       onChange={(e) => setUnit(e.target.value)}
-                      className="border border-white/20 bg-[#121216] px-2.5 py-1.5 text-white"
+                      className="border border-white/20 bg-[#0E121A] px-2.5 py-1.5 text-white"
                       placeholder="Apt / Unit"
                     />
                   </div>
@@ -900,28 +900,28 @@ export function AuthModal({
                       required
                       value={city}
                       onChange={(e) => setCity(e.target.value)}
-                      className="border border-white/20 bg-[#121216] px-2.5 py-1.5 text-white"
+                      className="border border-white/20 bg-[#0E121A] px-2.5 py-1.5 text-white"
                       placeholder="City *"
                     />
                     <input
                       required
                       value={stateCode}
                       onChange={(e) => setStateCode(e.target.value)}
-                      className="border border-white/20 bg-[#121216] px-2.5 py-1.5 text-white"
+                      className="border border-white/20 bg-[#0E121A] px-2.5 py-1.5 text-white"
                       placeholder="State *"
                     />
                     <input
                       required
                       value={postalCode}
                       onChange={(e) => setPostalCode(e.target.value)}
-                      className="border border-white/20 bg-[#121216] px-2.5 py-1.5 font-mono text-white"
+                      className="border border-white/20 bg-[#0E121A] px-2.5 py-1.5 font-mono text-white"
                       placeholder="ZIP *"
                     />
                     <input
                       required
                       value={country}
                       onChange={(e) => setCountry(e.target.value)}
-                      className="border border-white/20 bg-[#121216] px-2.5 py-1.5 text-white"
+                      className="border border-white/20 bg-[#0E121A] px-2.5 py-1.5 text-white"
                       placeholder="Country *"
                     />
                   </div>
@@ -930,20 +930,20 @@ export function AuthModal({
             )}
 
             {portalType === 'teacher' && teacherAction === 'register_teacher' && (
-              <div className="space-y-3 border border-white/15 bg-[#09090B] p-3.5 text-xs">
-                <p className="font-bold text-[#97ECFA]">New Teacher Profile (Launches 8-Step Calendar Wizard)</p>
+              <div className="space-y-3 border border-white/15 bg-[#06080D] p-3.5 text-xs">
+                <p className="font-bold text-[#E8B954]">New Teacher Profile (Launches 8-Step Calendar Wizard)</p>
                 <div className="grid grid-cols-2 gap-2">
                   <input
                     required
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     placeholder="Phone Number *"
-                    className="border border-white/20 bg-[#121216] px-2.5 py-1.5 font-mono text-white"
+                    className="border border-white/20 bg-[#0E121A] px-2.5 py-1.5 font-mono text-white"
                   />
                   <select
                     value={teacherTimeZone}
                     onChange={(e) => setTeacherTimeZone(e.target.value)}
-                    className="border border-white/20 bg-[#121216] px-2.5 py-1.5 font-mono text-white"
+                    className="border border-white/20 bg-[#0E121A] px-2.5 py-1.5 font-mono text-white"
                   >
                     <option value="America/New_York">America/New_York</option>
                     <option value="America/Chicago">America/Chicago</option>
@@ -955,34 +955,34 @@ export function AuthModal({
                   value={teacherTitle}
                   onChange={(e) => setTeacherTitle(e.target.value)}
                   placeholder="Title (e.g. Associate Voice Teacher)"
-                  className="w-full border border-white/20 bg-[#121216] px-2.5 py-1.5 text-white"
+                  className="w-full border border-white/20 bg-[#0E121A] px-2.5 py-1.5 text-white"
                 />
                 <input
                   value={teacherCredentials}
                   onChange={(e) => setTeacherCredentials(e.target.value)}
                   placeholder="Degrees / Credentials"
-                  className="w-full border border-white/20 bg-[#121216] px-2.5 py-1.5 text-white"
+                  className="w-full border border-white/20 bg-[#0E121A] px-2.5 py-1.5 text-white"
                 />
                 <input
                   value={teacherSpecialties}
                   onChange={(e) => setTeacherSpecialties(e.target.value)}
                   placeholder="Specialties (comma-separated)"
-                  className="w-full border border-white/20 bg-[#121216] px-2.5 py-1.5 text-white"
+                  className="w-full border border-white/20 bg-[#0E121A] px-2.5 py-1.5 text-white"
                 />
                 <input
                   value={teacherImageUrl}
                   onChange={(e) => setTeacherImageUrl(e.target.value)}
                   placeholder="Profile Photo URL"
-                  className="w-full border border-white/20 bg-[#121216] px-2.5 py-1.5 font-mono text-white"
+                  className="w-full border border-white/20 bg-[#0E121A] px-2.5 py-1.5 font-mono text-white"
                 />
                 <textarea
                   rows={2}
                   value={teacherBio}
                   onChange={(e) => setTeacherBio(e.target.value)}
                   placeholder="Short teaching bio"
-                  className="w-full border border-white/20 bg-[#121216] px-2.5 py-1.5 text-white"
+                  className="w-full border border-white/20 bg-[#0E121A] px-2.5 py-1.5 text-white"
                 />
-                <label className="flex items-center gap-2 text-[#D4D4D8] cursor-pointer">
+                <label className="flex items-center gap-2 text-[#DCD3C2] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={teacherInPerson}
@@ -994,7 +994,7 @@ export function AuthModal({
             )}
 
             <div>
-              <label className="block text-xs font-medium text-[#D4D4D8] mb-1">
+              <label className="block text-xs font-medium text-[#DCD3C2] mb-1">
                 {showClaimPrompt
                   ? `Set First-Run Studio Password for ${selectedTeacher?.name}`
                   : teacherAction === 'bootstrap_admin'
@@ -1007,19 +1007,19 @@ export function AuthModal({
                 minLength={teacherAction === 'bootstrap_admin' ? 8 : 6}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-white focus:border-[#97ECFA] focus:outline-none"
+                className="w-full border border-white/20 bg-[#06080D] px-3 py-2 text-white focus:border-[#E8B954] focus:outline-none"
                 placeholder={showClaimPrompt ? 'Choose a 6+ character password' : '••••••••'}
               />
               {showClaimPrompt && (
-                <p className="text-[11px] text-[#A1A1AA] mt-1 flex items-center gap-1">
-                  <KeyRound className="w-3 h-3 text-[#97ECFA]" />
+                <p className="text-[11px] text-[#B3A996] mt-1 flex items-center gap-1">
+                  <KeyRound className="w-3 h-3 text-[#E8B954]" />
                   First-time setup: choose a password (6+ chars) to claim this faculty dashboard.
                 </p>
               )}
             </div>
 
             {error && (
-              <div className="text-xs text-[#FCA5A5] bg-[#7F1D1D]/30 border border-[#97ECFA]/40 p-3 space-y-2">
+              <div className="text-xs text-[#FCA5A5] bg-[#7F1D1D]/30 border border-[#E8B954]/40 p-3 space-y-2">
                 <p>{error}</p>
                 {showForgotPrompt && (
                   <button
@@ -1035,7 +1035,7 @@ export function AuthModal({
                       if (portalType === 'teacher') setTeacherAction('forgot');
                       else setStudentAction('forgot');
                     }}
-                    className="inline-flex items-center gap-1.5 font-bold text-[#97ECFA] underline hover:text-white cursor-pointer"
+                    className="inline-flex items-center gap-1.5 font-bold text-[#E8B954] underline hover:text-white cursor-pointer"
                   >
                     Forgot your password? Email me a reset link →
                   </button>
@@ -1046,7 +1046,7 @@ export function AuthModal({
             <button
               type="submit"
               disabled={loading}
-              className="w-full bg-[#97ECFA] py-2.5 text-sm font-extrabold text-[#09090B] hover:bg-[#75E2F5] disabled:opacity-60 transition-colors cursor-pointer"
+              className="w-full bg-[#E8B954] py-2.5 text-sm font-extrabold text-[#06080D] hover:bg-[#F7D986] disabled:opacity-60 transition-colors cursor-pointer"
             >
               {loading
                 ? 'Authenticating...'

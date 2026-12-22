@@ -343,7 +343,7 @@ export function MusicWhiteboard({
         y={bottomY - st * stepPx + 5}
         fontSize="16"
         fontWeight="700"
-        fill="#97ECFA"
+        fill="#E8B954"
       >
         {glyph}
       </text>
@@ -351,7 +351,7 @@ export function MusicWhiteboard({
   };
 
   return (
-    <div className="border border-white/15 bg-[#09090B] p-4 space-y-3">
+    <div className="border border-white/15 bg-[#06080D] p-4 space-y-3">
       {/* Header Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
         <div className="flex flex-wrap items-center gap-2">
@@ -361,7 +361,7 @@ export function MusicWhiteboard({
               disabled={!canEdit}
               onClick={() => onChangeState({ staffMode: 'treble', keySignature, items })}
               className={`px-3 py-1.5 text-xs font-bold cursor-pointer ${
-                staffMode === 'treble' ? 'bg-[#97ECFA] text-[#09090B]' : 'bg-[#121216] text-white/80 hover:text-white'
+                staffMode === 'treble' ? 'bg-[#E8B954] text-[#06080D]' : 'bg-[#0E121A] text-white/80 hover:text-white'
               } disabled:opacity-60`}
             >
               Treble Staves
@@ -371,7 +371,7 @@ export function MusicWhiteboard({
               disabled={!canEdit}
               onClick={() => onChangeState({ staffMode: 'grand', keySignature, items })}
               className={`px-3 py-1.5 text-xs font-bold cursor-pointer ${
-                staffMode === 'grand' ? 'bg-[#97ECFA] text-[#09090B]' : 'bg-[#121216] text-white/80 hover:text-white'
+                staffMode === 'grand' ? 'bg-[#E8B954] text-[#06080D]' : 'bg-[#0E121A] text-white/80 hover:text-white'
               } disabled:opacity-60`}
             >
               R &amp; L Hand Grand Staff
@@ -383,7 +383,7 @@ export function MusicWhiteboard({
             disabled={!canEdit}
             value={keySignature}
             onChange={(e) => onChangeState({ staffMode, keySignature: e.target.value, items })}
-            className="bg-[#121216] border border-white/20 px-2.5 py-1.5 text-xs font-bold text-[#DED3BE] focus:outline-none focus:border-[#97ECFA] disabled:opacity-60"
+            className="bg-[#0E121A] border border-white/20 px-2.5 py-1.5 text-xs font-bold text-[#F5E7C8] focus:outline-none focus:border-[#E8B954] disabled:opacity-60"
           >
             {Object.entries(KEY_SIGNATURE_ACCIDENTALS).map(([code, meta]) => (
               <option key={code} value={code}>
@@ -400,8 +400,8 @@ export function MusicWhiteboard({
               onClick={() => onToggleStudentPermission(!studentCanEdit)}
               className={`px-3 py-1.5 text-xs font-bold border inline-flex items-center gap-1.5 cursor-pointer ${
                 studentCanEdit
-                  ? 'border-[#97ECFA] bg-[#97ECFA]/15 text-[#97ECFA]'
-                  : 'border-[#DED3BE]/40 bg-[#121216] text-[#DED3BE]'
+                  ? 'border-[#E8B954] bg-[#E8B954]/15 text-[#E8B954]'
+                  : 'border-[#F5E7C8]/40 bg-[#0E121A] text-[#F5E7C8]'
               }`}
               title="Toggle whether students can click and drag notation onto the staff"
             >
@@ -412,7 +412,7 @@ export function MusicWhiteboard({
           {!isTeacher && (
             <span
               className={`px-2.5 py-1 text-[11px] font-bold border inline-flex items-center gap-1 ${
-                studentCanEdit ? 'border-[#97ECFA]/40 text-[#97ECFA]' : 'border-white/15 text-[#A1A1AA]'
+                studentCanEdit ? 'border-[#E8B954]/40 text-[#E8B954]' : 'border-white/15 text-[#B3A996]'
               }`}
             >
               {studentCanEdit ? <Unlock className="w-3 h-3" /> : <Lock className="w-3 h-3" />}
@@ -423,7 +423,7 @@ export function MusicWhiteboard({
             <button
               type="button"
               onClick={handleSaveBoard}
-              className="border border-[#DED3BE]/40 bg-[#121216] hover:border-[#DED3BE] px-3 py-1.5 text-xs font-bold text-[#DED3BE] inline-flex items-center gap-1.5 cursor-pointer"
+              className="border border-[#F5E7C8]/40 bg-[#0E121A] hover:border-[#F5E7C8] px-3 py-1.5 text-xs font-bold text-[#F5E7C8] inline-flex items-center gap-1.5 cursor-pointer"
             >
               <BookmarkPlus className="w-3.5 h-3.5" />
               {savedToast ? 'Saved to Notes' : 'Save to Lesson Notes'}
@@ -432,7 +432,7 @@ export function MusicWhiteboard({
           <button
             type="button"
             onClick={onToggleEnlarge}
-            className="border border-white/25 bg-[#121216] hover:border-[#97ECFA] px-2.5 py-1.5 text-xs font-bold text-white inline-flex items-center gap-1 cursor-pointer"
+            className="border border-white/25 bg-[#0E121A] hover:border-[#E8B954] px-2.5 py-1.5 text-xs font-bold text-white inline-flex items-center gap-1 cursor-pointer"
           >
             {enlarged ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
             {enlarged ? 'Standard Size' : 'Enlarge Board'}
@@ -441,9 +441,9 @@ export function MusicWhiteboard({
       </div>
 
       {/* Click & Drag Notation Toolbox */}
-      <div className={`border border-white/15 bg-[#121216] p-3 space-y-2.5 ${!canEdit ? 'opacity-50 pointer-events-none' : ''}`}>
+      <div className={`border border-white/15 bg-[#0E121A] p-3 space-y-2.5 ${!canEdit ? 'opacity-50 pointer-events-none' : ''}`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-[#DED3BE]">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-[#F5E7C8]">
             Click or Drag Notes, Rests &amp; Accidentals onto the Staff
           </p>
           <div className="flex items-center gap-1.5">
@@ -451,7 +451,7 @@ export function MusicWhiteboard({
               type="button"
               onClick={() => setEraseMode((v) => !v)}
               className={`px-2.5 py-1 text-xs font-bold border inline-flex items-center gap-1 cursor-pointer ${
-                eraseMode ? 'border-[#97ECFA] bg-[#97ECFA] text-[#09090B]' : 'border-white/20 text-white/80'
+                eraseMode ? 'border-[#E8B954] bg-[#E8B954] text-[#06080D]' : 'border-white/20 text-white/80'
               }`}
             >
               <Eraser className="w-3 h-3" />
@@ -481,7 +481,7 @@ export function MusicWhiteboard({
         <div className="flex flex-wrap items-center gap-3">
           {/* Notes */}
           <div className="flex flex-wrap items-center gap-1">
-            <span className="text-[11px] font-bold text-[#A1A1AA] mr-1">Notes:</span>
+            <span className="text-[11px] font-bold text-[#B3A996] mr-1">Notes:</span>
             {NOTE_PALETTE.map((n) => {
               const selected = !eraseMode && activeKind === 'note' && activeDuration === n.duration;
               return (
@@ -502,8 +502,8 @@ export function MusicWhiteboard({
                   }}
                   className={`px-2.5 py-1 text-xs font-bold border cursor-grab active:cursor-grabbing ${
                     selected
-                      ? 'border-[#97ECFA] bg-[#97ECFA] text-[#09090B]'
-                      : 'border-white/20 bg-[#09090B] text-white hover:border-[#97ECFA]'
+                      ? 'border-[#E8B954] bg-[#E8B954] text-[#06080D]'
+                      : 'border-white/20 bg-[#06080D] text-white hover:border-[#E8B954]'
                   }`}
                   title={`Click or drag ${n.label}`}
                 >
@@ -516,7 +516,7 @@ export function MusicWhiteboard({
 
           {/* Rests */}
           <div className="flex flex-wrap items-center gap-1">
-            <span className="text-[11px] font-bold text-[#A1A1AA] mr-1">Rests:</span>
+            <span className="text-[11px] font-bold text-[#B3A996] mr-1">Rests:</span>
             {REST_PALETTE.map((r) => {
               const selected = !eraseMode && activeKind === 'rest' && activeDuration === r.duration;
               return (
@@ -537,8 +537,8 @@ export function MusicWhiteboard({
                   }}
                   className={`px-2 py-1 text-xs font-bold border cursor-grab active:cursor-grabbing ${
                     selected
-                      ? 'border-[#DED3BE] bg-[#DED3BE] text-[#09090B]'
-                      : 'border-white/20 bg-[#09090B] text-[#DED3BE] hover:border-[#DED3BE]'
+                      ? 'border-[#F5E7C8] bg-[#F5E7C8] text-[#06080D]'
+                      : 'border-white/20 bg-[#06080D] text-[#F5E7C8] hover:border-[#F5E7C8]'
                   }`}
                   title={`Click or drag ${r.label}`}
                 >
@@ -551,7 +551,7 @@ export function MusicWhiteboard({
 
           {/* Accidentals */}
           <div className="flex flex-wrap items-center gap-1">
-            <span className="text-[11px] font-bold text-[#A1A1AA] mr-1">Accidentals:</span>
+            <span className="text-[11px] font-bold text-[#B3A996] mr-1">Accidentals:</span>
             {ACCIDENTAL_PALETTE.map((acc) => {
               const selected = activeAccidental === acc.type;
               return (
@@ -561,8 +561,8 @@ export function MusicWhiteboard({
                   onClick={() => setActiveAccidental(acc.type)}
                   className={`px-2 py-1 text-xs font-bold border cursor-pointer ${
                     selected
-                      ? 'border-[#97ECFA] bg-[#97ECFA]/25 text-[#97ECFA]'
-                      : 'border-white/20 bg-[#09090B] text-white/80 hover:border-white'
+                      ? 'border-[#E8B954] bg-[#E8B954]/25 text-[#E8B954]'
+                      : 'border-white/20 bg-[#06080D] text-white/80 hover:border-white'
                   }`}
                   title={acc.label}
                 >
@@ -576,7 +576,7 @@ export function MusicWhiteboard({
 
       {/* Main Staff Area + Side Piano Playback Panel */}
       <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-stretch">
-        <div className="md:col-span-10 border border-white/20 bg-[#09090B] overflow-x-auto">
+        <div className="md:col-span-10 border border-white/20 bg-[#06080D] overflow-x-auto">
           <svg
             ref={svgRef}
             viewBox={`0 0 ${svgWidth} ${svgHeight}`}
@@ -614,7 +614,7 @@ export function MusicWhiteboard({
                   y1={row.trebleBottomY - 8 * stepPx}
                   x2={xStart}
                   y2={row.bassBottomY !== null ? row.bassBottomY : row.trebleBottomY}
-                  stroke="#DED3BE"
+                  stroke="#F5E7C8"
                   strokeWidth="2.2"
                 />
                 {staffMode === 'grand' && row.bassBottomY !== null && (
@@ -622,7 +622,7 @@ export function MusicWhiteboard({
                     x={xStart - 16}
                     y={(row.trebleBottomY - 8 * stepPx + row.bassBottomY) / 2 + 28}
                     fontSize="78"
-                    fill="#DED3BE"
+                    fill="#F5E7C8"
                     fontFamily="serif"
                   >
                     {'{'}
@@ -637,7 +637,7 @@ export function MusicWhiteboard({
                     y1={row.trebleBottomY - s * stepPx}
                     x2={xEnd}
                     y2={row.trebleBottomY - s * stepPx}
-                    stroke="#DED3BE"
+                    stroke="#F5E7C8"
                     strokeOpacity="0.55"
                     strokeWidth="1.2"
                   />
@@ -657,7 +657,7 @@ export function MusicWhiteboard({
                         y1={row.bassBottomY! - s * stepPx}
                         x2={xEnd}
                         y2={row.bassBottomY! - s * stepPx}
-                        stroke="#DED3BE"
+                        stroke="#F5E7C8"
                         strokeOpacity="0.55"
                         strokeWidth="1.2"
                       />
@@ -675,7 +675,7 @@ export function MusicWhiteboard({
                   y1={row.trebleBottomY - 8 * stepPx}
                   x2={xEnd}
                   y2={row.bassBottomY !== null ? row.bassBottomY : row.trebleBottomY}
-                  stroke="#DED3BE"
+                  stroke="#F5E7C8"
                   strokeWidth="2"
                 />
               </g>
@@ -691,7 +691,7 @@ export function MusicWhiteboard({
                   y1={row.trebleBottomY - 8 * stepPx}
                   x2={bx}
                   y2={row.bassBottomY !== null ? row.bassBottomY : row.trebleBottomY}
-                  stroke="#DED3BE"
+                  stroke="#F5E7C8"
                   strokeOpacity="0.35"
                   strokeWidth="1.2"
                 />
@@ -756,7 +756,7 @@ export function MusicWhiteboard({
               const stemX = stemUp ? cx + 6.5 : cx - 6.5;
               const stemY2 = stemUp ? cy - 34 : cy + 34;
               const dir = stemUp ? 1 : -1;
-              const noteColor = isActive ? '#FFFFFF' : '#97ECFA';
+              const noteColor = isActive ? '#FFFFFF' : '#E8B954';
 
               const ledgerSteps: number[] = [];
               for (let s = -2; s >= item.stepOffset; s -= 2) ledgerSteps.push(s);
@@ -772,12 +772,12 @@ export function MusicWhiteboard({
                       y1={bottomY - s * stepPx}
                       x2={cx + 12}
                       y2={bottomY - s * stepPx}
-                      stroke="#DED3BE"
+                      stroke="#F5E7C8"
                       strokeWidth="1.3"
                     />
                   ))}
                   {item.accidental !== 'none' && (
-                    <text x={cx - 18} y={cy + 5} fontSize="16" fontWeight="700" fill="#DED3BE">
+                    <text x={cx - 18} y={cy + 5} fontSize="16" fontWeight="700" fill="#F5E7C8">
                       {item.accidental === 'sharp' ? '♯' : item.accidental === 'flat' ? '♭' : '♮'}
                     </text>
                   )}
@@ -787,7 +787,7 @@ export function MusicWhiteboard({
                     rx="7.5"
                     ry="5.5"
                     transform={`rotate(-18 ${cx} ${cy})`}
-                    fill={filled ? noteColor : '#09090B'}
+                    fill={filled ? noteColor : '#06080D'}
                     stroke={noteColor}
                     strokeWidth="2"
                   />
@@ -819,16 +819,16 @@ export function MusicWhiteboard({
         </div>
 
         {/* Side Piano Playback Button Panel */}
-        <div className="md:col-span-2 border border-white/15 bg-[#121216] p-3 flex flex-col justify-between gap-3">
+        <div className="md:col-span-2 border border-white/15 bg-[#0E121A] p-3 flex flex-col justify-between gap-3">
           <div className="space-y-2">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-[#97ECFA]">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#E8B954]">
               Staff Playback
             </p>
             <button
               type="button"
               onClick={handlePlayBoard}
               disabled={items.length === 0}
-              className="w-full bg-[#97ECFA] hover:bg-[#7DE2F4] text-[#09090B] font-bold py-3 px-3 text-xs inline-flex flex-col items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40"
+              className="w-full bg-[#E8B954] hover:bg-[#F7D986] text-[#06080D] font-bold py-3 px-3 text-xs inline-flex flex-col items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40"
             >
               {isPlaying ? <Square className="w-5 h-5" /> : <Play className="w-5 h-5" />}
               <span>{isPlaying ? 'Stop Example' : 'Play Written Example on Piano'}</span>
@@ -836,19 +836,19 @@ export function MusicWhiteboard({
           </div>
 
           <div className="space-y-1.5">
-            <label className="block text-[11px] font-bold text-[#A1A1AA]">
+            <label className="block text-[11px] font-bold text-[#B3A996]">
               Tempo: <span className="text-white">{tempoBpm} BPM</span>
             </label>
             <select
               value={tempoBpm}
               onChange={(e) => setTempoBpm(Number(e.target.value))}
-              className="w-full bg-[#09090B] border border-white/20 px-2 py-1.5 text-xs font-bold text-white"
+              className="w-full bg-[#06080D] border border-white/20 px-2 py-1.5 text-xs font-bold text-white"
             >
               <option value={72}>72 BPM (Adagio)</option>
               <option value={96}>96 BPM (Andante)</option>
               <option value={116}>116 BPM (Moderato)</option>
             </select>
-            <p className="text-[10px] text-[#A1A1AA] leading-relaxed">
+            <p className="text-[10px] text-[#B3A996] leading-relaxed">
               Plays written notes left-to-right using the studio acoustic piano sound.
             </p>
           </div>

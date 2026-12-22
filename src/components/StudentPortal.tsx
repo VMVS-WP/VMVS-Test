@@ -838,13 +838,13 @@ export function StudentPortal({
           aria-modal="true"
           aria-labelledby="portal-lockout-title"
         >
-          <div className="w-full max-w-lg bg-[#121216] border-2 border-[#97ECFA] p-6 sm:p-8 shadow-2xl space-y-5">
+          <div className="w-full max-w-lg bg-[#0E121A] border-2 border-[#E8B954] p-6 sm:p-8 shadow-2xl space-y-5">
             <div className="flex items-start gap-3">
-              <div className="w-10 h-10 bg-[#97ECFA]/15 border border-[#97ECFA]/50 flex items-center justify-center shrink-0">
-                <Lock className="w-5 h-5 text-[#97ECFA]" />
+              <div className="w-10 h-10 bg-[#E8B954]/15 border border-[#E8B954]/50 flex items-center justify-center shrink-0">
+                <Lock className="w-5 h-5 text-[#E8B954]" />
               </div>
               <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-[#97ECFA]">
+                <p className="text-xs font-bold uppercase tracking-wider text-[#E8B954]">
                   6-Month Studio Activity Reminder
                 </p>
                 <h2 id="portal-lockout-title" className="font-display text-2xl sm:text-3xl font-extrabold text-white mt-0.5">
@@ -854,18 +854,18 @@ export function StudentPortal({
             </div>
 
             {portalAccess.quote && (
-              <div className="border-l-2 border-[#DED3BE] bg-[#09090B] p-5 space-y-2">
-                <Quote className="w-5 h-5 text-[#DED3BE]" />
+              <div className="border-l-2 border-[#F5E7C8] bg-[#06080D] p-5 space-y-2">
+                <Quote className="w-5 h-5 text-[#F5E7C8]" />
                 <p className="text-base sm:text-lg font-bold text-white leading-relaxed italic">
                   &ldquo;{portalAccess.quote.text}&rdquo;
                 </p>
-                <p className="text-xs font-bold uppercase tracking-wider text-[#97ECFA]">
+                <p className="text-xs font-bold uppercase tracking-wider text-[#E8B954]">
                   — {portalAccess.quote.author}
                 </p>
               </div>
             )}
 
-            <p className="text-sm text-[#D4D4D8] leading-relaxed">
+            <p className="text-sm text-[#DCD3C2] leading-relaxed">
               {portalAccess.reason ||
                 'You have not had a lesson in the last 6 months. Portal features are paused until your next session is scheduled.'}{' '}
               Book a Weekly Recurring slot for uninterrupted automatic access to ear training, vocal games, lesson
@@ -876,14 +876,14 @@ export function StudentPortal({
               <button
                 type="button"
                 onClick={() => onBookLesson()}
-                className="bg-[#97ECFA] hover:bg-[#7DE2F4] px-6 py-3 text-sm font-extrabold text-[#09090B] cursor-pointer"
+                className="bg-[#E8B954] hover:bg-[#F7D986] px-6 py-3 text-sm font-extrabold text-[#06080D] cursor-pointer"
               >
                 Book Your Next Lesson Now
               </button>
               <button
                 type="button"
                 onClick={onLogout}
-                className="border border-white/25 px-4 py-3 text-sm font-bold text-[#D4D4D8] hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
+                className="border border-white/25 px-4 py-3 text-sm font-bold text-[#DCD3C2] hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <LogOut className="w-4 h-4" />
                 Sign Out
@@ -896,7 +896,7 @@ export function StudentPortal({
       <div className="mx-auto max-w-[1200px] px-6">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-white/15 mb-6">
           <div>
-            <p className="text-xs font-bold text-[#97ECFA]">
+            <p className="text-xs font-bold text-[#E8B954]">
               Student Portal · Signed in as {user.displayName}
               {portalAccess?.hasRecurringActive ? ' · Recurring Weekly Access Active' : ''}
             </p>
@@ -909,7 +909,7 @@ export function StudentPortal({
               <button
                 type="button"
                 onClick={() => setShowTourModal(true)}
-                className="border border-white/25 bg-[#121216] px-3.5 py-2 text-xs font-bold text-[#97ECFA] hover:border-[#97ECFA] inline-flex items-center gap-1.5 cursor-pointer"
+                className="border border-white/25 bg-[#0E121A] px-3.5 py-2 text-xs font-bold text-[#E8B954] hover:border-[#E8B954] inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Compass className="w-3.5 h-3.5" />
                 {hasCompletedTour ? 'Replay Portal Tour' : 'Start Portal Tour'}
@@ -919,7 +919,7 @@ export function StudentPortal({
               <button
                 type="button"
                 onClick={onOpenToolbox}
-                className="border border-[#DED3BE]/50 bg-[#121216] px-4 py-2 text-xs font-bold text-[#DED3BE] hover:border-[#97ECFA] hover:text-[#97ECFA] cursor-pointer"
+                className="border border-[#F5E7C8]/50 bg-[#0E121A] px-4 py-2 text-xs font-bold text-[#F5E7C8] hover:border-[#E8B954] hover:text-[#E8B954] cursor-pointer"
               >
                 Self-Paced Vocal Toolbox ($15 Critique)
               </button>
@@ -927,14 +927,14 @@ export function StudentPortal({
             <button
               type="button"
               onClick={() => onBookLesson()}
-              className="bg-[#97ECFA] px-4 py-2 text-xs font-bold text-[#09090B] hover:bg-[#7DE2F4] cursor-pointer"
+              className="bg-[#E8B954] px-4 py-2 text-xs font-bold text-[#06080D] hover:bg-[#F7D986] cursor-pointer"
             >
               Book Next Lesson
             </button>
             <button
               type="button"
               onClick={onLogout}
-              className="border border-white/20 bg-[#121216] px-4 py-2 text-xs font-bold text-[#D4D4D8] hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
+              className="border border-white/20 bg-[#0E121A] px-4 py-2 text-xs font-bold text-[#DCD3C2] hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" />
               Sign Out
@@ -944,12 +944,12 @@ export function StudentPortal({
 
         {/* End-of-lesson Download Invitation Banner */}
         {hasEndLessonMaterials && latestArchive && (
-          <div className="mb-6 border border-[#97ECFA]/50 bg-[#121216] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="mb-6 border border-[#E8B954]/50 bg-[#0E121A] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <p className="text-xs font-bold uppercase tracking-wider text-[#97ECFA]">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#E8B954]">
                 Latest Lesson Notes &amp; Whiteboards Ready
               </p>
-              <p className="text-sm text-[#DED3BE] mt-0.5">
+              <p className="text-sm text-[#F5E7C8] mt-0.5">
                 {latestArchive.serviceName} ({latestArchive.date}) includes{' '}
                 <strong>{latestArchive.teacherRemarks.length}</strong> teacher remark(s) and{' '}
                 <strong>{latestArchive.whiteboards.length}</strong> whiteboard(s).
@@ -959,14 +959,14 @@ export function StudentPortal({
               <button
                 type="button"
                 onClick={() => setTab('notes')}
-                className="border border-white/25 px-3 py-2 text-xs font-bold text-white hover:border-[#97ECFA] cursor-pointer"
+                className="border border-white/25 px-3 py-2 text-xs font-bold text-white hover:border-[#E8B954] cursor-pointer"
               >
                 Review Lesson Notes
               </button>
               <button
                 type="button"
                 onClick={() => downloadLessonNotesPackage(latestArchive)}
-                className="bg-[#97ECFA] hover:bg-[#7DE2F4] px-4 py-2 text-xs font-bold text-[#09090B] inline-flex items-center gap-1.5 cursor-pointer"
+                className="bg-[#E8B954] hover:bg-[#F7D986] px-4 py-2 text-xs font-bold text-[#06080D] inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Download className="w-4 h-4" />
                 Download Notes &amp; Whiteboards
@@ -981,7 +981,7 @@ export function StudentPortal({
             disabled={isLocked}
             onClick={() => setTab('games')}
             className={`px-4 py-2 text-sm font-bold inline-flex items-center gap-2 cursor-pointer disabled:opacity-40 ${
-              tab === 'games' ? 'bg-[#97ECFA] text-[#09090B]' : 'bg-[#121216] border border-white/15 text-[#D4D4D8]'
+              tab === 'games' ? 'bg-[#E8B954] text-[#06080D]' : 'bg-[#0E121A] border border-white/15 text-[#DCD3C2]'
             }`}
           >
             <Trophy className="w-4 h-4" />
@@ -992,7 +992,7 @@ export function StudentPortal({
             disabled={isLocked}
             onClick={() => setTab('practice')}
             className={`px-4 py-2 text-sm font-bold inline-flex items-center gap-2 cursor-pointer disabled:opacity-40 ${
-              tab === 'practice' ? 'bg-[#97ECFA] text-[#09090B]' : 'bg-[#121216] border border-white/15 text-[#D4D4D8]'
+              tab === 'practice' ? 'bg-[#E8B954] text-[#06080D]' : 'bg-[#0E121A] border border-white/15 text-[#DCD3C2]'
             }`}
           >
             <Clock className="w-4 h-4" />
@@ -1003,7 +1003,7 @@ export function StudentPortal({
             disabled={isLocked}
             onClick={() => setTab('lessons')}
             className={`px-4 py-2 text-sm font-bold inline-flex items-center gap-2 cursor-pointer disabled:opacity-40 ${
-              tab === 'lessons' ? 'bg-[#97ECFA] text-[#09090B]' : 'bg-[#121216] border border-white/15 text-[#D4D4D8]'
+              tab === 'lessons' ? 'bg-[#E8B954] text-[#06080D]' : 'bg-[#0E121A] border border-white/15 text-[#DCD3C2]'
             }`}
           >
             <Video className="w-4 h-4" />
@@ -1014,7 +1014,7 @@ export function StudentPortal({
             disabled={isLocked}
             onClick={() => setTab('notes')}
             className={`px-4 py-2 text-sm font-bold inline-flex items-center gap-2 cursor-pointer disabled:opacity-40 ${
-              tab === 'notes' ? 'bg-[#97ECFA] text-[#09090B]' : 'bg-[#121216] border border-white/15 text-[#D4D4D8]'
+              tab === 'notes' ? 'bg-[#E8B954] text-[#06080D]' : 'bg-[#0E121A] border border-white/15 text-[#DCD3C2]'
             }`}
           >
             <BookOpen className="w-4 h-4" />
@@ -1025,7 +1025,7 @@ export function StudentPortal({
             disabled={isLocked}
             onClick={() => setTab('forum')}
             className={`px-4 py-2 text-sm font-bold inline-flex items-center gap-2 cursor-pointer disabled:opacity-40 ${
-              tab === 'forum' ? 'bg-[#97ECFA] text-[#09090B]' : 'bg-[#121216] border border-white/15 text-[#D4D4D8]'
+              tab === 'forum' ? 'bg-[#E8B954] text-[#06080D]' : 'bg-[#0E121A] border border-white/15 text-[#DCD3C2]'
             }`}
           >
             <MessageSquare className="w-4 h-4" />
@@ -1034,18 +1034,18 @@ export function StudentPortal({
         </div>
 
         {loading ? (
-          <p className="text-sm text-[#A1A1AA]">Loading your studio workspace...</p>
+          <p className="text-sm text-[#B3A996]">Loading your studio workspace...</p>
         ) : isLocked ? (
-          <div className="bg-[#121216] border border-white/15 p-10 text-center space-y-3">
-            <Lock className="w-8 h-8 text-[#97ECFA] mx-auto" />
+          <div className="bg-[#0E121A] border border-white/15 p-10 text-center space-y-3">
+            <Lock className="w-8 h-8 text-[#E8B954] mx-auto" />
             <h2 className="font-display text-2xl font-extrabold text-white">Portal Features Paused</h2>
-            <p className="text-sm text-[#A1A1AA] max-w-md mx-auto">
+            <p className="text-sm text-[#B3A996] max-w-md mx-auto">
               Book a lesson to reactivate ear training, pitch recognition, lesson notes, and community forum access.
             </p>
             <button
               type="button"
               onClick={() => onBookLesson()}
-              className="bg-[#97ECFA] px-6 py-2.5 text-sm font-extrabold text-[#09090B] cursor-pointer"
+              className="bg-[#E8B954] px-6 py-2.5 text-sm font-extrabold text-[#06080D] cursor-pointer"
             >
               Book a Lesson
             </button>
@@ -1068,39 +1068,39 @@ export function StudentPortal({
               <div className="space-y-8">
                 {/* Top Summary Strip */}
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <div className="bg-[#121216] border border-white/15 p-5">
-                    <p className="text-xs font-bold uppercase tracking-wider text-[#97ECFA]">
+                  <div className="bg-[#0E121A] border border-white/15 p-5">
+                    <p className="text-xs font-bold uppercase tracking-wider text-[#E8B954]">
                       Total Practice Logged
                     </p>
                     <p className="font-mono text-3xl font-extrabold text-white mt-1 tabular-nums">
                       {totalPracticedMinutes} min
                     </p>
-                    <p className="text-xs text-[#A1A1AA] mt-1">
+                    <p className="text-xs text-[#B3A996] mt-1">
                       Compiled automatically into your 12-hour pre-lesson teacher report.
                     </p>
                   </div>
-                  <div className="bg-[#121216] border border-white/15 p-5">
-                    <p className="text-xs font-bold uppercase tracking-wider text-[#DED3BE]">
+                  <div className="bg-[#0E121A] border border-white/15 p-5">
+                    <p className="text-xs font-bold uppercase tracking-wider text-[#F5E7C8]">
                       Questions for Next Lesson
                     </p>
                     <p className="font-mono text-3xl font-extrabold text-white mt-1 tabular-nums">
                       {openQuestionsCount}
                     </p>
-                    <p className="text-xs text-[#A1A1AA] mt-1">
+                    <p className="text-xs text-[#B3A996] mt-1">
                       Emailed directly to your teacher 12 hours prior to class so they prepare answers.
                     </p>
                   </div>
-                  <div className="bg-[#121216] border border-[#97ECFA]/50 p-5">
-                    <p className="text-xs font-bold uppercase tracking-wider text-[#97ECFA] inline-flex items-center gap-1.5">
+                  <div className="bg-[#0E121A] border border-[#E8B954]/50 p-5">
+                    <p className="text-xs font-bold uppercase tracking-wider text-[#E8B954] inline-flex items-center gap-1.5">
                       <Smartphone className="w-3.5 h-3.5" />
                       Studio SMS Practice &amp; Question Line
                     </p>
                     <p className="font-mono text-2xl font-extrabold text-white mt-1 tabular-nums">
                       {studioSmsNumber}
                     </p>
-                    <p className="text-xs text-[#D4D4D8] mt-1">
+                    <p className="text-xs text-[#DCD3C2] mt-1">
                       Text minutes &amp; questions from{' '}
-                      <span className="font-mono text-[#97ECFA]">{studentPhone || 'your saved cell phone'}</span>.
+                      <span className="font-mono text-[#E8B954]">{studentPhone || 'your saved cell phone'}</span>.
                     </p>
                   </div>
                 </div>
@@ -1120,10 +1120,10 @@ export function StudentPortal({
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
                   <form
                     onSubmit={handleLogPracticePortal}
-                    className="lg:col-span-6 bg-[#121216] border border-white/15 p-6 space-y-4"
+                    className="lg:col-span-6 bg-[#0E121A] border border-white/15 p-6 space-y-4"
                   >
                     <div>
-                      <p className="text-xs font-bold uppercase tracking-wider text-[#97ECFA]">
+                      <p className="text-xs font-bold uppercase tracking-wider text-[#E8B954]">
                         Option 1 · Log Inside Portal
                       </p>
                       <h2 className="font-display text-2xl font-extrabold text-white mt-0.5">
@@ -1132,7 +1132,7 @@ export function StudentPortal({
                     </div>
 
                     <div>
-                      <label className="block text-xs font-medium text-[#D4D4D8] mb-2">
+                      <label className="block text-xs font-medium text-[#DCD3C2] mb-2">
                         Minutes Practiced
                       </label>
                       <div className="flex flex-wrap gap-2 mb-2">
@@ -1143,8 +1143,8 @@ export function StudentPortal({
                             onClick={() => setPracticeMinutes(m)}
                             className={`px-3 py-1.5 text-xs font-mono font-bold border cursor-pointer tabular-nums ${
                               practiceMinutes === m
-                                ? 'border-[#97ECFA] bg-[#97ECFA] text-[#09090B]'
-                                : 'border-white/20 bg-[#09090B] text-white'
+                                ? 'border-[#E8B954] bg-[#E8B954] text-[#06080D]'
+                                : 'border-white/20 bg-[#06080D] text-white'
                             }`}
                           >
                             {m === 0 ? 'Question Only' : `${m} min`}
@@ -1157,43 +1157,43 @@ export function StudentPortal({
                         max={360}
                         value={practiceMinutes}
                         onChange={(e) => setPracticeMinutes(Math.max(0, Number(e.target.value)))}
-                        className="w-full border border-white/20 bg-[#09090B] px-3 py-2 font-mono text-sm text-white"
+                        className="w-full border border-white/20 bg-[#06080D] px-3 py-2 font-mono text-sm text-white"
                       />
                     </div>
 
                     <div>
-                      <label className="block text-xs font-medium text-[#D4D4D8] mb-1">
+                      <label className="block text-xs font-medium text-[#DCD3C2] mb-1">
                         What You Worked On (Repertoire / Exercises)
                       </label>
                       <input
                         value={practiceFocus}
                         onChange={(e) => setPracticeFocus(e.target.value)}
-                        className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-sm text-white"
+                        className="w-full border border-white/20 bg-[#06080D] px-3 py-2 text-sm text-white"
                         placeholder="e.g. Lip trills, Body Mapping ribs, first verse of audition cut"
                       />
                     </div>
 
                     <div>
-                      <label className="block text-xs font-medium text-[#D4D4D8] mb-1">
+                      <label className="block text-xs font-medium text-[#DCD3C2] mb-1">
                         Questions for Your Teacher Before Next Lesson
                       </label>
                       <textarea
                         rows={3}
                         value={practiceQuestion}
                         onChange={(e) => setPracticeQuestion(e.target.value)}
-                        className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-sm text-white"
+                        className="w-full border border-white/20 bg-[#06080D] px-3 py-2 text-sm text-white"
                         placeholder="Ask anything about high-note passaggio, breath pacing, acting choices, or song cuts..."
                       />
                     </div>
 
                     <div>
-                      <label className="block text-xs font-medium text-[#D4D4D8] mb-1">
+                      <label className="block text-xs font-medium text-[#DCD3C2] mb-1">
                         Your Cell Phone (for 1h SMS Lesson Reminders &amp; Text Logging)
                       </label>
                       <input
                         value={studentPhone}
                         onChange={(e) => setStudentPhone(e.target.value)}
-                        className="w-full border border-white/20 bg-[#09090B] px-3 py-2 font-mono text-sm text-white"
+                        className="w-full border border-white/20 bg-[#06080D] px-3 py-2 font-mono text-sm text-white"
                         placeholder="(215) 555-0144"
                       />
                     </div>
@@ -1201,7 +1201,7 @@ export function StudentPortal({
                     <button
                       type="submit"
                       disabled={practiceBusy}
-                      className="w-full bg-[#97ECFA] hover:bg-[#7DE2F4] py-2.5 text-sm font-extrabold text-[#09090B] inline-flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+                      className="w-full bg-[#E8B954] hover:bg-[#F7D986] py-2.5 text-sm font-extrabold text-[#06080D] inline-flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
                     >
                       <Plus className="w-4 h-4" />
                       {practiceBusy ? 'Saving...' : 'Log Practice & Question to Teacher Report'}
@@ -1210,20 +1210,20 @@ export function StudentPortal({
 
                   <form
                     onSubmit={handleSendPracticeSms}
-                    className="lg:col-span-6 bg-[#121216] border border-white/15 p-6 space-y-4 flex flex-col justify-between"
+                    className="lg:col-span-6 bg-[#0E121A] border border-white/15 p-6 space-y-4 flex flex-col justify-between"
                   >
                     <div className="space-y-4">
                       <div>
-                        <p className="text-xs font-bold uppercase tracking-wider text-[#DED3BE]">
+                        <p className="text-xs font-bold uppercase tracking-wider text-[#F5E7C8]">
                           Option 2 · Text Message Practice &amp; Questions
                         </p>
                         <h2 className="font-display text-2xl font-extrabold text-white mt-0.5">
                           Text Studio SMS Number {studioSmsNumber}
                         </h2>
-                        <p className="text-xs text-[#D4D4D8] mt-1 leading-relaxed">
+                        <p className="text-xs text-[#DCD3C2] mt-1 leading-relaxed">
                           Anytime after practicing, text your minutes and/or lesson questions directly from your phone to{' '}
-                          <span className="font-mono font-bold text-[#97ECFA]">{studioSmsNumber}</span> (e.g.{' '}
-                          <span className="font-mono text-[#DED3BE]">
+                          <span className="font-mono font-bold text-[#E8B954]">{studioSmsNumber}</span> (e.g.{' '}
+                          <span className="font-mono text-[#F5E7C8]">
                             &ldquo;30 min aria practice. Question: How do I keep vibrato steady on sustained Ab4?&rdquo;
                           </span>
                           ). Save your cell number below so incoming texts link automatically to your student report, or
@@ -1232,19 +1232,19 @@ export function StudentPortal({
                       </div>
 
                       <div>
-                        <label className="block text-xs font-medium text-[#D4D4D8] mb-1">
+                        <label className="block text-xs font-medium text-[#DCD3C2] mb-1">
                           Registered Cell Phone Number
                         </label>
                         <input
                           value={studentPhone}
                           onChange={(e) => setStudentPhone(e.target.value)}
-                          className="w-full border border-white/20 bg-[#09090B] px-3 py-2 font-mono text-sm text-white"
+                          className="w-full border border-white/20 bg-[#06080D] px-3 py-2 font-mono text-sm text-white"
                           placeholder="(215) 555-0144"
                         />
                       </div>
 
                       <div>
-                        <label className="block text-xs font-medium text-[#D4D4D8] mb-1">
+                        <label className="block text-xs font-medium text-[#DCD3C2] mb-1">
                           Practice / Question Text Message
                         </label>
                         <textarea
@@ -1252,7 +1252,7 @@ export function StudentPortal({
                           rows={4}
                           value={smsDraftBody}
                           onChange={(e) => setSmsDraftBody(e.target.value)}
-                          className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-sm text-white"
+                          className="w-full border border-white/20 bg-[#06080D] px-3 py-2 text-sm text-white"
                           placeholder="Example: 25 min breathing & vocalises. Question: Can we check the bridge belt in my pop song?"
                         />
                       </div>
@@ -1261,7 +1261,7 @@ export function StudentPortal({
                     <button
                       type="submit"
                       disabled={practiceBusy}
-                      className="w-full border border-[#97ECFA] bg-[#97ECFA]/15 hover:bg-[#97ECFA]/25 py-2.5 text-sm font-extrabold text-[#97ECFA] inline-flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+                      className="w-full border border-[#E8B954] bg-[#E8B954]/15 hover:bg-[#E8B954]/25 py-2.5 text-sm font-extrabold text-[#E8B954] inline-flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
                     >
                       <Send className="w-4 h-4" />
                       {practiceBusy ? 'Sending Text...' : `Send Text Log to ${studioSmsNumber}`}
@@ -1270,10 +1270,10 @@ export function StudentPortal({
                 </div>
 
                 {/* Automated Reminder Rules + Dispatched Log */}
-                <div className="bg-[#121216] border border-white/15 p-6 space-y-4">
+                <div className="bg-[#0E121A] border border-white/15 p-6 space-y-4">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/12 pb-3">
                     <div>
-                      <p className="text-xs font-bold uppercase tracking-wider text-[#97ECFA] inline-flex items-center gap-1.5">
+                      <p className="text-xs font-bold uppercase tracking-wider text-[#E8B954] inline-flex items-center gap-1.5">
                         <Mail className="w-3.5 h-3.5" />
                         Automated Student Reminder &amp; Teacher Report Schedule
                       </p>
@@ -1282,24 +1282,24 @@ export function StudentPortal({
                       </h3>
                     </div>
                   </div>
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs text-[#D4D4D8]">
-                    <div className="border border-white/12 bg-[#09090B] p-4 space-y-1">
-                      <p className="font-bold text-[#97ECFA]">48 Hours Before Class (Email)</p>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs text-[#DCD3C2]">
+                    <div className="border border-white/12 bg-[#06080D] p-4 space-y-1">
+                      <p className="font-bold text-[#E8B954]">48 Hours Before Class (Email)</p>
                       <p className="leading-relaxed">
                         Emailed to <span className="font-mono text-white">{user.email}</span> with your Musician Video
                         Room portal link (or, for in-person lessons, a reminder to text Alize — or your assigned voice
                         teacher — for the address).
                       </p>
                     </div>
-                    <div className="border border-white/12 bg-[#09090B] p-4 space-y-1">
-                      <p className="font-bold text-[#DED3BE]">12 Hours Before Class (Teacher Report)</p>
+                    <div className="border border-white/12 bg-[#06080D] p-4 space-y-1">
+                      <p className="font-bold text-[#F5E7C8]">12 Hours Before Class (Teacher Report)</p>
                       <p className="leading-relaxed">
                         All minutes &amp; questions logged here or via SMS are compiled and emailed to your teacher so
                         they review your questions before class begins.
                       </p>
                     </div>
-                    <div className="border border-white/12 bg-[#09090B] p-4 space-y-1">
-                      <p className="font-bold text-[#97ECFA]">1 Hour Before Class (Cell Text SMS)</p>
+                    <div className="border border-white/12 bg-[#06080D] p-4 space-y-1">
+                      <p className="font-bold text-[#E8B954]">1 Hour Before Class (Cell Text SMS)</p>
                       <p className="leading-relaxed">
                         Texted to <span className="font-mono text-white">{studentPhone || 'your saved cell phone'}</span>{' '}
                         with your direct Video Chat Room portal link (or prompt to text Alize / your voice teacher for
@@ -1317,10 +1317,10 @@ export function StudentPortal({
                               {rem.windowLabel} · {rem.lessonDateTime}
                             </p>
                             {rem.messagePreview && (
-                              <p className="text-[#A1A1AA] mt-0.5">{rem.messagePreview}</p>
+                              <p className="text-[#B3A996] mt-0.5">{rem.messagePreview}</p>
                             )}
                           </div>
-                          <span className="font-mono text-[#97ECFA] shrink-0">
+                          <span className="font-mono text-[#E8B954] shrink-0">
                             {new Date(rem.sentAt).toLocaleString()}
                           </span>
                         </div>
@@ -1330,12 +1330,12 @@ export function StudentPortal({
                 </div>
 
                 {/* Practice History Feed */}
-                <div className="bg-[#121216] border border-white/15 p-6 space-y-4">
+                <div className="bg-[#0E121A] border border-white/15 p-6 space-y-4">
                   <h3 className="font-display text-2xl font-extrabold text-white">
                     Logged Practice Sessions &amp; Teacher Questions
                   </h3>
                   {practiceLogs.length === 0 ? (
-                    <p className="text-sm text-[#A1A1AA]">
+                    <p className="text-sm text-[#B3A996]">
                       No practice entries logged yet. Log your warm-up minutes or ask a question above so it appears on
                       your next 12-hour pre-lesson teacher report.
                     </p>
@@ -1345,14 +1345,14 @@ export function StudentPortal({
                         <article key={entry.id} className="py-4 flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                           <div className="space-y-1.5">
                             <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
-                              <span className="text-[#97ECFA] font-bold tabular-nums">
+                              <span className="text-[#E8B954] font-bold tabular-nums">
                                 {entry.minutesPracticed} min
                               </span>
-                              <span className="text-[#A1A1AA]">·</span>
-                              <span className="border border-white/20 px-2 py-0.5 text-[11px] text-[#DED3BE]">
+                              <span className="text-[#B3A996]">·</span>
+                              <span className="border border-white/20 px-2 py-0.5 text-[11px] text-[#F5E7C8]">
                                 {entry.source === 'sms' ? 'Logged via Text / SMS' : 'Logged in Portal'}
                               </span>
-                              <span className="text-[#A1A1AA] tabular-nums">
+                              <span className="text-[#B3A996] tabular-nums">
                                 {new Date(entry.practicedAt).toLocaleString()}
                               </span>
                               {entry.includedInReportBookingId && (
@@ -1361,8 +1361,8 @@ export function StudentPortal({
                             </div>
                             <p className="text-sm font-bold text-white">{entry.focusSummary}</p>
                             {entry.questionsForTeacher && (
-                              <div className="border border-[#97ECFA]/35 bg-[#09090B] p-3 text-xs text-[#E4E4E7]">
-                                <strong className="text-[#97ECFA]">Question for Teacher:</strong>{' '}
+                              <div className="border border-[#E8B954]/35 bg-[#06080D] p-3 text-xs text-[#EDE5D5]">
+                                <strong className="text-[#E8B954]">Question for Teacher:</strong>{' '}
                                 {entry.questionsForTeacher}
                               </div>
                             )}
@@ -1370,7 +1370,7 @@ export function StudentPortal({
                           <button
                             type="button"
                             onClick={() => void handleDeletePracticeLog(entry.id)}
-                            className="p-1.5 text-[#A1A1AA] hover:text-[#FCA5A5] shrink-0 cursor-pointer"
+                            className="p-1.5 text-[#B3A996] hover:text-[#FCA5A5] shrink-0 cursor-pointer"
                             aria-label="Delete practice log"
                           >
                             <Trash2 className="w-4 h-4" />
@@ -1386,15 +1386,15 @@ export function StudentPortal({
             {tab === 'lessons' && (
               <div className="space-y-6">
                 {notifications.some((n) => !n.read) && (
-                  <div className="bg-[#121216] border border-[#97ECFA] p-4 space-y-2.5">
+                  <div className="bg-[#0E121A] border border-[#E8B954] p-4 space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-xs font-bold uppercase tracking-wider text-[#97ECFA]">
+                      <p className="text-xs font-bold uppercase tracking-wider text-[#E8B954]">
                         Studio Account &amp; Billing Alerts ({notifications.filter((n) => !n.read).length} Unread)
                       </p>
                       <button
                         type="button"
                         onClick={() => void handleMarkNotificationsRead()}
-                        className="border border-white/25 px-3 py-1 text-[11px] font-bold text-[#DED3BE] hover:text-white cursor-pointer"
+                        className="border border-white/25 px-3 py-1 text-[11px] font-bold text-[#F5E7C8] hover:text-white cursor-pointer"
                       >
                         Mark All Read
                       </button>
@@ -1407,9 +1407,9 @@ export function StudentPortal({
                           <div key={n.id} className="py-2 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                             <div>
                               <span className="font-bold text-white">{n.title}: </span>
-                              <span className="text-[#D4D4D8]">{n.message}</span>
+                              <span className="text-[#DCD3C2]">{n.message}</span>
                             </div>
-                            <span className="font-mono text-[11px] text-[#A1A1AA] shrink-0">
+                            <span className="font-mono text-[11px] text-[#B3A996] shrink-0">
                               {new Date(n.createdAt).toLocaleString()}
                             </span>
                           </div>
@@ -1419,13 +1419,13 @@ export function StudentPortal({
                 )}
 
                 {prepaidCredits.length > 0 && (
-                  <div className="bg-[#121216] border border-[#97ECFA] p-5 space-y-3">
+                  <div className="bg-[#0E121A] border border-[#E8B954] p-5 space-y-3">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                       <div>
-                        <p className="text-xs font-bold uppercase tracking-wider text-[#97ECFA]">
+                        <p className="text-xs font-bold uppercase tracking-wider text-[#E8B954]">
                           Prepaid 5-Lesson Pack Credits Available
                         </p>
-                        <p className="text-xs text-[#D4D4D8] mt-0.5">
+                        <p className="text-xs text-[#DCD3C2] mt-0.5">
                           Schedule your remaining upfront flexible pack lessons anytime at $0.00 due.
                         </p>
                       </div>
@@ -1434,18 +1434,18 @@ export function StudentPortal({
                       {prepaidCredits.map((cred) => (
                         <div
                           key={cred.id}
-                          className="border border-white/15 bg-[#09090B] p-3.5 flex items-center justify-between gap-3"
+                          className="border border-white/15 bg-[#06080D] p-3.5 flex items-center justify-between gap-3"
                         >
                           <div>
                             <p className="font-bold text-sm text-white">{cred.serviceName}</p>
-                            <p className="text-xs font-mono text-[#DED3BE]">
+                            <p className="text-xs font-mono text-[#F5E7C8]">
                               {cred.remainingCount} credit(s) left · {cred.format}
                             </p>
                           </div>
                           <button
                             type="button"
                             onClick={() => onBookLesson(cred.serviceId)}
-                            className="bg-[#97ECFA] hover:bg-[#7DE2F4] px-3.5 py-2 text-xs font-extrabold text-[#09090B] shrink-0 cursor-pointer"
+                            className="bg-[#E8B954] hover:bg-[#F7D986] px-3.5 py-2 text-xs font-extrabold text-[#06080D] shrink-0 cursor-pointer"
                           >
                             Schedule Credit ($0 Due)
                           </button>
@@ -1456,16 +1456,16 @@ export function StudentPortal({
                 )}
 
                 {/* Saved Helcim Card, Contact Info & Exact 24h Billing Policy Panel */}
-                <div className="bg-[#121216] border border-white/15 p-5 space-y-4">
+                <div className="bg-[#0E121A] border border-white/15 p-5 space-y-4">
                   <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                     <div className="space-y-1.5">
-                      <p className="text-xs font-bold uppercase tracking-wider text-[#97ECFA] flex items-center gap-1.5">
+                      <p className="text-xs font-bold uppercase tracking-wider text-[#E8B954] flex items-center gap-1.5">
                         <CreditCard className="w-3.5 h-3.5" />
                         {savedPaymentMethod
                           ? `Saved Card in Helcim: ${savedPaymentMethod.brand} •••• ${savedPaymentMethod.last4} (Exp ${savedPaymentMethod.expMonth}/${savedPaymentMethod.expYear})`
                           : 'Helcim Saved Card & Exact 24-Hour Billing'}
                       </p>
-                      <p className="text-xs text-[#D4D4D8] max-w-3xl">
+                      <p className="text-xs text-[#DCD3C2] max-w-3xl">
                         Recurring appointments bill automatically via Helcim exactly{' '}
                         <strong>{bookingPolicies?.cancellationCutoffHours ?? 24} hours</strong> before each individual
                         lesson start time. Cancel or reschedule free more than{' '}
@@ -1475,7 +1475,7 @@ export function StudentPortal({
                         on file required).
                       </p>
                       {(editStreet || editPhone) && (
-                        <p className="text-[11px] font-mono text-[#DED3BE]">
+                        <p className="text-[11px] font-mono text-[#F5E7C8]">
                           {editPhone ? `Phone: ${editPhone} · ` : ''}
                           {editStreet
                             ? `Billing: ${editStreet}${editUnit ? `, ${editUnit}` : ''}, ${editCity}, ${editState} ${editPostalCode}, ${editCountry}`
@@ -1487,7 +1487,7 @@ export function StudentPortal({
                       <button
                         type="button"
                         onClick={() => setShowProfileEditor((v) => !v)}
-                        className="border border-white/25 bg-[#09090B] px-3.5 py-2 text-xs font-bold text-[#DED3BE] hover:border-[#97ECFA] hover:text-white cursor-pointer"
+                        className="border border-white/25 bg-[#06080D] px-3.5 py-2 text-xs font-bold text-[#F5E7C8] hover:border-[#E8B954] hover:text-white cursor-pointer"
                       >
                         {showProfileEditor ? 'Close Billing Address' : 'Edit Contact & Billing Address'}
                       </button>
@@ -1495,14 +1495,14 @@ export function StudentPortal({
                         type="button"
                         disabled={cardBusy}
                         onClick={() => void handleStartCardUpdate()}
-                        className="border border-[#97ECFA]/60 bg-[#09090B] px-3.5 py-2 text-xs font-bold text-[#97ECFA] hover:bg-[#97ECFA]/15 disabled:opacity-50 cursor-pointer"
+                        className="border border-[#E8B954]/60 bg-[#06080D] px-3.5 py-2 text-xs font-bold text-[#E8B954] hover:bg-[#E8B954]/15 disabled:opacity-50 cursor-pointer"
                       >
                         {cardBusy ? 'Connecting...' : savedPaymentMethod ? 'Update Helcim Card' : 'Add Helcim Card'}
                       </button>
                       <button
                         type="button"
                         onClick={() => onBookLesson()}
-                        className="bg-[#97ECFA] px-4 py-2 text-xs font-extrabold text-[#09090B] hover:bg-[#7DE2F4] cursor-pointer"
+                        className="bg-[#E8B954] px-4 py-2 text-xs font-extrabold text-[#06080D] hover:bg-[#F7D986] cursor-pointer"
                       >
                         Schedule Additional Lesson
                       </button>
@@ -1513,70 +1513,70 @@ export function StudentPortal({
                     <form onSubmit={handleSaveProfile} className="border-t border-white/12 pt-4 space-y-3 text-xs">
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                         <div>
-                          <label className="block text-[#D4D4D8] mb-1">Cell Phone (SMS Reminders)</label>
+                          <label className="block text-[#DCD3C2] mb-1">Cell Phone (SMS Reminders)</label>
                           <input
                             required
                             value={editPhone}
                             onChange={(e) => setEditPhone(e.target.value)}
-                            className="w-full border border-white/20 bg-[#09090B] px-3 py-2 font-mono text-white"
+                            className="w-full border border-white/20 bg-[#06080D] px-3 py-2 font-mono text-white"
                             placeholder="(215) 555-0144"
                           />
                         </div>
                         <div className="sm:col-span-2 lg:col-span-1">
-                          <label className="block text-[#D4D4D8] mb-1">Street Address</label>
+                          <label className="block text-[#DCD3C2] mb-1">Street Address</label>
                           <input
                             required
                             value={editStreet}
                             onChange={(e) => setEditStreet(e.target.value)}
-                            className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-white"
+                            className="w-full border border-white/20 bg-[#06080D] px-3 py-2 text-white"
                             placeholder="612 S Conestoga St"
                           />
                         </div>
                         <div>
-                          <label className="block text-[#D4D4D8] mb-1">Apt / Unit (Optional)</label>
+                          <label className="block text-[#DCD3C2] mb-1">Apt / Unit (Optional)</label>
                           <input
                             value={editUnit}
                             onChange={(e) => setEditUnit(e.target.value)}
-                            className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-white"
+                            className="w-full border border-white/20 bg-[#06080D] px-3 py-2 text-white"
                             placeholder="Apt 2B"
                           />
                         </div>
                         <div>
-                          <label className="block text-[#D4D4D8] mb-1">City</label>
+                          <label className="block text-[#DCD3C2] mb-1">City</label>
                           <input
                             required
                             value={editCity}
                             onChange={(e) => setEditCity(e.target.value)}
-                            className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-white"
+                            className="w-full border border-white/20 bg-[#06080D] px-3 py-2 text-white"
                           />
                         </div>
                         <div className="grid grid-cols-2 gap-2">
                           <div>
-                            <label className="block text-[#D4D4D8] mb-1">State</label>
+                            <label className="block text-[#DCD3C2] mb-1">State</label>
                             <input
                               required
                               value={editState}
                               onChange={(e) => setEditState(e.target.value)}
-                              className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-white"
+                              className="w-full border border-white/20 bg-[#06080D] px-3 py-2 text-white"
                             />
                           </div>
                           <div>
-                            <label className="block text-[#D4D4D8] mb-1">Postal Code</label>
+                            <label className="block text-[#DCD3C2] mb-1">Postal Code</label>
                             <input
                               required
                               value={editPostalCode}
                               onChange={(e) => setEditPostalCode(e.target.value)}
-                              className="w-full border border-white/20 bg-[#09090B] px-3 py-2 font-mono text-white"
+                              className="w-full border border-white/20 bg-[#06080D] px-3 py-2 font-mono text-white"
                             />
                           </div>
                         </div>
                         <div>
-                          <label className="block text-[#D4D4D8] mb-1">Country</label>
+                          <label className="block text-[#DCD3C2] mb-1">Country</label>
                           <input
                             required
                             value={editCountry}
                             onChange={(e) => setEditCountry(e.target.value)}
-                            className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-white"
+                            className="w-full border border-white/20 bg-[#06080D] px-3 py-2 text-white"
                           />
                         </div>
                       </div>
@@ -1584,14 +1584,14 @@ export function StudentPortal({
                         <button
                           type="submit"
                           disabled={profileBusy}
-                          className="bg-[#97ECFA] px-4 py-2 font-extrabold text-[#09090B] disabled:opacity-50 cursor-pointer"
+                          className="bg-[#E8B954] px-4 py-2 font-extrabold text-[#06080D] disabled:opacity-50 cursor-pointer"
                         >
                           {profileBusy ? 'Saving...' : 'Save Contact & Address'}
                         </button>
                         <button
                           type="button"
                           onClick={() => setShowProfileEditor(false)}
-                          className="border border-white/20 px-3 py-2 text-[#D4D4D8] cursor-pointer"
+                          className="border border-white/20 px-3 py-2 text-[#DCD3C2] cursor-pointer"
                         >
                           Cancel
                         </button>
@@ -1601,49 +1601,49 @@ export function StudentPortal({
 
                   {cardUpdateOpen && cardUpdateMode === 'helcim_preview' && (
                     <form onSubmit={handleConfirmPreviewCard} className="border-t border-white/12 pt-4 space-y-3 text-xs">
-                      <p className="font-bold text-[#DED3BE]">
+                      <p className="font-bold text-[#F5E7C8]">
                         Helcim Card Vault (Preview Checkout Mode — live HelcimPay modal opens when Helcim API token is configured)
                       </p>
                       <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                         <div className="sm:col-span-2">
-                          <label className="block text-[#D4D4D8] mb-1">Card Number</label>
+                          <label className="block text-[#DCD3C2] mb-1">Card Number</label>
                           <input
                             required
                             value={cardNumber}
                             onChange={(e) => setCardNumber(e.target.value)}
-                            className="w-full border border-white/20 bg-[#09090B] px-3 py-2 font-mono text-white"
+                            className="w-full border border-white/20 bg-[#06080D] px-3 py-2 font-mono text-white"
                             placeholder="4111 1111 1111 1111"
                           />
                         </div>
                         <div className="grid grid-cols-2 gap-2">
                           <div>
-                            <label className="block text-[#D4D4D8] mb-1">Exp Month</label>
+                            <label className="block text-[#DCD3C2] mb-1">Exp Month</label>
                             <input
                               required
                               value={cardExpMonth}
                               onChange={(e) => setCardExpMonth(e.target.value)}
-                              className="w-full border border-white/20 bg-[#09090B] px-3 py-2 font-mono text-white"
+                              className="w-full border border-white/20 bg-[#06080D] px-3 py-2 font-mono text-white"
                               placeholder="09"
                             />
                           </div>
                           <div>
-                            <label className="block text-[#D4D4D8] mb-1">Exp Year</label>
+                            <label className="block text-[#DCD3C2] mb-1">Exp Year</label>
                             <input
                               required
                               value={cardExpYear}
                               onChange={(e) => setCardExpYear(e.target.value)}
-                              className="w-full border border-white/20 bg-[#09090B] px-3 py-2 font-mono text-white"
+                              className="w-full border border-white/20 bg-[#06080D] px-3 py-2 font-mono text-white"
                               placeholder="2029"
                             />
                           </div>
                         </div>
                         <div>
-                          <label className="block text-[#D4D4D8] mb-1">Cardholder Name</label>
+                          <label className="block text-[#DCD3C2] mb-1">Cardholder Name</label>
                           <input
                             required
                             value={cardName}
                             onChange={(e) => setCardName(e.target.value)}
-                            className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-white"
+                            className="w-full border border-white/20 bg-[#06080D] px-3 py-2 text-white"
                           />
                         </div>
                       </div>
@@ -1651,7 +1651,7 @@ export function StudentPortal({
                         <button
                           type="submit"
                           disabled={cardBusy}
-                          className="bg-[#97ECFA] px-4 py-2 font-extrabold text-[#09090B] disabled:opacity-50 cursor-pointer"
+                          className="bg-[#E8B954] px-4 py-2 font-extrabold text-[#06080D] disabled:opacity-50 cursor-pointer"
                         >
                           {cardBusy ? 'Saving Card...' : 'Save Card to Helcim Profile'}
                         </button>
@@ -1661,7 +1661,7 @@ export function StudentPortal({
                             setCardUpdateOpen(false);
                             setCardCheckoutToken('');
                           }}
-                          className="border border-white/20 px-3 py-2 text-[#D4D4D8] cursor-pointer"
+                          className="border border-white/20 px-3 py-2 text-[#DCD3C2] cursor-pointer"
                         >
                           Close
                         </button>
@@ -1695,9 +1695,9 @@ export function StudentPortal({
                   const activeSeries = Array.from(seriesGroups.entries());
                   if (activeSeries.length === 0) return null;
                   return (
-                    <div className="bg-[#121216] border border-white/15 p-5 space-y-4">
+                    <div className="bg-[#0E121A] border border-white/15 p-5 space-y-4">
                       <div>
-                        <p className="text-xs font-bold uppercase tracking-wider text-[#DED3BE]">
+                        <p className="text-xs font-bold uppercase tracking-wider text-[#F5E7C8]">
                           Recurring Weekly Lesson Series
                         </p>
                         <h3 className="font-display text-xl font-extrabold text-white">
@@ -1709,10 +1709,10 @@ export function StudentPortal({
                           const sorted = list.slice().sort((a, b) => a.date.localeCompare(b.date));
                           const nextBk = sorted[0];
                           return (
-                            <div key={sid} className="border border-white/12 bg-[#09090B] p-4 space-y-3">
+                            <div key={sid} className="border border-white/12 bg-[#06080D] p-4 space-y-3">
                               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                                 <div>
-                                  <p className="text-xs font-mono text-[#97ECFA] tabular-nums">
+                                  <p className="text-xs font-mono text-[#E8B954] tabular-nums">
                                     {sorted.length} upcoming session(s) · {nextBk.startTime} ({nextBk.timeZone || 'America/New_York'}) · {nextBk.format}
                                   </p>
                                   <p className="text-sm font-bold text-white">
@@ -1723,7 +1723,7 @@ export function StudentPortal({
                                   <button
                                     type="button"
                                     onClick={() => void handleOpenSeriesReschedule(sid, nextBk)}
-                                    className="border border-white/25 px-3 py-1.5 text-xs font-bold text-[#DED3BE] hover:border-[#97ECFA] hover:text-white cursor-pointer"
+                                    className="border border-white/25 px-3 py-1.5 text-xs font-bold text-[#F5E7C8] hover:border-[#E8B954] hover:text-white cursor-pointer"
                                   >
                                     Change Weekly Time
                                   </button>
@@ -1740,8 +1740,8 @@ export function StudentPortal({
                               </div>
 
                               {seriesConfirmCancelId === sid && (
-                                <div className="border border-[#FCA5A5]/40 bg-[#121216] p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-                                  <p className="text-[#D4D4D8]">
+                                <div className="border border-[#FCA5A5]/40 bg-[#0E121A] p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                                  <p className="text-[#DCD3C2]">
                                     Cancel all future lessons in this recurring series beyond the 24-hour cutoff along
                                     with their scheduled 24h charges?
                                   </p>
@@ -1750,14 +1750,14 @@ export function StudentPortal({
                                       type="button"
                                       disabled={seriesBusy}
                                       onClick={() => void handleCancelSeries(sid)}
-                                      className="bg-[#FCA5A5] text-[#09090B] px-3 py-1.5 font-extrabold cursor-pointer"
+                                      className="bg-[#FCA5A5] text-[#06080D] px-3 py-1.5 font-extrabold cursor-pointer"
                                     >
                                       {seriesBusy ? 'Cancelling...' : 'Confirm Cancel Series'}
                                     </button>
                                     <button
                                       type="button"
                                       onClick={() => setSeriesConfirmCancelId(null)}
-                                      className="border border-white/20 px-3 py-1.5 text-[#D4D4D8] cursor-pointer"
+                                      className="border border-white/20 px-3 py-1.5 text-[#DCD3C2] cursor-pointer"
                                     >
                                       Keep Series
                                     </button>
@@ -1766,23 +1766,23 @@ export function StudentPortal({
                               )}
 
                               {seriesRescheduleId === sid && (
-                                <div className="border border-[#97ECFA]/40 bg-[#121216] p-3 space-y-2.5 text-xs">
+                                <div className="border border-[#E8B954]/40 bg-[#0E121A] p-3 space-y-2.5 text-xs">
                                   <div className="flex items-center justify-between">
-                                    <p className="font-bold text-[#97ECFA]">
+                                    <p className="font-bold text-[#E8B954]">
                                       Select New Weekly Time for Remaining Series Sessions
                                     </p>
                                     <button
                                       type="button"
                                       onClick={() => setSeriesRescheduleId(null)}
-                                      className="text-[#A1A1AA] hover:text-white cursor-pointer"
+                                      className="text-[#B3A996] hover:text-white cursor-pointer"
                                     >
                                       Close
                                     </button>
                                   </div>
                                   {seriesSlotsLoading ? (
-                                    <p className="text-[#A1A1AA]">Checking open slots across weekly dates...</p>
+                                    <p className="text-[#B3A996]">Checking open slots across weekly dates...</p>
                                   ) : seriesOpenSlots.length === 0 ? (
-                                    <p className="text-[#A1A1AA]">No alternative open slots found for that weekday.</p>
+                                    <p className="text-[#B3A996]">No alternative open slots found for that weekday.</p>
                                   ) : (
                                     <div className="flex flex-wrap gap-1.5">
                                       {seriesOpenSlots.map((slot) => (
@@ -1792,7 +1792,7 @@ export function StudentPortal({
                                           onClick={() => setSeriesNewTime(slot)}
                                           className={`border px-2.5 py-1 font-mono cursor-pointer ${
                                             seriesNewTime === slot
-                                              ? 'border-[#97ECFA] bg-[#97ECFA] text-[#09090B] font-bold'
+                                              ? 'border-[#E8B954] bg-[#E8B954] text-[#06080D] font-bold'
                                               : 'border-white/20 text-white'
                                           }`}
                                         >
@@ -1805,7 +1805,7 @@ export function StudentPortal({
                                     type="button"
                                     disabled={!seriesNewTime || seriesBusy}
                                     onClick={() => void handleRescheduleSeries(sid)}
-                                    className="bg-[#97ECFA] px-4 py-1.5 font-extrabold text-[#09090B] disabled:opacity-40 cursor-pointer"
+                                    className="bg-[#E8B954] px-4 py-1.5 font-extrabold text-[#06080D] disabled:opacity-40 cursor-pointer"
                                   >
                                     {seriesBusy ? 'Updating Series...' : 'Apply New Weekly Time'}
                                   </button>
@@ -1819,27 +1819,27 @@ export function StudentPortal({
                   );
                 })()}
 
-                <div className="bg-[#121216] border border-white/15 p-6 sm:p-8">
+                <div className="bg-[#0E121A] border border-white/15 p-6 sm:p-8">
                   <div className="mb-6">
                     <h2 className="font-display text-2xl font-extrabold text-white">
                       Upcoming &amp; Past Lessons
                     </h2>
-                    <p className="text-sm text-[#A1A1AA]">
+                    <p className="text-sm text-[#B3A996]">
                       Launch your high-fidelity Musician Video Studio or manage reschedules &gt;24 hours ahead.
                     </p>
                   </div>
 
                   {bookings.length === 0 ? (
                     <div className="border border-dashed border-white/20 p-8 text-center">
-                      <Calendar className="w-8 h-8 text-[#97ECFA] mx-auto mb-3" />
+                      <Calendar className="w-8 h-8 text-[#E8B954] mx-auto mb-3" />
                       <p className="text-sm font-bold text-white mb-1">No lessons booked yet</p>
-                      <p className="text-xs text-[#A1A1AA] mb-4">
+                      <p className="text-xs text-[#B3A996] mb-4">
                         Reserve a voice lesson or complimentary 15-minute consultation to get your video studio link.
                       </p>
                       <button
                         type="button"
                         onClick={() => onBookLesson()}
-                        className="bg-[#97ECFA] px-5 py-2 text-xs font-bold text-[#09090B] cursor-pointer"
+                        className="bg-[#E8B954] px-5 py-2 text-xs font-bold text-[#06080D] cursor-pointer"
                       >
                         Book a Lesson
                       </button>
@@ -1893,26 +1893,26 @@ export function StudentPortal({
                           <div key={bk.id} className="py-5 space-y-4">
                             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                               <div>
-                                <p className="text-xs font-mono text-[#DED3BE] tabular-nums">
+                                <p className="text-xs font-mono text-[#F5E7C8] tabular-nums">
                                   {bk.date} · {bk.startTime} – {bk.endTime}
                                   {bk.timeZone ? ` (${bk.timeZone})` : ''} · {bk.format} · {bookingTypeLabel}
                                   {bk.confirmationNumber ? ` · #${bk.confirmationNumber}` : ''}
                                 </p>
                                 <h3
                                   className={`font-display text-xl font-bold ${
-                                    isCancelled ? 'text-[#71717A] line-through' : 'text-white'
+                                    isCancelled ? 'text-[#8B806C] line-through' : 'text-white'
                                   }`}
                                 >
                                   {bk.serviceName}
                                 </h3>
-                                <p className="text-xs text-[#A1A1AA]">
+                                <p className="text-xs text-[#B3A996]">
                                   with {bk.teacherName} ·{' '}
-                                  <span className={bk.paymentStatus === 'charge_failed' ? 'text-[#FCA5A5]' : 'text-[#97ECFA]'}>
+                                  <span className={bk.paymentStatus === 'charge_failed' ? 'text-[#FCA5A5]' : 'text-[#E8B954]'}>
                                     {billingLabel}
                                   </span>
                                 </p>
                                 {bk.rescheduledFrom && (
-                                  <p className="text-[11px] text-[#A1A1AA] mt-0.5">
+                                  <p className="text-[11px] text-[#B3A996] mt-0.5">
                                     Rescheduled from {bk.rescheduledFrom}
                                   </p>
                                 )}
@@ -1924,7 +1924,7 @@ export function StudentPortal({
                                     type="button"
                                     disabled={retryingScheduleId === matchingSched.id}
                                     onClick={() => void handleRetrySchedule(matchingSched.id)}
-                                    className="bg-[#FCA5A5] text-[#09090B] px-3 py-2 text-xs font-extrabold cursor-pointer disabled:opacity-50"
+                                    className="bg-[#FCA5A5] text-[#06080D] px-3 py-2 text-xs font-extrabold cursor-pointer disabled:opacity-50"
                                   >
                                     {retryingScheduleId === matchingSched.id ? 'Retrying...' : 'Retry Payment Now'}
                                   </button>
@@ -1939,7 +1939,7 @@ export function StudentPortal({
                                       setConfirmCancelId(null);
                                       setBookingActionErr('');
                                     }}
-                                    className="border border-white/25 px-3 py-2 text-xs font-bold text-[#DED3BE] hover:border-[#97ECFA] hover:text-[#97ECFA] inline-flex items-center gap-1.5 cursor-pointer"
+                                    className="border border-white/25 px-3 py-2 text-xs font-bold text-[#F5E7C8] hover:border-[#E8B954] hover:text-[#E8B954] inline-flex items-center gap-1.5 cursor-pointer"
                                   >
                                     <RefreshCw className="w-3.5 h-3.5" />
                                     Reschedule (&gt;24h)
@@ -1962,8 +1962,8 @@ export function StudentPortal({
                                 )}
 
                                 {!isCancelled && hrsLeft <= 24 && hrsLeft > -2 && !isConsult && (
-                                  <span className="text-[11px] font-mono text-[#DED3BE] border border-white/15 px-2.5 py-1.5 inline-flex items-center gap-1">
-                                    <Clock className="w-3 h-3 text-[#97ECFA]" />
+                                  <span className="text-[11px] font-mono text-[#F5E7C8] border border-white/15 px-2.5 py-1.5 inline-flex items-center gap-1">
+                                    <Clock className="w-3 h-3 text-[#E8B954]" />
                                     Within 24h billing window
                                   </span>
                                 )}
@@ -1972,7 +1972,7 @@ export function StudentPortal({
                                   <button
                                     type="button"
                                     onClick={() => onEnterStudioRoom(bk.roomId)}
-                                    className="bg-[#97ECFA] px-5 py-2.5 text-xs font-bold text-[#09090B] hover:bg-[#7DE2F4] inline-flex items-center gap-2 cursor-pointer"
+                                    className="bg-[#E8B954] px-5 py-2.5 text-xs font-bold text-[#06080D] hover:bg-[#F7D986] inline-flex items-center gap-2 cursor-pointer"
                                   >
                                     <Video className="w-4 h-4" />
                                     Join Musician Video Studio
@@ -1982,8 +1982,8 @@ export function StudentPortal({
                             </div>
 
                             {confirmCancelId === bk.id && (
-                              <div className="border border-[#FCA5A5]/40 bg-[#09090B] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-                                <p className="text-[#D4D4D8]">
+                              <div className="border border-[#FCA5A5]/40 bg-[#06080D] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                                <p className="text-[#DCD3C2]">
                                   {hrsLeft <= 24 && isConsult && bk.paymentStatus === 'card_on_file_scheduled' ? (
                                     <>
                                       Less than 24 hours remain before your <strong>15-Minute Consultation</strong>.
@@ -2004,7 +2004,7 @@ export function StudentPortal({
                                     type="button"
                                     disabled={bookingActionBusy}
                                     onClick={() => void handleCancelBooking(bk.id)}
-                                    className="bg-[#FCA5A5] text-[#09090B] px-3.5 py-1.5 font-extrabold cursor-pointer"
+                                    className="bg-[#FCA5A5] text-[#06080D] px-3.5 py-1.5 font-extrabold cursor-pointer"
                                   >
                                     {bookingActionBusy
                                       ? 'Cancelling...'
@@ -2015,7 +2015,7 @@ export function StudentPortal({
                                   <button
                                     type="button"
                                     onClick={() => setConfirmCancelId(null)}
-                                    className="border border-white/20 px-3 py-1.5 text-[#D4D4D8] cursor-pointer"
+                                    className="border border-white/20 px-3 py-1.5 text-[#DCD3C2] cursor-pointer"
                                   >
                                     Keep Lesson
                                   </button>
@@ -2024,26 +2024,26 @@ export function StudentPortal({
                             )}
 
                             {rescheduleTarget?.id === bk.id && (
-                              <div className="border border-[#97ECFA]/40 bg-[#09090B] p-4 space-y-3 text-xs">
+                              <div className="border border-[#E8B954]/40 bg-[#06080D] p-4 space-y-3 text-xs">
                                 <div className="flex items-center justify-between">
-                                  <p className="font-bold text-[#97ECFA]">
+                                  <p className="font-bold text-[#E8B954]">
                                     Reschedule Lesson with {bk.teacherName} (&gt;24h Notice)
                                   </p>
                                   <button
                                     type="button"
                                     onClick={() => setRescheduleTarget(null)}
-                                    className="text-[#A1A1AA] hover:text-white cursor-pointer"
+                                    className="text-[#B3A996] hover:text-white cursor-pointer"
                                   >
                                     Close
                                   </button>
                                 </div>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                   <div>
-                                    <label className="block text-[#D4D4D8] mb-1">Choose New Date</label>
+                                    <label className="block text-[#DCD3C2] mb-1">Choose New Date</label>
                                     <select
                                       value={rescheduleDate}
                                       onChange={(e) => setRescheduleDate(e.target.value)}
-                                      className="w-full border border-white/20 bg-[#121216] px-2.5 py-2 text-white"
+                                      className="w-full border border-white/20 bg-[#0E121A] px-2.5 py-2 text-white"
                                     >
                                       {upcomingDates.map((d) => (
                                         <option key={d.iso} value={d.iso}>
@@ -2053,11 +2053,11 @@ export function StudentPortal({
                                     </select>
                                   </div>
                                   <div>
-                                    <label className="block text-[#D4D4D8] mb-1">Open Calendar Times</label>
+                                    <label className="block text-[#DCD3C2] mb-1">Open Calendar Times</label>
                                     {rescheduleSlotsLoading ? (
-                                      <p className="text-[#A1A1AA] py-2">Loading slots...</p>
+                                      <p className="text-[#B3A996] py-2">Loading slots...</p>
                                     ) : rescheduleSlots.length === 0 ? (
-                                      <p className="text-[#A1A1AA] py-2">No openings on this date.</p>
+                                      <p className="text-[#B3A996] py-2">No openings on this date.</p>
                                     ) : (
                                       <div className="flex flex-wrap gap-1.5">
                                         {rescheduleSlots.map((slot) => (
@@ -2067,7 +2067,7 @@ export function StudentPortal({
                                             onClick={() => setRescheduleTime(slot)}
                                             className={`border px-2.5 py-1.5 font-mono cursor-pointer ${
                                               rescheduleTime === slot
-                                                ? 'border-[#97ECFA] bg-[#97ECFA] text-[#09090B] font-bold'
+                                                ? 'border-[#E8B954] bg-[#E8B954] text-[#06080D] font-bold'
                                                 : 'border-white/20 text-white'
                                             }`}
                                           >
@@ -2082,7 +2082,7 @@ export function StudentPortal({
                                   type="button"
                                   disabled={!rescheduleTime || bookingActionBusy}
                                   onClick={() => void handleConfirmReschedule()}
-                                  className="bg-[#97ECFA] px-4 py-2 font-extrabold text-[#09090B] disabled:opacity-40 cursor-pointer"
+                                  className="bg-[#E8B954] px-4 py-2 font-extrabold text-[#06080D] disabled:opacity-40 cursor-pointer"
                                 >
                                   {bookingActionBusy ? 'Updating Calendar...' : 'Confirm New Date & Time'}
                                 </button>
@@ -2098,9 +2098,9 @@ export function StudentPortal({
                 {/* Exact 24-Hour Scheduled Charges & Helcim Payment Ledger */}
                 {(paymentSchedules.length > 0 || paymentTransactions.length > 0) && (
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                    <div className="bg-[#121216] border border-white/15 p-5 space-y-3">
+                    <div className="bg-[#0E121A] border border-white/15 p-5 space-y-3">
                       <div>
-                        <p className="text-xs font-bold uppercase tracking-wider text-[#97ECFA]">
+                        <p className="text-xs font-bold uppercase tracking-wider text-[#E8B954]">
                           24-Hour Automated Billing Queue
                         </p>
                         <h3 className="font-display text-lg font-extrabold text-white">
@@ -2108,7 +2108,7 @@ export function StudentPortal({
                         </h3>
                       </div>
                       {paymentSchedules.length === 0 ? (
-                        <p className="text-xs text-[#A1A1AA]">No recurring 24-hour auto-charges scheduled.</p>
+                        <p className="text-xs text-[#B3A996]">No recurring 24-hour auto-charges scheduled.</p>
                       ) : (
                         <div className="divide-y divide-white/10 border-t border-white/10">
                           {paymentSchedules.map((sched) => (
@@ -2116,11 +2116,11 @@ export function StudentPortal({
                               <div>
                                 <p className="font-bold text-white">
                                   {sched.serviceName} ·{' '}
-                                  <span className="font-mono text-[#DED3BE]">
+                                  <span className="font-mono text-[#F5E7C8]">
                                     {sched.lessonDate} {sched.lessonStartTime}
                                   </span>
                                 </p>
-                                <p className="text-[#A1A1AA] font-mono text-[11px]">
+                                <p className="text-[#B3A996] font-mono text-[11px]">
                                   Bills 24h Prior: {new Date(sched.scheduledChargeAt).toLocaleString()} ({sched.timeZone})
                                 </p>
                                 {sched.lastError && <p className="text-[#FCA5A5] mt-0.5">{sched.lastError}</p>}
@@ -2136,8 +2136,8 @@ export function StudentPortal({
                                       : sched.status === 'failed'
                                       ? 'text-[#FCA5A5]'
                                       : sched.status === 'cancelled' || sched.status === 'refunded'
-                                      ? 'text-[#A1A1AA]'
-                                      : 'text-[#97ECFA]'
+                                      ? 'text-[#B3A996]'
+                                      : 'text-[#E8B954]'
                                   }`}
                                 >
                                   {sched.status}
@@ -2147,7 +2147,7 @@ export function StudentPortal({
                                     type="button"
                                     disabled={retryingScheduleId === sched.id}
                                     onClick={() => void handleRetrySchedule(sched.id)}
-                                    className="bg-[#FCA5A5] text-[#09090B] px-2.5 py-1 font-extrabold cursor-pointer"
+                                    className="bg-[#FCA5A5] text-[#06080D] px-2.5 py-1 font-extrabold cursor-pointer"
                                   >
                                     Retry
                                   </button>
@@ -2159,9 +2159,9 @@ export function StudentPortal({
                       )}
                     </div>
 
-                    <div className="bg-[#121216] border border-white/15 p-5 space-y-3">
+                    <div className="bg-[#0E121A] border border-white/15 p-5 space-y-3">
                       <div>
-                        <p className="text-xs font-bold uppercase tracking-wider text-[#DED3BE]">
+                        <p className="text-xs font-bold uppercase tracking-wider text-[#F5E7C8]">
                           Helcim Payment History
                         </p>
                         <h3 className="font-display text-lg font-extrabold text-white">
@@ -2169,14 +2169,14 @@ export function StudentPortal({
                         </h3>
                       </div>
                       {paymentTransactions.length === 0 ? (
-                        <p className="text-xs text-[#A1A1AA]">No Helcim payment transactions recorded yet.</p>
+                        <p className="text-xs text-[#B3A996]">No Helcim payment transactions recorded yet.</p>
                       ) : (
                         <div className="divide-y divide-white/10 border-t border-white/10">
                           {paymentTransactions.slice(0, 20).map((tx) => (
                             <div key={tx.id} className="py-3 text-xs flex items-center justify-between gap-3">
                               <div>
                                 <p className="font-bold text-white">{tx.serviceName}</p>
-                                <p className="text-[11px] font-mono text-[#A1A1AA]">
+                                <p className="text-[11px] font-mono text-[#B3A996]">
                                   {new Date(tx.createdAt).toLocaleString()} · {tx.type} · Ref {tx.helcimTransactionId}
                                 </p>
                               </div>
@@ -2190,7 +2190,7 @@ export function StudentPortal({
                                       ? 'text-[#86EFAC]'
                                       : tx.status === 'failed'
                                       ? 'text-[#FCA5A5]'
-                                      : 'text-[#DED3BE]'
+                                      : 'text-[#F5E7C8]'
                                   }`}
                                 >
                                   {tx.status}
@@ -2212,7 +2212,7 @@ export function StudentPortal({
                   <div className="space-y-4">
                     <div className="flex items-center justify-between gap-3">
                       <div>
-                        <p className="text-xs font-bold uppercase tracking-wider text-[#97ECFA]">
+                        <p className="text-xs font-bold uppercase tracking-wider text-[#E8B954]">
                           The Vocal Toolbox · $15 Performance Critiques
                         </p>
                         <h2 className="font-display text-2xl font-extrabold text-white">
@@ -2223,7 +2223,7 @@ export function StudentPortal({
                         <button
                           type="button"
                           onClick={onOpenToolbox}
-                          className="border border-[#97ECFA] px-3.5 py-2 text-xs font-bold text-[#97ECFA] hover:bg-[#97ECFA]/10 cursor-pointer"
+                          className="border border-[#E8B954] px-3.5 py-2 text-xs font-bold text-[#E8B954] hover:bg-[#E8B954]/10 cursor-pointer"
                         >
                           Submit New Clip ($15)
                         </button>
@@ -2235,7 +2235,7 @@ export function StudentPortal({
                           ? `${sub.videoUrl}?accessToken=${encodeURIComponent(token)}`
                           : sub.videoUrl;
                         return (
-                          <article key={sub.id} className="bg-[#121216] border border-white/15 p-5 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                          <article key={sub.id} className="bg-[#0E121A] border border-white/15 p-5 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
                             <div className="lg:col-span-4">
                               {sub.videoUrl.startsWith('/api/toolbox/video/') ? (
                                 <video src={videoSrc} controls playsInline className="w-full max-h-48 bg-black border border-white/12" />
@@ -2244,7 +2244,7 @@ export function StudentPortal({
                                   href={sub.videoUrl}
                                   target="_blank"
                                   rel="noreferrer"
-                                  className="inline-flex items-center gap-2 border border-[#97ECFA] px-3.5 py-2 text-xs font-bold text-[#97ECFA]"
+                                  className="inline-flex items-center gap-2 border border-[#E8B954] px-3.5 py-2 text-xs font-bold text-[#E8B954]"
                                 >
                                   <Video className="w-4 h-4" />
                                   Open Video Link
@@ -2253,10 +2253,10 @@ export function StudentPortal({
                             </div>
                             <div className="lg:col-span-8 space-y-2">
                               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                                <span className="font-mono text-[#DED3BE]">
+                                <span className="font-mono text-[#F5E7C8]">
                                   {new Date(sub.createdAt).toLocaleDateString()} · $15.00 Paid
                                 </span>
-                                <span className={`font-bold ${sub.status === 'reviewed' ? 'text-[#4ADE80]' : 'text-[#97ECFA]'}`}>
+                                <span className={`font-bold ${sub.status === 'reviewed' ? 'text-[#4ADE80]' : 'text-[#E8B954]'}`}>
                                   {sub.status === 'reviewed'
                                     ? 'Critique Ready'
                                     : `24h Turnaround · Due ${new Date(sub.dueBy).toLocaleString()}`}
@@ -2266,12 +2266,12 @@ export function StudentPortal({
                                 {sub.repertoireOrFocus} — {sub.exerciseTitle}
                               </h3>
                               {sub.alizeFeedback ? (
-                                <div className="border border-[#97ECFA]/40 bg-[#09090B] p-3.5 text-xs text-white whitespace-pre-wrap leading-relaxed">
-                                  <p className="font-bold text-[#97ECFA] mb-1">Feedback from Alize Francheska Rozsnyai</p>
+                                <div className="border border-[#E8B954]/40 bg-[#06080D] p-3.5 text-xs text-white whitespace-pre-wrap leading-relaxed">
+                                  <p className="font-bold text-[#E8B954] mb-1">Feedback from Alize Francheska Rozsnyai</p>
                                   {sub.alizeFeedback}
                                 </div>
                               ) : (
-                                <p className="text-xs text-[#A1A1AA]">
+                                <p className="text-xs text-[#B3A996]">
                                   Alize is reviewing your clip and will post feedback within 24 hours.
                                 </p>
                               )}
@@ -2285,7 +2285,7 @@ export function StudentPortal({
 
                 <div className="space-y-4">
                   <div>
-                    <p className="text-xs font-bold uppercase tracking-wider text-[#97ECFA]">
+                    <p className="text-xs font-bold uppercase tracking-wider text-[#E8B954]">
                       Session Archives · Teacher Remarks &amp; Whiteboards Included
                     </p>
                     <h2 className="font-display text-2xl font-extrabold text-white">
@@ -2294,16 +2294,16 @@ export function StudentPortal({
                   </div>
 
                   {lessonArchives.length === 0 ? (
-                    <div className="bg-[#121216] border border-white/15 p-6 text-sm text-[#A1A1AA]">
+                    <div className="bg-[#0E121A] border border-white/15 p-6 text-sm text-[#B3A996]">
                       Enter a Musician Video Studio lesson to take notes, receive automatic teacher remarks, and save whiteboards.
                     </div>
                   ) : (
                     <div className="space-y-6">
                       {lessonArchives.map((arch) => (
-                        <article key={arch.roomId} className="bg-[#121216] border border-white/15 p-6 space-y-5">
+                        <article key={arch.roomId} className="bg-[#0E121A] border border-white/15 p-6 space-y-5">
                           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/12 pb-4">
                             <div>
-                              <p className="text-xs font-mono text-[#DED3BE]">
+                              <p className="text-xs font-mono text-[#F5E7C8]">
                                 {arch.date} · with {arch.teacherName}
                               </p>
                               <h3 className="font-display text-2xl font-extrabold text-white">
@@ -2313,7 +2313,7 @@ export function StudentPortal({
                             <button
                               type="button"
                               onClick={() => downloadLessonNotesPackage(arch)}
-                              className="bg-[#97ECFA] hover:bg-[#7DE2F4] px-4 py-2 text-xs font-bold text-[#09090B] inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                              className="bg-[#E8B954] hover:bg-[#F7D986] px-4 py-2 text-xs font-bold text-[#06080D] inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
                             >
                               <Download className="w-4 h-4" />
                               Download Lesson Notes &amp; Whiteboards
@@ -2322,7 +2322,7 @@ export function StudentPortal({
 
                           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
                             <div className="lg:col-span-6 space-y-2">
-                              <label className="block text-xs font-bold uppercase tracking-wider text-[#DED3BE]">
+                              <label className="block text-xs font-bold uppercase tracking-wider text-[#F5E7C8]">
                                 My Notes for This Lesson
                               </label>
                               <textarea
@@ -2331,19 +2331,19 @@ export function StudentPortal({
                                 onChange={(e) =>
                                   setArchiveDrafts((prev) => ({ ...prev, [arch.roomId]: e.target.value }))
                                 }
-                                className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-sm text-white focus:outline-none focus:border-[#97ECFA]"
+                                className="w-full border border-white/20 bg-[#06080D] px-3 py-2 text-sm text-white focus:outline-none focus:border-[#E8B954]"
                                 placeholder="Record vocal sensations, repertoire cues, and practice takeaways..."
                               />
                               <div className="flex items-center gap-3">
                                 <button
                                   type="button"
                                   onClick={() => void handleSaveArchiveNotes(arch.roomId)}
-                                  className="border border-[#97ECFA] bg-[#97ECFA]/15 px-3 py-1.5 text-xs font-bold text-[#97ECFA] hover:bg-[#97ECFA]/25 cursor-pointer"
+                                  className="border border-[#E8B954] bg-[#E8B954]/15 px-3 py-1.5 text-xs font-bold text-[#E8B954] hover:bg-[#E8B954]/25 cursor-pointer"
                                 >
                                   Save My Lesson Notes
                                 </button>
                                 {archiveSaveStatus[arch.roomId] && (
-                                  <span className="text-xs text-[#97ECFA] inline-flex items-center gap-1">
+                                  <span className="text-xs text-[#E8B954] inline-flex items-center gap-1">
                                     <Check className="w-3.5 h-3.5" />
                                     {archiveSaveStatus[arch.roomId]}
                                   </span>
@@ -2352,18 +2352,18 @@ export function StudentPortal({
                             </div>
 
                             <div className="lg:col-span-6 space-y-2">
-                              <p className="text-xs font-bold uppercase tracking-wider text-[#97ECFA]">
+                              <p className="text-xs font-bold uppercase tracking-wider text-[#E8B954]">
                                 Teacher Remarks (Auto-Synced)
                               </p>
                               {arch.teacherRemarks.length === 0 ? (
-                                <p className="text-xs text-[#A1A1AA] border border-white/10 bg-[#09090B] p-4">
+                                <p className="text-xs text-[#B3A996] border border-white/10 bg-[#06080D] p-4">
                                   Teacher remarks posted during or after your lesson automatically appear here.
                                 </p>
                               ) : (
                                 <div className="space-y-2 max-h-48 overflow-y-auto">
                                   {arch.teacherRemarks.map((rem) => (
-                                    <div key={rem.id} className="border-l-2 border-[#97ECFA] bg-[#09090B] p-3 text-xs">
-                                      <p className="font-bold text-[#DED3BE] mb-0.5">
+                                    <div key={rem.id} className="border-l-2 border-[#E8B954] bg-[#06080D] p-3 text-xs">
+                                      <p className="font-bold text-[#F5E7C8] mb-0.5">
                                         {rem.author} · {new Date(rem.createdAt).toLocaleDateString()}
                                       </p>
                                       <p className="text-white/95 whitespace-pre-wrap">{rem.text}</p>
@@ -2377,17 +2377,17 @@ export function StudentPortal({
                           {(arch.aiStructuredNotes || arch.aiTranscript) && (
                             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 border-t border-white/10 pt-4">
                               {arch.aiStructuredNotes && (
-                                <div className="bg-[#09090B] border border-white/12 p-4 space-y-1.5">
-                                  <p className="text-xs font-bold text-[#97ECFA]">AI Full Written Lesson Notes</p>
+                                <div className="bg-[#06080D] border border-white/12 p-4 space-y-1.5">
+                                  <p className="text-xs font-bold text-[#E8B954]">AI Full Written Lesson Notes</p>
                                   <p className="text-xs text-white/90 whitespace-pre-wrap leading-relaxed">
                                     {arch.aiStructuredNotes}
                                   </p>
                                 </div>
                               )}
                               {arch.aiTranscript && (
-                                <div className="bg-[#09090B] border border-white/12 p-4 space-y-1.5">
-                                  <p className="text-xs font-bold text-[#DED3BE]">Session Audio Transcript</p>
-                                  <p className="text-xs text-[#D4D4D8] whitespace-pre-wrap max-h-52 overflow-y-auto">
+                                <div className="bg-[#06080D] border border-white/12 p-4 space-y-1.5">
+                                  <p className="text-xs font-bold text-[#F5E7C8]">Session Audio Transcript</p>
+                                  <p className="text-xs text-[#DCD3C2] whitespace-pre-wrap max-h-52 overflow-y-auto">
                                     {arch.aiTranscript}
                                   </p>
                                 </div>
@@ -2397,13 +2397,13 @@ export function StudentPortal({
 
                           {arch.whiteboards.length > 0 && (
                             <div className="border-t border-white/10 pt-4 space-y-3">
-                              <p className="text-xs font-bold text-[#97ECFA]">
+                              <p className="text-xs font-bold text-[#E8B954]">
                                 Whiteboards Saved During This Lesson ({arch.whiteboards.length})
                               </p>
                               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 {arch.whiteboards.map((wb) => (
-                                  <div key={wb.id} className="border border-white/15 bg-[#09090B] p-3 space-y-2">
-                                    <p className="text-xs font-bold text-[#DED3BE]">
+                                  <div key={wb.id} className="border border-white/15 bg-[#06080D] p-3 space-y-2">
+                                    <p className="text-xs font-bold text-[#F5E7C8]">
                                       {wb.title} · Key of {wb.keySignature}
                                     </p>
                                     <img
@@ -2425,27 +2425,27 @@ export function StudentPortal({
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 border-t border-white/15 pt-8">
                   <form
                     onSubmit={handleAddNote}
-                    className="lg:col-span-5 bg-[#121216] border border-white/15 p-6 space-y-4 h-fit"
+                    className="lg:col-span-5 bg-[#0E121A] border border-white/15 p-6 space-y-4 h-fit"
                   >
                     <h2 className="font-display text-2xl font-extrabold text-white">
                       Log General Practice Journal
                     </h2>
                     <div>
-                      <label className="block text-xs font-medium text-[#D4D4D8] mb-1">Note Title</label>
+                      <label className="block text-xs font-medium text-[#DCD3C2] mb-1">Note Title</label>
                       <input
                         required
                         value={noteTitle}
                         onChange={(e) => setNoteTitle(e.target.value)}
-                        className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-sm text-white"
+                        className="w-full border border-white/20 bg-[#06080D] px-3 py-2 text-sm text-white"
                         placeholder="e.g. Breath support on F5 onset"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-[#D4D4D8] mb-1">Focus Area</label>
+                      <label className="block text-xs font-medium text-[#DCD3C2] mb-1">Focus Area</label>
                       <select
                         value={noteCategory}
                         onChange={(e) => setNoteCategory(e.target.value as StudentNote['category'])}
-                        className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-sm text-white"
+                        className="w-full border border-white/20 bg-[#06080D] px-3 py-2 text-sm text-white"
                       >
                         <option value="technique">Vocal Technique</option>
                         <option value="body_mapping">Body Mapping</option>
@@ -2454,19 +2454,19 @@ export function StudentPortal({
                       </select>
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-[#D4D4D8] mb-1">Observations &amp; Cues</label>
+                      <label className="block text-xs font-medium text-[#DCD3C2] mb-1">Observations &amp; Cues</label>
                       <textarea
                         required
                         rows={4}
                         value={noteContent}
                         onChange={(e) => setNoteContent(e.target.value)}
-                        className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-sm text-white"
+                        className="w-full border border-white/20 bg-[#06080D] px-3 py-2 text-sm text-white"
                         placeholder="Write down physical sensations, vowel modifications, or takeaways..."
                       />
                     </div>
                     <button
                       type="submit"
-                      className="w-full bg-[#97ECFA] py-2.5 text-sm font-bold text-[#09090B] hover:bg-[#7DE2F4] inline-flex items-center justify-center gap-2 cursor-pointer"
+                      className="w-full bg-[#E8B954] py-2.5 text-sm font-bold text-[#06080D] hover:bg-[#F7D986] inline-flex items-center justify-center gap-2 cursor-pointer"
                     >
                       <Plus className="w-4 h-4" />
                       Save Private Note
@@ -2475,17 +2475,17 @@ export function StudentPortal({
 
                   <div className="lg:col-span-7 space-y-4">
                     {notes.length === 0 ? (
-                      <div className="bg-[#121216] border border-white/15 p-8 text-center text-sm text-[#A1A1AA]">
+                      <div className="bg-[#0E121A] border border-white/15 p-8 text-center text-sm text-[#B3A996]">
                         No standalone practice notes yet. Use the form on the left for general warm-up logs.
                       </div>
                     ) : (
                       notes.map((n) => (
-                        <article key={n.id} className="bg-[#121216] border border-white/15 p-5">
+                        <article key={n.id} className="bg-[#0E121A] border border-white/15 p-5">
                           <div className="flex items-start justify-between gap-4">
                             <div>
-                              <p className="text-xs text-[#97ECFA] font-bold mb-1">
+                              <p className="text-xs text-[#E8B954] font-bold mb-1">
                                 {n.category.replace('_', ' ')} ·{' '}
-                                <span className="font-mono text-[#A1A1AA]">
+                                <span className="font-mono text-[#B3A996]">
                                   {new Date(n.createdAt).toLocaleDateString()}
                                 </span>
                               </p>
@@ -2494,13 +2494,13 @@ export function StudentPortal({
                             <button
                               type="button"
                               onClick={() => void handleDeleteNote(n.id)}
-                              className="p-1 text-[#A1A1AA] hover:text-[#97ECFA] cursor-pointer"
+                              className="p-1 text-[#B3A996] hover:text-[#E8B954] cursor-pointer"
                               aria-label="Delete note"
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
                           </div>
-                          <p className="text-sm text-[#D4D4D8] mt-2 whitespace-pre-wrap leading-relaxed">
+                          <p className="text-sm text-[#DCD3C2] mt-2 whitespace-pre-wrap leading-relaxed">
                             {n.content}
                           </p>
                         </article>
@@ -2515,22 +2515,22 @@ export function StudentPortal({
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
                 <form
                   onSubmit={handleCreatePost}
-                  className="lg:col-span-5 bg-[#121216] border border-white/15 p-6 space-y-4 h-fit"
+                  className="lg:col-span-5 bg-[#0E121A] border border-white/15 p-6 space-y-4 h-fit"
                 >
                   <div>
                     <h2 className="font-display text-2xl font-extrabold text-white">
                       Studio Community Forum
                     </h2>
-                    <p className="text-xs text-[#A1A1AA] mt-1">
+                    <p className="text-xs text-[#B3A996] mt-1">
                       Privacy-protected: your posts display only as <strong className="text-white">{user.displayName}</strong>.
                     </p>
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-[#D4D4D8] mb-1">Topic</label>
+                    <label className="block text-xs font-medium text-[#DCD3C2] mb-1">Topic</label>
                     <select
                       value={forumTopic}
                       onChange={(e) => setForumTopic(e.target.value as ForumPost['topic'])}
-                      className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-sm text-white"
+                      className="w-full border border-white/20 bg-[#06080D] px-3 py-2 text-sm text-white"
                     >
                       <option value="Progress Win">Progress Win</option>
                       <option value="Body Mapping">Body Mapping</option>
@@ -2540,19 +2540,19 @@ export function StudentPortal({
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-[#D4D4D8] mb-1">Share with Studio Peers</label>
+                    <label className="block text-xs font-medium text-[#DCD3C2] mb-1">Share with Studio Peers</label>
                     <textarea
                       required
                       rows={4}
                       value={forumContent}
                       onChange={(e) => setForumContent(e.target.value)}
-                      className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-sm text-white"
+                      className="w-full border border-white/20 bg-[#06080D] px-3 py-2 text-sm text-white"
                       placeholder="Celebrate a breakthrough, share an audition reflection, or encourage fellow singers..."
                     />
                   </div>
                   <button
                     type="submit"
-                    className="w-full bg-[#97ECFA] py-2.5 text-sm font-bold text-[#09090B] hover:bg-[#7DE2F4] cursor-pointer"
+                    className="w-full bg-[#E8B954] py-2.5 text-sm font-bold text-[#06080D] hover:bg-[#F7D986] cursor-pointer"
                   >
                     Post as {user.displayName}
                   </button>
@@ -2560,19 +2560,19 @@ export function StudentPortal({
 
                 <div className="lg:col-span-7 space-y-4">
                   {forumPosts.map((post) => (
-                    <article key={post.id} className="bg-[#121216] border border-white/15 p-5">
-                      <div className="flex items-center justify-between text-xs text-[#A1A1AA] mb-2">
+                    <article key={post.id} className="bg-[#0E121A] border border-white/15 p-5">
+                      <div className="flex items-center justify-between text-xs text-[#B3A996] mb-2">
                         <span>
                           <strong className="text-white">{post.authorDisplay}</strong>
                           {post.authorRole !== 'student' ? ' · Studio Faculty' : ''} · {post.topic}
                         </span>
                         <span className="font-mono">{new Date(post.createdAt).toLocaleDateString()}</span>
                       </div>
-                      <p className="text-sm text-[#E4E4E7] leading-relaxed mb-3">{post.content}</p>
+                      <p className="text-sm text-[#EDE5D5] leading-relaxed mb-3">{post.content}</p>
                       <button
                         type="button"
                         onClick={() => void handleLikePost(post.id)}
-                        className="inline-flex items-center gap-1.5 text-xs text-[#A1A1AA] hover:text-[#97ECFA] cursor-pointer"
+                        className="inline-flex items-center gap-1.5 text-xs text-[#B3A996] hover:text-[#E8B954] cursor-pointer"
                       >
                         <Heart className="w-3.5 h-3.5" />
                         <span className="font-mono tabular-nums">{post.likes}</span>

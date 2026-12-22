@@ -512,7 +512,7 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
 
     const drawComposite = () => {
       if (!recRunning || !ctx) return;
-      ctx.fillStyle = '#09090B';
+      ctx.fillStyle = '#06080D';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
       const remoteVid = remoteVideoRef.current;
@@ -521,7 +521,7 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
         ctx.drawImage(remoteVid, 0, 0, canvas.width, canvas.height);
         if (localVid && localVid.readyState >= 2) {
           ctx.drawImage(localVid, canvas.width - 336, canvas.height - 204, 312, 176);
-          ctx.strokeStyle = '#97ECFA';
+          ctx.strokeStyle = '#E8B954';
           ctx.lineWidth = 3;
           ctx.strokeRect(canvas.width - 336, canvas.height - 204, 312, 176);
         }
@@ -531,7 +531,7 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
 
       ctx.fillStyle = 'rgba(9,9,11,0.75)';
       ctx.fillRect(18, 18, 320, 32);
-      ctx.fillStyle = '#97ECFA';
+      ctx.fillStyle = '#E8B954';
       ctx.font = 'bold 14px sans-serif';
       ctx.fillText(`Vocal Mastery Voice Studio · ${roomId}`, 28, 39);
 
@@ -751,13 +751,13 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
             <button
               type="button"
               onClick={onExit}
-              className="border border-white/25 bg-[#121216] px-3 py-1.5 text-xs font-bold text-white/90 hover:border-[#97ECFA] inline-flex items-center gap-1.5 cursor-pointer"
+              className="border border-white/25 bg-[#0E121A] px-3 py-1.5 text-xs font-bold text-white/90 hover:border-[#E8B954] inline-flex items-center gap-1.5 cursor-pointer"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               Leave Studio
             </button>
             <div>
-              <p className="text-xs font-bold text-[#97ECFA]">
+              <p className="text-xs font-bold text-[#E8B954]">
                 Musician Video Studio · Room {roomId}
               </p>
               <h1 className="font-display text-2xl font-extrabold text-white">
@@ -772,8 +772,8 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
               onClick={() => setMusicianSound((v) => !v)}
               className={`px-3 py-1.5 text-xs font-bold border inline-flex items-center gap-1.5 cursor-pointer ${
                 musicianSound
-                  ? 'border-[#97ECFA] bg-[#97ECFA] text-[#09090B]'
-                  : 'border-white/20 bg-[#121216] text-white/80'
+                  ? 'border-[#E8B954] bg-[#E8B954] text-[#06080D]'
+                  : 'border-white/20 bg-[#0E121A] text-white/80'
               }`}
               title="Unprocessed 48kHz audio preserves vocal overtones and piano sustain"
             >
@@ -783,7 +783,7 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
             <button
               type="button"
               onClick={copyRoomLink}
-              className="border border-white/25 bg-[#121216] px-3 py-1.5 text-xs font-bold text-white hover:border-[#97ECFA] inline-flex items-center gap-1.5 cursor-pointer"
+              className="border border-white/25 bg-[#0E121A] px-3 py-1.5 text-xs font-bold text-white hover:border-[#E8B954] inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Copy className="w-3.5 h-3.5" />
               {copied ? 'Link Copied' : 'Copy Lesson Link'}
@@ -793,9 +793,9 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
 
         {/* Teacher Approval Prompt for Fallback Computer Recording */}
         {isTeacher && teacherApprovalRequest && (
-          <div className="border-2 border-[#97ECFA] bg-[#121216] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="border-2 border-[#E8B954] bg-[#0E121A] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <p className="text-xs font-bold uppercase tracking-wider text-[#97ECFA]">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#E8B954]">
                 Teacher Approval Required · Fallback Recording Request
               </p>
               <p className="text-sm text-white mt-0.5">
@@ -807,7 +807,7 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
               <button
                 type="button"
                 onClick={() => handleTeacherApproval(true)}
-                className="bg-[#97ECFA] px-4 py-2 text-xs font-bold text-[#09090B] hover:bg-[#7DE2F4] cursor-pointer"
+                className="bg-[#E8B954] px-4 py-2 text-xs font-bold text-[#06080D] hover:bg-[#F7D986] cursor-pointer"
               >
                 Approve &amp; Record to My PC
               </button>
@@ -824,9 +824,9 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
 
         {/* End of Lesson Download Invitation */}
         {endLessonBanner && archive && (
-          <div className="border-2 border-[#DED3BE] bg-[#121216] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="border-2 border-[#F5E7C8] bg-[#0E121A] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <p className="text-xs font-bold uppercase tracking-wider text-[#DED3BE]">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#F5E7C8]">
                 Lesson Complete · Notes &amp; Whiteboards Ready
               </p>
               <p className="text-sm text-white mt-0.5">
@@ -838,7 +838,7 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
               <button
                 type="button"
                 onClick={() => downloadLessonNotesPackage(archive)}
-                className="bg-[#97ECFA] px-4 py-2 text-xs font-bold text-[#09090B] hover:bg-[#7DE2F4] inline-flex items-center gap-1.5 cursor-pointer"
+                className="bg-[#E8B954] px-4 py-2 text-xs font-bold text-[#06080D] hover:bg-[#F7D986] inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Download className="w-4 h-4" />
                 Download Lesson Notes &amp; Whiteboards
@@ -855,7 +855,7 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
         )}
 
         {mediaError && (
-          <p className="border border-[#DED3BE]/40 bg-[#121216] p-3 text-xs text-[#DED3BE]">{mediaError}</p>
+          <p className="border border-[#F5E7C8]/40 bg-[#0E121A] p-3 text-xs text-[#F5E7C8]">{mediaError}</p>
         )}
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
@@ -863,7 +863,7 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
           <div className="lg:col-span-8 space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {/* Local Video */}
-              <div className="relative aspect-video bg-[#09090B] border border-white/20 overflow-hidden">
+              <div className="relative aspect-video bg-[#06080D] border border-white/20 overflow-hidden">
                 <video
                   ref={localVideoRef}
                   autoPlay
@@ -871,14 +871,14 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
                   playsInline
                   className="h-full w-full object-cover"
                 />
-                <div className="absolute bottom-2 left-2 bg-[#09090B]/85 border border-white/15 px-2.5 py-1 text-xs font-bold">
+                <div className="absolute bottom-2 left-2 bg-[#06080D]/85 border border-white/15 px-2.5 py-1 text-xs font-bold">
                   {displayName} (You){virtualBgEnabled ? ' · Studio Brick BG' : ''}
                   {micMuted ? ' · Muted' : ''}
                 </div>
               </div>
 
               {/* Remote Video */}
-              <div className="relative aspect-video bg-[#121216] border border-white/20 overflow-hidden flex items-center justify-center">
+              <div className="relative aspect-video bg-[#0E121A] border border-white/20 overflow-hidden flex items-center justify-center">
                 <video
                   ref={remoteVideoRef}
                   autoPlay
@@ -888,13 +888,13 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
                 {!peerConnected && (
                   <div className="text-center px-6">
                     <p className="font-display text-xl font-bold text-white">Waiting for Lesson Partner</p>
-                    <p className="text-xs text-[#A1A1AA] mt-1">
+                    <p className="text-xs text-[#B3A996] mt-1">
                       Share the lesson link above. Live high-fidelity video and 48kHz audio connect automatically.
                     </p>
                   </div>
                 )}
                 {peerConnected && (
-                  <div className="absolute bottom-2 left-2 bg-[#09090B]/85 border border-white/15 px-2.5 py-1 text-xs font-bold">
+                  <div className="absolute bottom-2 left-2 bg-[#06080D]/85 border border-white/15 px-2.5 py-1 text-xs font-bold">
                     {peerName || 'Studio Partner'}
                   </div>
                 )}
@@ -902,7 +902,7 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
             </div>
 
             {/* Studio Control Bar */}
-            <div className="border border-white/15 bg-[#121216] px-4 py-3 space-y-3">
+            <div className="border border-white/15 bg-[#0E121A] px-4 py-3 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <button
@@ -910,8 +910,8 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
                     onClick={toggleMic}
                     className={`px-3 py-1.5 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer border ${
                       micMuted
-                        ? 'border-[#DED3BE] bg-[#DED3BE] text-[#09090B]'
-                        : 'border-white/20 bg-[#09090B] text-white hover:border-[#97ECFA]'
+                        ? 'border-[#F5E7C8] bg-[#F5E7C8] text-[#06080D]'
+                        : 'border-white/20 bg-[#06080D] text-white hover:border-[#E8B954]'
                     }`}
                   >
                     {micMuted ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
@@ -922,8 +922,8 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
                     onClick={toggleCam}
                     className={`px-3 py-1.5 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer border ${
                       camMuted
-                        ? 'border-[#DED3BE] bg-[#DED3BE] text-[#09090B]'
-                        : 'border-white/20 bg-[#09090B] text-white hover:border-[#97ECFA]'
+                        ? 'border-[#F5E7C8] bg-[#F5E7C8] text-[#06080D]'
+                        : 'border-white/20 bg-[#06080D] text-white hover:border-[#E8B954]'
                     }`}
                   >
                     {camMuted ? <VideoOff className="w-3.5 h-3.5" /> : <Video className="w-3.5 h-3.5" />}
@@ -935,8 +935,8 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
                     onClick={() => setVirtualBgEnabled((v) => !v)}
                     className={`px-3 py-1.5 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer border ${
                       virtualBgEnabled
-                        ? 'border-[#97ECFA] bg-[#97ECFA]/20 text-[#97ECFA]'
-                        : 'border-white/20 bg-[#09090B] text-white/80'
+                        ? 'border-[#E8B954] bg-[#E8B954]/20 text-[#E8B954]'
+                        : 'border-white/20 bg-[#06080D] text-white/80'
                     }`}
                   >
                     <Camera className="w-3.5 h-3.5" />
@@ -950,7 +950,7 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
                     <button
                       type="button"
                       onClick={handleCalibrateWall}
-                      className="border border-white/20 bg-[#09090B] hover:border-[#DED3BE] px-2.5 py-1.5 text-xs font-bold text-[#DED3BE] cursor-pointer"
+                      className="border border-white/20 bg-[#06080D] hover:border-[#F5E7C8] px-2.5 py-1.5 text-xs font-bold text-[#F5E7C8] cursor-pointer"
                       title="Step aside briefly and click to key out your real room wall cleanly behind the brick studio backdrop"
                     >
                       {wallCalibrated ? 'Wall Calibrated ✓' : 'Calibrate Wall'}
@@ -958,10 +958,10 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
                   )}
                 </div>
 
-                <div className="flex items-center gap-2 text-xs text-[#A1A1AA]">
+                <div className="flex items-center gap-2 text-xs text-[#B3A996]">
                   <span>Input Level</span>
                   <div className="w-20 h-2 bg-white/10 overflow-hidden">
-                    <div className="h-full bg-[#97ECFA] transition-all" style={{ width: `${audioLevel}%` }} />
+                    <div className="h-full bg-[#E8B954] transition-all" style={{ width: `${audioLevel}%` }} />
                   </div>
                 </div>
               </div>
@@ -974,8 +974,8 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
                     onClick={() => setWorkspaceMode('both')}
                     className={`px-2.5 py-1.5 text-xs font-bold border cursor-pointer ${
                       workspaceMode === 'both'
-                        ? 'border-[#97ECFA] bg-[#97ECFA] text-[#09090B]'
-                        : 'border-white/20 bg-[#09090B] text-white/80'
+                        ? 'border-[#E8B954] bg-[#E8B954] text-[#06080D]'
+                        : 'border-white/20 bg-[#06080D] text-white/80'
                     }`}
                   >
                     Piano + Whiteboard
@@ -985,8 +985,8 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
                     onClick={() => setWorkspaceMode('piano')}
                     className={`px-2.5 py-1.5 text-xs font-bold border inline-flex items-center gap-1 cursor-pointer ${
                       workspaceMode === 'piano'
-                        ? 'border-[#97ECFA] bg-[#97ECFA] text-[#09090B]'
-                        : 'border-white/20 bg-[#09090B] text-white/80'
+                        ? 'border-[#E8B954] bg-[#E8B954] text-[#06080D]'
+                        : 'border-white/20 bg-[#06080D] text-white/80'
                     }`}
                   >
                     <Music className="w-3 h-3" />
@@ -997,8 +997,8 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
                     onClick={() => setWorkspaceMode('whiteboard')}
                     className={`px-2.5 py-1.5 text-xs font-bold border inline-flex items-center gap-1 cursor-pointer ${
                       workspaceMode === 'whiteboard'
-                        ? 'border-[#97ECFA] bg-[#97ECFA] text-[#09090B]'
-                        : 'border-white/20 bg-[#09090B] text-white/80'
+                        ? 'border-[#E8B954] bg-[#E8B954] text-[#06080D]'
+                        : 'border-white/20 bg-[#06080D] text-white/80'
                     }`}
                   >
                     <PenTool className="w-3 h-3" />
@@ -1013,7 +1013,7 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
                       <button
                         type="button"
                         onClick={() => startLocalVideoRecording('student')}
-                        className="bg-[#97ECFA] hover:bg-[#7DE2F4] px-3 py-1.5 text-xs font-bold text-[#09090B] inline-flex items-center gap-1.5 cursor-pointer"
+                        className="bg-[#E8B954] hover:bg-[#F7D986] px-3 py-1.5 text-xs font-bold text-[#06080D] inline-flex items-center gap-1.5 cursor-pointer"
                       >
                         <Video className="w-3.5 h-3.5" />
                         Record Lesson to My Computer
@@ -1021,7 +1021,7 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
                       <button
                         type="button"
                         onClick={requestTeacherFallbackRecording}
-                        className="border border-[#DED3BE]/50 bg-[#09090B] hover:border-[#DED3BE] px-2.5 py-1.5 text-[11px] font-bold text-[#DED3BE] cursor-pointer"
+                        className="border border-[#F5E7C8]/50 bg-[#06080D] hover:border-[#F5E7C8] px-2.5 py-1.5 text-[11px] font-bold text-[#F5E7C8] cursor-pointer"
                         title="Only use if your own computer cannot record locally"
                       >
                         PC Unavailable? Ask Teacher
@@ -1032,7 +1032,7 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
                     <button
                       type="button"
                       onClick={stopLocalVideoRecording}
-                      className="bg-[#DED3BE] px-3 py-1.5 text-xs font-bold text-[#09090B] inline-flex items-center gap-1.5 cursor-pointer"
+                      className="bg-[#F5E7C8] px-3 py-1.5 text-xs font-bold text-[#06080D] inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <Square className="w-3.5 h-3.5" />
                       Stop &amp; Save ({recordingOwnerLabel === 'student' ? 'Student PC' : 'Teacher PC'})
@@ -1043,7 +1043,7 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
                     type="button"
                     disabled={isAiProcessing}
                     onClick={() => void handleGenerateAiNotes()}
-                    className="border border-[#97ECFA] bg-[#97ECFA]/15 hover:bg-[#97ECFA]/25 px-3 py-1.5 text-xs font-bold text-[#97ECFA] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    className="border border-[#E8B954] bg-[#E8B954]/15 hover:bg-[#E8B954]/25 px-3 py-1.5 text-xs font-bold text-[#E8B954] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                   >
                     <Sparkles className="w-3.5 h-3.5" />
                     {isAiProcessing ? 'Transcribing & Writing Notes...' : 'AI Transcribe & Write Lesson Notes'}
@@ -1051,14 +1051,14 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
                 </div>
               </div>
 
-              {recordingStatusMsg && <p className="text-xs text-[#97ECFA]">{recordingStatusMsg}</p>}
-              {aiError && <p className="text-xs text-[#DED3BE] border border-white/15 bg-[#09090B] p-2">{aiError}</p>}
+              {recordingStatusMsg && <p className="text-xs text-[#E8B954]">{recordingStatusMsg}</p>}
+              {aiError && <p className="text-xs text-[#F5E7C8] border border-white/15 bg-[#06080D] p-2">{aiError}</p>}
             </div>
 
             {/* Piano Keyboard (when visible & whiteboard not in full-width override unless user wants both) */}
             {(workspaceMode === 'both' || workspaceMode === 'piano') && (
-              <div className="border border-white/15 bg-[#121216] p-4">
-                <p className="text-xs font-bold text-[#97ECFA] mb-2">
+              <div className="border border-white/15 bg-[#0E121A] p-4">
+                <p className="text-xs font-bold text-[#E8B954] mb-2">
                   Shared 88-Key Grand Piano — Swipe or shift octaves (A0 to C8); notes sync live to your partner
                 </p>
                 <PianoKeyboard
@@ -1092,12 +1092,12 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
           {/* Right Sidebar: Auto-Expanding Live Chat & Cues + Teacher Remarks / Student Notes */}
           <aside className="lg:col-span-4 space-y-4">
             {/* Compact Auto-Expanding Live Lesson Chat & Cues */}
-            <div className="border border-white/15 bg-[#121216] flex flex-col">
+            <div className="border border-white/15 bg-[#0E121A] flex flex-col">
               <div className="border-b border-white/10 px-4 py-2.5">
                 <h2 className="font-display text-base font-extrabold text-white">
                   Live Lesson Chat &amp; Cues
                 </h2>
-                <p className="text-[11px] text-[#A1A1AA]">
+                <p className="text-[11px] text-[#B3A996]">
                   Compact by default; expands smoothly as cues appear.
                 </p>
               </div>
@@ -1107,14 +1107,14 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
                 }`}
               >
                 {chatMessages.length === 0 ? (
-                  <p className="text-[#A1A1AA]">
+                  <p className="text-[#B3A996]">
                     Repertoire cues, breath reminders, or links appear here.
                   </p>
                 ) : (
                   chatMessages.map((m, idx) => (
                     <div key={idx} className="border-b border-white/10 pb-1.5">
-                      <div className="flex items-center justify-between text-[#A1A1AA] mb-0.5">
-                        <span className="font-bold text-[#97ECFA]">{m.sender}</span>
+                      <div className="flex items-center justify-between text-[#B3A996] mb-0.5">
+                        <span className="font-bold text-[#E8B954]">{m.sender}</span>
                         <span className="font-mono">{m.time}</span>
                       </div>
                       <p className="text-white/95">{m.text}</p>
@@ -1126,12 +1126,12 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
                 <input
                   value={chatInput}
                   onChange={(e) => setChatInput(e.target.value)}
-                  className="flex-1 bg-[#09090B] border border-white/20 px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-[#97ECFA]"
+                  className="flex-1 bg-[#06080D] border border-white/20 px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-[#E8B954]"
                   placeholder="Send a quick cue..."
                 />
                 <button
                   type="submit"
-                  className="bg-[#97ECFA] hover:bg-[#7DE2F4] px-3 py-1.5 text-xs font-bold text-[#09090B] cursor-pointer"
+                  className="bg-[#E8B954] hover:bg-[#F7D986] px-3 py-1.5 text-xs font-bold text-[#06080D] cursor-pointer"
                   aria-label="Send message"
                 >
                   <Send className="w-3.5 h-3.5" />
@@ -1141,8 +1141,8 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
 
             {/* Teacher Remarks & End-of-Lesson Controls */}
             {isTeacher && (
-              <div className="border border-white/15 bg-[#121216] p-4 space-y-3">
-                <p className="text-xs font-bold uppercase tracking-wider text-[#97ECFA]">
+              <div className="border border-white/15 bg-[#0E121A] p-4 space-y-3">
+                <p className="text-xs font-bold uppercase tracking-wider text-[#E8B954]">
                   Teacher Remarks → Auto-Populate Student Notes
                 </p>
                 <form onSubmit={handleSendTeacherRemark} className="space-y-2">
@@ -1151,25 +1151,25 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
                     value={remarkInput}
                     onChange={(e) => setRemarkInput(e.target.value)}
                     placeholder="Write coaching feedback, vocal warmups, or practice goals — synced directly into your student's Lesson Notes..."
-                    className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-xs text-white focus:outline-none focus:border-[#97ECFA]"
+                    className="w-full border border-white/20 bg-[#06080D] px-3 py-2 text-xs text-white focus:outline-none focus:border-[#E8B954]"
                   />
                   <div className="flex flex-wrap gap-2">
                     <button
                       type="submit"
-                      className="bg-[#97ECFA] hover:bg-[#7DE2F4] px-3 py-1.5 text-xs font-bold text-[#09090B] cursor-pointer"
+                      className="bg-[#E8B954] hover:bg-[#F7D986] px-3 py-1.5 text-xs font-bold text-[#06080D] cursor-pointer"
                     >
                       Post Remark to Student Notes
                     </button>
                     <button
                       type="button"
                       onClick={handleEndLessonAndInvite}
-                      className="border border-[#DED3BE] px-3 py-1.5 text-xs font-bold text-[#DED3BE] hover:bg-[#DED3BE]/10 cursor-pointer"
+                      className="border border-[#F5E7C8] px-3 py-1.5 text-xs font-bold text-[#F5E7C8] hover:bg-[#F5E7C8]/10 cursor-pointer"
                     >
                       End Lesson &amp; Invite Download
                     </button>
                   </div>
                   {remarkStatus && (
-                    <p className="text-xs text-[#97ECFA] flex items-center gap-1">
+                    <p className="text-xs text-[#E8B954] flex items-center gap-1">
                       <Check className="w-3.5 h-3.5" />
                       {remarkStatus}
                     </p>
@@ -1179,10 +1179,10 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
             )}
 
             {/* Current Lesson Notes & Archive Download Card */}
-            <div className="border border-white/15 bg-[#121216] p-4 space-y-3">
+            <div className="border border-white/15 bg-[#0E121A] p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
-                  <FileText className="w-4 h-4 text-[#DED3BE]" />
+                  <FileText className="w-4 h-4 text-[#F5E7C8]" />
                   <h3 className="font-display text-base font-extrabold text-white">
                     Lesson Notes &amp; Whiteboards
                   </h3>
@@ -1191,7 +1191,7 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
                   <button
                     type="button"
                     onClick={() => downloadLessonNotesPackage(archive)}
-                    className="bg-white hover:bg-[#DED3BE] px-2.5 py-1 text-[11px] font-bold text-[#09090B] inline-flex items-center gap-1 cursor-pointer"
+                    className="bg-white hover:bg-[#F5E7C8] px-2.5 py-1 text-[11px] font-bold text-[#06080D] inline-flex items-center gap-1 cursor-pointer"
                   >
                     <Download className="w-3 h-3" />
                     Download
@@ -1201,7 +1201,7 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
 
               {!isTeacher && (
                 <div className="space-y-1.5">
-                  <label className="block text-[11px] font-bold text-[#DED3BE]">
+                  <label className="block text-[11px] font-bold text-[#F5E7C8]">
                     Your Personal Notes for Current Lesson
                   </label>
                   <textarea
@@ -1209,27 +1209,27 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
                     value={studentDraftNotes}
                     onChange={(e) => setStudentDraftNotes(e.target.value)}
                     placeholder="Jot down vocal sensations, lyrics, or reminders..."
-                    className="w-full border border-white/20 bg-[#09090B] px-2.5 py-2 text-xs text-white focus:outline-none focus:border-[#97ECFA]"
+                    className="w-full border border-white/20 bg-[#06080D] px-2.5 py-2 text-xs text-white focus:outline-none focus:border-[#E8B954]"
                   />
                   <div className="flex items-center justify-between">
                     <button
                       type="button"
                       onClick={() => void handleSaveStudentNotes()}
-                      className="border border-[#97ECFA] bg-[#97ECFA]/15 px-3 py-1 text-[11px] font-bold text-[#97ECFA] cursor-pointer"
+                      className="border border-[#E8B954] bg-[#E8B954]/15 px-3 py-1 text-[11px] font-bold text-[#E8B954] cursor-pointer"
                     >
                       Save Lesson Note
                     </button>
-                    {notesSaveStatus && <span className="text-[11px] text-[#DED3BE]">{notesSaveStatus}</span>}
+                    {notesSaveStatus && <span className="text-[11px] text-[#F5E7C8]">{notesSaveStatus}</span>}
                   </div>
                 </div>
               )}
 
               {archive && archive.teacherRemarks.length > 0 && (
                 <div className="space-y-1.5 border-t border-white/10 pt-2">
-                  <p className="text-[11px] font-bold text-[#97ECFA]">Teacher Remarks</p>
+                  <p className="text-[11px] font-bold text-[#E8B954]">Teacher Remarks</p>
                   {archive.teacherRemarks.slice(-3).map((r) => (
-                    <div key={r.id} className="bg-[#09090B] border-l-2 border-[#97ECFA] p-2 text-xs">
-                      <span className="font-bold text-[#DED3BE]">{r.author}: </span>
+                    <div key={r.id} className="bg-[#06080D] border-l-2 border-[#E8B954] p-2 text-xs">
+                      <span className="font-bold text-[#F5E7C8]">{r.author}: </span>
                       <span className="text-white/90">{r.text}</span>
                     </div>
                   ))}
@@ -1238,15 +1238,15 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
 
               {archive?.aiStructuredNotes && (
                 <div className="space-y-1 border-t border-white/10 pt-2">
-                  <p className="text-[11px] font-bold text-[#97ECFA]">AI Full Written Lesson Notes</p>
-                  <div className="bg-[#09090B] border border-white/10 p-2.5 text-xs text-white/90 max-h-48 overflow-y-auto whitespace-pre-wrap">
+                  <p className="text-[11px] font-bold text-[#E8B954]">AI Full Written Lesson Notes</p>
+                  <div className="bg-[#06080D] border border-white/10 p-2.5 text-xs text-white/90 max-h-48 overflow-y-auto whitespace-pre-wrap">
                     {archive.aiStructuredNotes}
                   </div>
                 </div>
               )}
 
               {archive && (
-                <p className="text-[11px] text-[#A1A1AA]">
+                <p className="text-[11px] text-[#B3A996]">
                   Saved Whiteboards: <strong className="text-white">{archive.whiteboards.length}</strong>
                 </p>
               )}

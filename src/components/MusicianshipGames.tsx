@@ -298,62 +298,62 @@ export function MusicianshipGames({
     <div className="space-y-8 text-white">
       {/* Gameboard & Star Leaderboard at Top */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div className="lg:col-span-5 bg-[#121216] border border-white/15 p-6 flex flex-col justify-between">
+        <div className="lg:col-span-5 bg-[#0E121A] border border-white/15 p-6 flex flex-col justify-between">
           <div>
-            <p className="text-xs font-bold text-[#97ECFA] mb-1">Your Achievement Rank</p>
+            <p className="text-xs font-bold text-[#E8B954] mb-1">Your Achievement Rank</p>
             <h3 className="font-display text-2xl font-extrabold text-white">
               Level {progress.level} · {progress.levelTitle}
             </h3>
             <div className="mt-5 grid grid-cols-3 gap-4 border-t border-white/12 pt-4">
               <div>
-                <p className="font-mono text-2xl font-bold text-[#97ECFA] tabular-nums flex items-center gap-1">
+                <p className="font-mono text-2xl font-bold text-[#E8B954] tabular-nums flex items-center gap-1">
                   <Star className="w-5 h-5 fill-current" />
                   {progress.stars}
                 </p>
-                <p className="text-xs text-[#A1A1AA]">Total Stars</p>
+                <p className="text-xs text-[#B3A996]">Total Stars</p>
               </div>
               <div>
                 <p className="font-mono text-2xl font-bold text-white tabular-nums">
                   {progress.streak}
                 </p>
-                <p className="text-xs text-[#A1A1AA]">Current Streak</p>
+                <p className="text-xs text-[#B3A996]">Current Streak</p>
               </div>
               <div>
                 <p className="font-mono text-2xl font-bold text-white tabular-nums">{earAccuracy}%</p>
-                <p className="text-xs text-[#A1A1AA]">Ear Accuracy</p>
+                <p className="text-xs text-[#B3A996]">Ear Accuracy</p>
               </div>
             </div>
           </div>
 
           <div className="mt-5 pt-4 border-t border-white/12">
-            <div className="flex items-center justify-between text-xs text-[#A1A1AA] mb-1.5">
+            <div className="flex items-center justify-between text-xs text-[#B3A996] mb-1.5">
               <span>Progress to Next Level</span>
               <span className="font-mono tabular-nums">{progress.stars % 35} / 35 ★</span>
             </div>
-            <div className="h-2 w-full bg-[#09090B] border border-white/10 overflow-hidden">
+            <div className="h-2 w-full bg-[#06080D] border border-white/10 overflow-hidden">
               <div
-                className="h-full bg-[#97ECFA] transition-all"
+                className="h-full bg-[#E8B954] transition-all"
                 style={{ width: `${Math.min(100, ((progress.stars % 35) / 35) * 100)}%` }}
               />
             </div>
           </div>
         </div>
 
-        <div className="lg:col-span-7 bg-[#121216] border border-white/15 p-6">
+        <div className="lg:col-span-7 bg-[#0E121A] border border-white/15 p-6">
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-2">
-              <Award className="w-4 h-4 text-[#97ECFA]" />
+              <Award className="w-4 h-4 text-[#E8B954]" />
               <h3 className="font-display text-xl font-extrabold text-white">
                 Star Players Gameboard
               </h3>
             </div>
-            <span className="text-xs text-[#A1A1AA]">Visible to Alize &amp; Alan</span>
+            <span className="text-xs text-[#B3A996]">Visible to Alize &amp; Alan</span>
           </div>
 
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="border-b border-white/12 text-[#A1A1AA]">
+                <tr className="border-b border-white/12 text-[#B3A996]">
                   <th className="py-2 pr-3 font-medium">Rank</th>
                   <th className="py-2 pr-3 font-medium">Vocalist</th>
                   <th className="py-2 pr-3 font-medium">Level</th>
@@ -366,11 +366,11 @@ export function MusicianshipGames({
                 {leaderboard.slice(0, 6).map((row, idx) => (
                   <tr
                     key={row.userId}
-                    className={row.userId === progress.userId ? 'bg-[#97ECFA]/15 font-bold' : ''}
+                    className={row.userId === progress.userId ? 'bg-[#E8B954]/15 font-bold' : ''}
                   >
-                    <td className="py-2.5 pr-3 font-mono tabular-nums text-[#A1A1AA]">#{idx + 1}</td>
+                    <td className="py-2.5 pr-3 font-mono tabular-nums text-[#B3A996]">#{idx + 1}</td>
                     <td className="py-2.5 pr-3 text-white">{row.displayName}</td>
-                    <td className="py-2.5 pr-3 text-[#A1A1AA]">
+                    <td className="py-2.5 pr-3 text-[#B3A996]">
                       Lv.{row.level} · {row.levelTitle}
                     </td>
                     <td className="py-2.5 pr-3 text-right font-mono tabular-nums">
@@ -379,7 +379,7 @@ export function MusicianshipGames({
                     <td className="py-2.5 pr-3 text-right font-mono tabular-nums">
                       {row.scalesCompleted + row.arpeggiosCompleted}
                     </td>
-                    <td className="py-2.5 text-right font-mono font-bold text-[#97ECFA] tabular-nums">
+                    <td className="py-2.5 text-right font-mono font-bold text-[#E8B954] tabular-nums">
                       {row.stars} ★
                     </td>
                   </tr>
@@ -399,7 +399,7 @@ export function MusicianshipGames({
             setActiveGame('ear');
           }}
           className={`px-4 py-2 text-sm font-bold transition-colors cursor-pointer ${
-            activeGame === 'ear' ? 'bg-[#97ECFA] text-[#09090B]' : 'bg-[#121216] border border-white/15 text-[#D4D4D8]'
+            activeGame === 'ear' ? 'bg-[#E8B954] text-[#06080D]' : 'bg-[#0E121A] border border-white/15 text-[#DCD3C2]'
           }`}
         >
           1. Ear Training Quiz (Listen &amp; Identify)
@@ -411,7 +411,7 @@ export function MusicianshipGames({
             setActiveGame('piano');
           }}
           className={`px-4 py-2 text-sm font-bold transition-colors cursor-pointer ${
-            activeGame === 'piano' ? 'bg-[#97ECFA] text-[#09090B]' : 'bg-[#121216] border border-white/15 text-[#D4D4D8]'
+            activeGame === 'piano' ? 'bg-[#E8B954] text-[#06080D]' : 'bg-[#0E121A] border border-white/15 text-[#DCD3C2]'
           }`}
         >
           2. Piano Keyboard Interval Game
@@ -420,7 +420,7 @@ export function MusicianshipGames({
           type="button"
           onClick={() => setActiveGame('vocal')}
           className={`px-4 py-2 text-sm font-bold transition-colors cursor-pointer ${
-            activeGame === 'vocal' ? 'bg-[#97ECFA] text-[#09090B]' : 'bg-[#121216] border border-white/15 text-[#D4D4D8]'
+            activeGame === 'vocal' ? 'bg-[#E8B954] text-[#06080D]' : 'bg-[#0E121A] border border-white/15 text-[#DCD3C2]'
           }`}
         >
           3. Sing Intervals, Scales &amp; Arpeggios (Mic)
@@ -429,17 +429,17 @@ export function MusicianshipGames({
 
       {/* GAME 1: EAR TRAINING */}
       {activeGame === 'ear' && (
-        <div className="bg-[#121216] border border-white/15 p-6 sm:p-8">
+        <div className="bg-[#0E121A] border border-white/15 p-6 sm:p-8">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
             <div>
               <h3 className="font-display text-2xl font-extrabold text-white">
                 Interval Ear Training Quiz
               </h3>
-              <p className="text-sm text-[#A1A1AA]">
+              <p className="text-sm text-[#B3A996]">
                 Listen to two grand piano pitches played sequentially, then identify the interval.
               </p>
             </div>
-            <div className="flex items-center gap-1 bg-[#09090B] border border-white/12 p-1 text-xs">
+            <div className="flex items-center gap-1 bg-[#06080D] border border-white/12 p-1 text-xs">
               {(['beginner', 'intermediate', 'conservatory'] as const).map((t) => (
                 <button
                   key={t}
@@ -449,7 +449,7 @@ export function MusicianshipGames({
                     nextEarQuestion(t, true);
                   }}
                   className={`px-3 py-1.5 capitalize cursor-pointer ${
-                    tier === t ? 'bg-[#97ECFA] font-extrabold text-[#09090B]' : 'text-[#A1A1AA]'
+                    tier === t ? 'bg-[#E8B954] font-extrabold text-[#06080D]' : 'text-[#B3A996]'
                   }`}
                 >
                   {t}
@@ -462,7 +462,7 @@ export function MusicianshipGames({
             <button
               type="button"
               onClick={() => playPianoSequence([earQuestion.rootMidi, earQuestion.targetMidi], 0.65, 0.9)}
-              className="bg-white px-5 py-2.5 text-sm font-bold text-[#09090B] hover:bg-[#E4E4E7] inline-flex items-center gap-2 cursor-pointer"
+              className="bg-white px-5 py-2.5 text-sm font-bold text-[#06080D] hover:bg-[#EDE5D5] inline-flex items-center gap-2 cursor-pointer"
             >
               <Volume2 className="w-4 h-4" />
               Play Two Pitches (Piano)
@@ -470,7 +470,7 @@ export function MusicianshipGames({
             <button
               type="button"
               onClick={() => nextEarQuestion(tier, true)}
-              className="border border-white/25 px-4 py-2.5 text-sm font-bold text-white hover:border-[#97ECFA] inline-flex items-center gap-2 cursor-pointer"
+              className="border border-white/25 px-4 py-2.5 text-sm font-bold text-white hover:border-[#E8B954] inline-flex items-center gap-2 cursor-pointer"
             >
               <RotateCcw className="w-4 h-4" />
               New Interval
@@ -481,7 +481,7 @@ export function MusicianshipGames({
             {poolForTier(tier).map((item) => {
               const isSelected = earQuestion.answered?.semitones === item.semitones;
               const isTrueAnswer = earQuestion.interval.semitones === item.semitones;
-              let btnStyle = 'border-white/15 bg-[#09090B] hover:border-[#97ECFA] text-white';
+              let btnStyle = 'border-white/15 bg-[#06080D] hover:border-[#E8B954] text-white';
               if (earQuestion.answered) {
                 if (isTrueAnswer) btnStyle = 'border-[#22C55E] bg-[#166534]/30 text-[#86EFAC] font-bold';
                 else if (isSelected) btnStyle = 'border-[#EF4444] bg-[#991B1B]/30 text-[#FCA5A5]';
@@ -544,7 +544,7 @@ export function MusicianshipGames({
                 <button
                   type="button"
                   onClick={() => nextEarQuestion(tier, true)}
-                  className="bg-white px-4 py-1.5 text-xs font-bold text-[#09090B] cursor-pointer"
+                  className="bg-white px-4 py-1.5 text-xs font-bold text-[#06080D] cursor-pointer"
                 >
                   Next Quiz Question
                 </button>
@@ -556,15 +556,15 @@ export function MusicianshipGames({
 
       {/* GAME 2: PIANO KEYBOARD INTERVAL BUILDER */}
       {activeGame === 'piano' && (
-        <div className="bg-[#121216] border border-white/15 p-6 sm:p-8 space-y-6">
+        <div className="bg-[#0E121A] border border-white/15 p-6 sm:p-8 space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <h3 className="font-display text-2xl font-extrabold text-white">
                 Build the Interval on the Piano Keyboard
               </h3>
-              <p className="text-sm text-[#A1A1AA]">
+              <p className="text-sm text-[#B3A996]">
                 Starting note{' '}
-                <span className="font-mono font-bold text-[#97ECFA]">
+                <span className="font-mono font-bold text-[#E8B954]">
                   {midiToNoteName(pianoChallenge.rootMidi)}
                 </span>{' '}
                 is highlighted. Click the key that forms a{' '}
@@ -583,7 +583,7 @@ export function MusicianshipGames({
               <button
                 type="button"
                 onClick={() => nextPianoChallenge(true)}
-                className="bg-[#97ECFA] px-4 py-2 text-xs font-extrabold text-[#09090B] cursor-pointer"
+                className="bg-[#E8B954] px-4 py-2 text-xs font-extrabold text-[#06080D] cursor-pointer"
               >
                 Next Challenge
               </button>
@@ -625,7 +625,7 @@ export function MusicianshipGames({
               <button
                 type="button"
                 onClick={() => nextPianoChallenge(true)}
-                className="bg-white px-4 py-1.5 text-xs font-bold text-[#09090B] cursor-pointer shrink-0 ml-4"
+                className="bg-white px-4 py-1.5 text-xs font-bold text-[#06080D] cursor-pointer shrink-0 ml-4"
               >
                 Continue
               </button>
@@ -636,13 +636,13 @@ export function MusicianshipGames({
 
       {/* GAME 3: LIVE MICROPHONE SINGING */}
       {activeGame === 'vocal' && (
-        <div className="bg-[#121216] border border-white/15 p-6 sm:p-8 space-y-6">
+        <div className="bg-[#0E121A] border border-white/15 p-6 sm:p-8 space-y-6">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
               <h3 className="font-display text-2xl font-extrabold text-white">
                 Live Microphone Singing: Intervals, Scales &amp; Arpeggios
               </h3>
-              <p className="text-sm text-[#A1A1AA]">
+              <p className="text-sm text-[#B3A996]">
                 Hear the starting piano pitch, then sing each note aloud into your microphone to level up.
               </p>
             </div>
@@ -651,7 +651,7 @@ export function MusicianshipGames({
                 <button
                   type="button"
                   onClick={() => void startMic()}
-                  className="bg-[#97ECFA] px-5 py-2.5 text-sm font-extrabold text-[#09090B] hover:bg-[#75E2F5] inline-flex items-center gap-2 cursor-pointer"
+                  className="bg-[#E8B954] px-5 py-2.5 text-sm font-extrabold text-[#06080D] hover:bg-[#F7D986] inline-flex items-center gap-2 cursor-pointer"
                 >
                   <Mic className="w-4 h-4" />
                   Start Microphone Practice
@@ -660,7 +660,7 @@ export function MusicianshipGames({
                 <button
                   type="button"
                   onClick={stopMic}
-                  className="bg-white px-5 py-2.5 text-sm font-bold text-[#09090B] inline-flex items-center gap-2 cursor-pointer"
+                  className="bg-white px-5 py-2.5 text-sm font-bold text-[#06080D] inline-flex items-center gap-2 cursor-pointer"
                 >
                   <MicOff className="w-4 h-4" />
                   Stop Microphone
@@ -669,9 +669,9 @@ export function MusicianshipGames({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-4 bg-[#09090B] border border-white/12 p-4">
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-4 bg-[#06080D] border border-white/12 p-4">
             <div className="md:col-span-6">
-              <label className="block text-xs font-medium text-[#D4D4D8] mb-1">Vocal Pattern</label>
+              <label className="block text-xs font-medium text-[#DCD3C2] mb-1">Vocal Pattern</label>
               <select
                 value={selectedPatternId}
                 onChange={(e) => {
@@ -679,7 +679,7 @@ export function MusicianshipGames({
                   setStepIndex(0);
                   setPatternCompleted(false);
                 }}
-                className="w-full border border-white/20 bg-[#121216] px-3 py-2 text-sm text-white"
+                className="w-full border border-white/20 bg-[#0E121A] px-3 py-2 text-sm text-white"
               >
                 {VOCAL_PATTERNS.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -689,7 +689,7 @@ export function MusicianshipGames({
               </select>
             </div>
             <div className="md:col-span-3">
-              <label className="block text-xs font-medium text-[#D4D4D8] mb-1">Starting Pitch</label>
+              <label className="block text-xs font-medium text-[#DCD3C2] mb-1">Starting Pitch</label>
               <select
                 value={rootVocalMidi}
                 onChange={(e) => {
@@ -699,7 +699,7 @@ export function MusicianshipGames({
                   setPatternCompleted(false);
                   playPianoNote(m, 1.0);
                 }}
-                className="w-full border border-white/20 bg-[#121216] px-3 py-2 text-sm font-mono text-white"
+                className="w-full border border-white/20 bg-[#0E121A] px-3 py-2 text-sm font-mono text-white"
               >
                 {[48, 50, 52, 53, 55, 57, 60, 62, 64, 65, 67].map((m) => (
                   <option key={m} value={m}>
@@ -712,7 +712,7 @@ export function MusicianshipGames({
               <button
                 type="button"
                 onClick={() => playPianoSequence(targetStepMidis, 0.42, 0.55)}
-                className="w-full border border-white/25 bg-[#121216] px-3 py-2 text-xs font-bold text-white hover:border-[#97ECFA] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                className="w-full border border-white/25 bg-[#0E121A] px-3 py-2 text-xs font-bold text-white hover:border-[#E8B954] inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Play className="w-3.5 h-3.5" />
                 Hear Pattern on Piano
@@ -725,7 +725,7 @@ export function MusicianshipGames({
           )}
 
           <div>
-            <p className="text-xs text-[#A1A1AA] mb-2">{activePattern.hint}</p>
+            <p className="text-xs text-[#B3A996] mb-2">{activePattern.hint}</p>
             <div className="flex flex-wrap gap-2">
               {targetStepMidis.map((midi, idx) => {
                 const done = patternCompleted || idx < stepIndex;
@@ -739,8 +739,8 @@ export function MusicianshipGames({
                       done
                         ? 'border-[#22C55E] bg-[#166534]/30 text-[#86EFAC] font-bold'
                         : current
-                        ? 'border-[#DED3BE] bg-[#97ECFA] text-[#09090B] font-bold'
-                        : 'border-white/15 bg-[#09090B] text-[#A1A1AA]'
+                        ? 'border-[#F5E7C8] bg-[#E8B954] text-[#06080D] font-bold'
+                        : 'border-white/15 bg-[#06080D] text-[#B3A996]'
                     }`}
                   >
                     {midiToNoteName(midi)}
@@ -750,22 +750,22 @@ export function MusicianshipGames({
             </div>
           </div>
 
-          <div className="border border-white/15 p-5 bg-[#09090B]">
+          <div className="border border-white/15 p-5 bg-[#06080D]">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
               <div>
-                <p className="text-xs text-[#A1A1AA]">Target Note</p>
-                <p className="font-mono text-2xl font-bold text-[#97ECFA]">
+                <p className="text-xs text-[#B3A996]">Target Note</p>
+                <p className="font-mono text-2xl font-bold text-[#E8B954]">
                   {midiToNoteName(currentTargetMidi)}
                 </p>
               </div>
               <div>
-                <p className="text-xs text-[#A1A1AA]">Detected Voice Pitch</p>
+                <p className="text-xs text-[#B3A996]">Detected Voice Pitch</p>
                 <p className="font-mono text-2xl font-bold text-white tabular-nums">
                   {livePitch ? `${livePitch.noteName} (${livePitch.frequencyHz.toFixed(1)} Hz)` : 'Listening...'}
                 </p>
               </div>
               <div>
-                <p className="text-xs text-[#A1A1AA]">Tuning Status</p>
+                <p className="text-xs text-[#B3A996]">Tuning Status</p>
                 <p className="font-mono text-sm font-bold text-white">
                   {!micActive
                     ? 'MIC STANDBY'
@@ -780,18 +780,18 @@ export function MusicianshipGames({
               </div>
             </div>
 
-            <div className="relative h-4 bg-[#121216] border border-white/15 overflow-hidden">
+            <div className="relative h-4 bg-[#0E121A] border border-white/15 overflow-hidden">
               <div className="absolute left-1/2 top-0 bottom-0 w-0.5 bg-[#22C55E] z-10" />
               {livePitch && (
                 <div
-                  className="absolute top-0.5 bottom-0.5 w-3 bg-[#97ECFA] transition-all duration-75"
+                  className="absolute top-0.5 bottom-0.5 w-3 bg-[#E8B954] transition-all duration-75"
                   style={{
                     left: `calc(${Math.max(4, Math.min(96, 50 + livePitch.centsOff))}% - 6px)`,
                   }}
                 />
               )}
             </div>
-            <div className="flex justify-between text-[10px] font-mono text-[#A1A1AA] mt-1">
+            <div className="flex justify-between text-[10px] font-mono text-[#B3A996] mt-1">
               <span>-50¢ Flat</span>
               <span>0¢ Pure Pitch</span>
               <span>+50¢ Sharp</span>
@@ -813,7 +813,7 @@ export function MusicianshipGames({
                   setPatternCompleted(false);
                   playPianoNote(rootVocalMidi, 1.0);
                 }}
-                className="bg-[#22C55E] px-4 py-1.5 text-xs font-bold text-[#09090B] cursor-pointer"
+                className="bg-[#22C55E] px-4 py-1.5 text-xs font-bold text-[#06080D] cursor-pointer"
               >
                 Sing Again
               </button>

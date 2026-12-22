@@ -37,18 +37,18 @@ class StudioErrorBoundary extends Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-[#09090B] text-white flex items-center justify-center p-6">
-          <div className="max-w-md w-full bg-[#121216] border border-white/20 p-6 space-y-4">
-            <h1 className="font-display text-2xl font-extrabold text-[#97ECFA]">
+        <div className="min-h-screen bg-[#06080D] text-white flex items-center justify-center p-6">
+          <div className="max-w-md w-full bg-[#0E121A] border border-white/20 p-6 space-y-4">
+            <h1 className="font-display text-2xl font-extrabold text-[#E8B954]">
               Vocal Mastery Voice Studio
             </h1>
-            <p className="text-sm text-[#D4D4D8]">
+            <p className="text-sm text-[#DCD3C2]">
               Something went wrong displaying this screen: {this.state.message}
             </p>
             <button
               type="button"
               onClick={() => this.setState({ hasError: false, message: '' })}
-              className="bg-[#97ECFA] px-4 py-2 text-xs font-extrabold text-[#09090B] cursor-pointer"
+              className="bg-[#E8B954] px-4 py-2 text-xs font-extrabold text-[#06080D] cursor-pointer"
             >
               Reload View
             </button>
@@ -197,7 +197,7 @@ export default function App() {
 
   return (
     <StudioErrorBoundary>
-      <div className="min-h-screen bg-[#09090B] text-[#FAFAFA]">
+      <div className="min-h-screen bg-[#06080D] text-[#FBF6EC]">
         <Header
           currentView={view}
           user={user}

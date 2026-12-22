@@ -36,7 +36,7 @@ export function createVirtualStudioBackgroundProcessor(
 
   const brickImg = new Image();
   brickImg.crossOrigin = 'anonymous';
-  brickImg.src = '/studio/brick-bg.jpg';
+  brickImg.src = '/assets/aistudio/Vocal_Mastery_Studio_Concert_Banner_2027_d90ab415.png';
 
   const logoImg = new Image();
   logoImg.crossOrigin = 'anonymous';
@@ -49,17 +49,17 @@ export function createVirtualStudioBackgroundProcessor(
   let bgCachePattern: CanvasPattern | null = null;
 
   const drawProceduralBrickBackdrop = (target: CanvasRenderingContext2D) => {
-    target.fillStyle = '#09090B';
+    target.fillStyle = '#06080D';
     target.fillRect(0, 0, width, height);
 
     if (brickImg.complete && brickImg.naturalWidth > 0) {
       target.save();
-      target.globalAlpha = 0.72;
+      target.globalAlpha = 0.55;
       target.drawImage(brickImg, 0, 0, width, height);
       target.restore();
     } else {
-      // Fallback painted black brick mortar lines
-      target.strokeStyle = 'rgba(255,255,255,0.06)';
+      // Fallback painted dark brick mortar lines
+      target.strokeStyle = 'rgba(232,185,84,0.08)';
       target.lineWidth = 1;
       for (let row = 0; row < 12; row++) {
         const y = row * 30;
@@ -77,26 +77,20 @@ export function createVirtualStudioBackgroundProcessor(
       }
     }
 
-    // Subtle dark gradient around edges for studio lighting look
+    // Subtle dark gradient around edges with cyan/magenta spotlight tint
     const grad = target.createRadialGradient(width / 2, height * 0.45, 70, width / 2, height / 2, width * 0.65);
-    grad.addColorStop(0, 'rgba(9,9,11,0.1)');
-    grad.addColorStop(1, 'rgba(9,9,11,0.86)');
+    grad.addColorStop(0, 'rgba(6,8,13,0.12)');
+    grad.addColorStop(1, 'rgba(6,8,13,0.88)');
     target.fillStyle = grad;
     target.fillRect(0, 0, width, height);
 
-    // Top studio corner watermark
-    if (logoImg.complete && logoImg.naturalWidth > 0) {
-      target.save();
-      target.globalAlpha = 0.9;
-      target.drawImage(logoImg, 14, 14, 44, 44);
-      target.restore();
-    }
-    target.fillStyle = '#DED3BE';
-    target.font = 'bold 11px sans-serif';
-    target.fillText('VOCAL MASTERY', 66, 31);
-    target.fillStyle = '#97ECFA';
-    target.font = 'bold 10px sans-serif';
-    target.fillText('VOICE STUDIO', 66, 46);
+    // Top studio corner watermark matching banner gold & ivory serif
+    target.fillStyle = '#F5E7C8';
+    target.font = 'bold 12px Cinzel, Georgia, serif';
+    target.fillText('VOCAL MASTERY', 18, 28);
+    target.fillStyle = '#E8B954';
+    target.font = 'bold 10px Cinzel, Georgia, serif';
+    target.fillText('VOICE STUDIO', 18, 43);
   };
 
   const renderFrame = () => {
@@ -126,7 +120,7 @@ export function createVirtualStudioBackgroundProcessor(
           offCtx.putImageData(frame, 0, 0);
           ctx.drawImage(offscreen, 0, 0);
         } else {
-          // Soft oval studio portrait cutout over the black-brick studio backdrop
+          // Soft oval studio portrait cutout over the concert-lit brick backdrop
           ctx.save();
           ctx.beginPath();
           ctx.ellipse(width / 2, height * 0.56, width * 0.34, height * 0.48, 0, 0, Math.PI * 2);
@@ -134,9 +128,9 @@ export function createVirtualStudioBackgroundProcessor(
           ctx.drawImage(video, 0, 0, width, height);
           ctx.restore();
 
-          // Subtle studio rim light around foreground portrait
+          // Subtle stage-gold rim light around foreground portrait
           ctx.save();
-          ctx.strokeStyle = 'rgba(151, 236, 250, 0.35)';
+          ctx.strokeStyle = 'rgba(232, 185, 84, 0.45)';
           ctx.lineWidth = 2.5;
           ctx.beginPath();
           ctx.ellipse(width / 2, height * 0.56, width * 0.34, height * 0.48, 0, 0, Math.PI * 2);

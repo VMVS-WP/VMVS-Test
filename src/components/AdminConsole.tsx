@@ -570,7 +570,7 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
 
   if (loading) {
     return (
-      <div className="bg-[#121216] border border-white/15 p-8 text-sm text-[#A1A1AA]">
+      <div className="bg-[#0E121A] border border-white/15 p-8 text-sm text-[#B3A996]">
         Loading Master Studio Admin Console...
       </div>
     );
@@ -588,9 +588,9 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
 
   return (
     <div className="space-y-6">
-      <div className="bg-[#121216] border border-[#DED3BE]/35 p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-[#0E121A] border border-[#F5E7C8]/35 p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <p className="text-xs font-bold uppercase tracking-wider text-[#97ECFA]">
+          <p className="text-xs font-bold uppercase tracking-wider text-[#E8B954]">
             Master Studio Owner &amp; Administrator Console
           </p>
           <h2 className="font-display text-2xl font-extrabold text-white">
@@ -610,8 +610,8 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
               onClick={() => setSubTab(item.id as typeof subTab)}
               className={`px-3.5 py-2 text-xs font-bold cursor-pointer ${
                 subTab === item.id
-                  ? 'bg-[#97ECFA] text-[#09090B]'
-                  : 'border border-white/20 bg-[#09090B] text-[#D4D4D8] hover:border-white/40'
+                  ? 'bg-[#E8B954] text-[#06080D]'
+                  : 'border border-white/20 bg-[#06080D] text-[#DCD3C2] hover:border-white/40'
               }`}
             >
               {item.label}
@@ -644,8 +644,8 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
               { label: 'Failed Charges', value: failedSchedules, warn: failedSchedules > 0 },
               { label: 'Unread Alerts', value: unreadNotifs },
             ].map((stat) => (
-              <div key={stat.label} className="bg-[#121216] border border-white/15 p-4">
-                <p className="text-[11px] uppercase tracking-wider text-[#A1A1AA]">{stat.label}</p>
+              <div key={stat.label} className="bg-[#0E121A] border border-white/15 p-4">
+                <p className="text-[11px] uppercase tracking-wider text-[#B3A996]">{stat.label}</p>
                 <p
                   className={`font-mono text-2xl font-extrabold mt-1 tabular-nums ${
                     stat.warn ? 'text-[#FCA5A5]' : 'text-white'
@@ -657,21 +657,21 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
             ))}
           </div>
 
-          <div className="bg-[#121216] border border-white/15 p-6 space-y-4">
+          <div className="bg-[#0E121A] border border-white/15 p-6 space-y-4">
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="font-display text-xl font-extrabold text-white flex items-center gap-2">
-                  <ShieldCheck className="w-5 h-5 text-[#97ECFA]" />
+                  <ShieldCheck className="w-5 h-5 text-[#E8B954]" />
                   Live Production Readiness Audit ({checklist.filter((c) => c.status === 'successfully_configured').length}/{checklist.length} Ready)
                 </h3>
-                <p className="text-xs text-[#A1A1AA]">
+                <p className="text-xs text-[#B3A996]">
                   Truthful status verified from server environment, database records, and Google/Helcim keys.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => void loadOverview()}
-                className="border border-white/20 px-3 py-1.5 text-xs font-bold text-[#DED3BE] hover:border-[#97ECFA] inline-flex items-center gap-1.5 cursor-pointer"
+                className="border border-white/20 px-3 py-1.5 text-xs font-bold text-[#F5E7C8] hover:border-[#E8B954] inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
                 Re-Verify
@@ -697,9 +697,9 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
                   <div key={item.key} className="py-3.5 flex flex-col sm:flex-row sm:items-start justify-between gap-3 text-xs">
                     <div className="space-y-1">
                       <p className="font-bold text-sm text-white">{item.title}</p>
-                      <p className="text-[#D4D4D8]">{item.summary}</p>
+                      <p className="text-[#DCD3C2]">{item.summary}</p>
                       {item.manualStep && (
-                        <p className="text-[#97ECFA] font-mono text-[11px]">
+                        <p className="text-[#E8B954] font-mono text-[11px]">
                           Action Required: {item.manualStep}
                         </p>
                       )}
@@ -713,35 +713,35 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
             </div>
           </div>
 
-          <div className="bg-[#121216] border border-white/15 p-6 space-y-4">
+          <div className="bg-[#0E121A] border border-white/15 p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="font-display text-xl font-extrabold text-white flex items-center gap-2">
-                <Bell className="w-4 h-4 text-[#97ECFA]" />
+                <Bell className="w-4 h-4 text-[#E8B954]" />
                 Studio Notifications &amp; Payment Alerts
               </h3>
               {unreadNotifs > 0 && (
                 <button
                   type="button"
                   onClick={() => void handleMarkNotificationsRead()}
-                  className="border border-white/25 px-3 py-1.5 text-xs font-bold text-[#97ECFA] cursor-pointer"
+                  className="border border-white/25 px-3 py-1.5 text-xs font-bold text-[#E8B954] cursor-pointer"
                 >
                   Mark All Read
                 </button>
               )}
             </div>
             {notifications.length === 0 ? (
-              <p className="text-xs text-[#A1A1AA]">No studio alerts logged yet.</p>
+              <p className="text-xs text-[#B3A996]">No studio alerts logged yet.</p>
             ) : (
               <div className="divide-y divide-white/10 border-y border-white/10 max-h-72 overflow-y-auto">
                 {notifications.slice(0, 30).map((n) => (
                   <div key={n.id} className="py-2.5 flex items-start justify-between gap-4 text-xs">
                     <div>
-                      <p className={`font-bold ${n.read ? 'text-[#D4D4D8]' : 'text-[#97ECFA]'}`}>
+                      <p className={`font-bold ${n.read ? 'text-[#DCD3C2]' : 'text-[#E8B954]'}`}>
                         {n.title}
                       </p>
-                      <p className="text-[#A1A1AA]">{n.message}</p>
+                      <p className="text-[#B3A996]">{n.message}</p>
                     </div>
-                    <span className="font-mono text-[#71717A] shrink-0">
+                    <span className="font-mono text-[#8B806C] shrink-0">
                       {new Date(n.createdAt).toLocaleString()}
                     </span>
                   </div>
@@ -754,26 +754,26 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
 
       {subTab === 'helcim' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-7 bg-[#121216] border border-white/15 p-6 space-y-5">
+          <div className="lg:col-span-7 bg-[#0E121A] border border-white/15 p-6 space-y-5">
             <div>
               <h3 className="font-display text-2xl font-extrabold text-white flex items-center gap-2">
-                <CreditCard className="w-5 h-5 text-[#97ECFA]" />
+                <CreditCard className="w-5 h-5 text-[#E8B954]" />
                 Helcim Direct Merchant Integration
               </h3>
-              <p className="text-xs text-[#A1A1AA] mt-1">
+              <p className="text-xs text-[#B3A996] mt-1">
                 API tokens stay strictly in server-side environment secrets and are never sent to the browser.
               </p>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-              <div className="border border-white/15 bg-[#09090B] p-4">
-                <p className="text-[#A1A1AA]">Server HELCIM_API_TOKEN</p>
+              <div className="border border-white/15 bg-[#06080D] p-4">
+                <p className="text-[#B3A996]">Server HELCIM_API_TOKEN</p>
                 <p className={`font-mono font-bold mt-1 ${integrationConfig?.helcimApiTokenPresent ? 'text-[#4ADE80]' : 'text-[#FCA5A5]'}`}>
                   {integrationConfig?.helcimApiTokenPresent ? 'Detected in Server Env ✓' : 'Missing — Set in AI Studio Secrets'}
                 </p>
               </div>
-              <div className="border border-white/15 bg-[#09090B] p-4">
-                <p className="text-[#A1A1AA]">HELCIM_WEBHOOK_VERIFIER_TOKEN</p>
+              <div className="border border-white/15 bg-[#06080D] p-4">
+                <p className="text-[#B3A996]">HELCIM_WEBHOOK_VERIFIER_TOKEN</p>
                 <p className={`font-mono font-bold mt-1 ${integrationConfig?.helcimWebhookVerifierPresent ? 'text-[#4ADE80]' : 'text-[#FBBF24]'}`}>
                   {integrationConfig?.helcimWebhookVerifierPresent ? 'HMAC-SHA256 Enforced ✓' : 'Not Set — Add in Secrets for Live Webhooks'}
                 </p>
@@ -782,12 +782,12 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
 
             <div className="space-y-3 text-xs">
               <div>
-                <label className="block font-bold text-[#D4D4D8] mb-1">Active Helcim Mode</label>
+                <label className="block font-bold text-[#DCD3C2] mb-1">Active Helcim Mode</label>
                 <div className="flex items-center gap-3">
                   <select
                     value={helcimEnvDraft}
                     onChange={(e) => setHelcimEnvDraft(e.target.value as 'sandbox' | 'production')}
-                    className="border border-white/20 bg-[#09090B] px-3 py-2 text-white font-mono"
+                    className="border border-white/20 bg-[#06080D] px-3 py-2 text-white font-mono"
                   >
                     <option value="sandbox">sandbox (Testing)</option>
                     <option value="production">production (Live Cards)</option>
@@ -796,7 +796,7 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
                     type="button"
                     disabled={busy}
                     onClick={() => void handleSaveHelcimConfig()}
-                    className="bg-[#97ECFA] px-4 py-2 font-extrabold text-[#09090B] cursor-pointer"
+                    className="bg-[#E8B954] px-4 py-2 font-extrabold text-[#06080D] cursor-pointer"
                   >
                     Save Mode
                   </button>
@@ -804,14 +804,14 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
               </div>
 
               <div>
-                <label className="block font-bold text-[#D4D4D8] mb-1">
+                <label className="block font-bold text-[#DCD3C2] mb-1">
                   Helcim Webhook Endpoint URL
                 </label>
                 <div className="flex items-center gap-2">
                   <input
                     readOnly
                     value={webhookEndpointUrl}
-                    className="flex-1 border border-white/15 bg-[#09090B] px-3 py-2 font-mono text-[#97ECFA]"
+                    className="flex-1 border border-white/15 bg-[#06080D] px-3 py-2 font-mono text-[#E8B954]"
                   />
                   <button
                     type="button"
@@ -833,7 +833,7 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
                 type="button"
                 disabled={busy}
                 onClick={() => void handleTestHelcim()}
-                className="bg-white hover:bg-[#DED3BE] px-4 py-2 text-xs font-extrabold text-[#09090B] cursor-pointer"
+                className="bg-white hover:bg-[#F5E7C8] px-4 py-2 text-xs font-extrabold text-[#06080D] cursor-pointer"
               >
                 Test Helcim Connection Live
               </button>
@@ -841,7 +841,7 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
                 type="button"
                 disabled={busy}
                 onClick={() => void handleRunBillingSweep()}
-                className="border border-[#97ECFA] bg-[#97ECFA]/15 px-4 py-2 text-xs font-bold text-[#97ECFA] hover:bg-[#97ECFA]/25 cursor-pointer"
+                className="border border-[#E8B954] bg-[#E8B954]/15 px-4 py-2 text-xs font-bold text-[#E8B954] hover:bg-[#E8B954]/25 cursor-pointer"
               >
                 Run Exact 24h Billing Sweep Now
               </button>
@@ -863,11 +863,11 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
             )}
           </div>
 
-          <div className="lg:col-span-5 bg-[#121216] border border-white/15 p-6 space-y-3 text-xs text-[#D4D4D8]">
+          <div className="lg:col-span-5 bg-[#0E121A] border border-white/15 p-6 space-y-3 text-xs text-[#DCD3C2]">
             <h3 className="font-display text-xl font-extrabold text-white">Exact 24-Hour Per-Appointment Billing Logic</h3>
             <p className="leading-relaxed">
               Every confirmed recurring weekly appointment creates its own dedicated{' '}
-              <span className="font-mono text-[#97ECFA]">PaymentScheduleRecord</span> scheduled at{' '}
+              <span className="font-mono text-[#E8B954]">PaymentScheduleRecord</span> scheduled at{' '}
               <span className="font-mono text-white">startTime - 24h00m00s</span> in the teacher&rsquo;s DST-aware IANA
               timezone.
             </p>
@@ -880,13 +880,13 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
               <p className="font-bold text-white mb-1">Current Payment Mode</p>
               <p
                 className={`font-mono font-bold ${
-                  integrationConfig?.helcimIsLiveCharge ? 'text-[#4ADE80]' : 'text-[#DED3BE]'
+                  integrationConfig?.helcimIsLiveCharge ? 'text-[#4ADE80]' : 'text-[#F5E7C8]'
                 }`}
               >
                 {integrationConfig?.helcimEnvironmentLabel || 'Preview Sandbox (No Real Charge)'}
               </p>
               {!integrationConfig?.helcimIsLiveCharge && (
-                <p className="text-[#A1A1AA] mt-1">
+                <p className="text-[#B3A996] mt-1">
                   To process live $1.00 real-card charges with <span className="font-mono text-white">HELCIMTEST</span>,
                   set <span className="font-mono text-white">HELCIM_API_TOKEN</span> (live token) and{' '}
                   <span className="font-mono text-white">HELCIM_ENVIRONMENT=production</span> in Secrets.
@@ -896,12 +896,12 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
           </div>
 
           {/* Promo Codes Manager */}
-          <div className="lg:col-span-12 bg-[#121216] border border-white/15 p-6 space-y-5">
+          <div className="lg:col-span-12 bg-[#0E121A] border border-white/15 p-6 space-y-5">
             <div>
               <h3 className="font-display text-xl font-extrabold text-white">
                 Promotional Codes &amp; Live Helcim Testing ({promoCodes.length})
               </h3>
-              <p className="text-xs text-[#A1A1AA] mt-0.5">
+              <p className="text-xs text-[#B3A996] mt-0.5">
                 Enable, disable, restrict to authorized testing emails, set expiration dates and redemption limits.
                 All promo math is strictly verified on the server before calling Helcim.
               </p>
@@ -912,7 +912,7 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
                 <div key={p.code} className="py-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-sm font-extrabold text-[#97ECFA]">{p.code}</span>
+                      <span className="font-mono text-sm font-extrabold text-[#E8B954]">{p.code}</span>
                       <span
                         className={`font-mono px-2 py-0.5 text-[10px] font-bold border ${
                           p.enabled
@@ -923,13 +923,13 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
                         {p.enabled ? 'ENABLED' : 'DISABLED'}
                       </span>
                       {typeof p.fixedFinalPriceUsd === 'number' && (
-                        <span className="font-mono text-[#DED3BE]">
+                        <span className="font-mono text-[#F5E7C8]">
                           Forces final price: ${p.fixedFinalPriceUsd.toFixed(2)} USD
                         </span>
                       )}
                     </div>
-                    <p className="text-[#D4D4D8]">{p.description}</p>
-                    <p className="font-mono text-[11px] text-[#A1A1AA]">
+                    <p className="text-[#DCD3C2]">{p.description}</p>
+                    <p className="font-mono text-[11px] text-[#B3A996]">
                       Used: {p.redemptionCount} / {p.maxRedemptions ?? '∞'} · Expires:{' '}
                       {p.expiresAt ? new Date(p.expiresAt).toLocaleDateString() : 'Never'}
                       {p.requireAuthorizedAccount && p.allowedEmails?.length
@@ -942,7 +942,7 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
                       type="button"
                       disabled={busy}
                       onClick={() => void handleTogglePromo(p)}
-                      className="border border-white/25 px-3 py-1.5 font-bold text-white hover:border-[#97ECFA] cursor-pointer"
+                      className="border border-white/25 px-3 py-1.5 font-bold text-white hover:border-[#E8B954] cursor-pointer"
                     >
                       {p.enabled ? 'Disable' : 'Enable'}
                     </button>
@@ -957,13 +957,13 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
                 value={newPromo.code}
                 onChange={(e) => setNewPromo((p) => ({ ...p, code: e.target.value.toUpperCase() }))}
                 placeholder="CODE (e.g. SPRING27)"
-                className="border border-white/20 bg-[#09090B] px-3 py-2 font-mono uppercase text-white"
+                className="border border-white/20 bg-[#06080D] px-3 py-2 font-mono uppercase text-white"
               />
               <input
                 value={newPromo.description}
                 onChange={(e) => setNewPromo((p) => ({ ...p, description: e.target.value }))}
                 placeholder="Description"
-                className="border border-white/20 bg-[#09090B] px-3 py-2 text-white"
+                className="border border-white/20 bg-[#06080D] px-3 py-2 text-white"
               />
               <input
                 type="number"
@@ -972,13 +972,13 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
                 value={newPromo.fixedFinalPriceUsd}
                 onChange={(e) => setNewPromo((p) => ({ ...p, fixedFinalPriceUsd: e.target.value }))}
                 placeholder="Final Price ($)"
-                className="border border-white/20 bg-[#09090B] px-3 py-2 font-mono text-white"
+                className="border border-white/20 bg-[#06080D] px-3 py-2 font-mono text-white"
               />
               <input
                 type="date"
                 value={newPromo.expiresAt}
                 onChange={(e) => setNewPromo((p) => ({ ...p, expiresAt: e.target.value }))}
-                className="border border-white/20 bg-[#09090B] px-3 py-2 font-mono text-white"
+                className="border border-white/20 bg-[#06080D] px-3 py-2 font-mono text-white"
               />
               <input
                 type="number"
@@ -986,12 +986,12 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
                 value={newPromo.maxRedemptions}
                 onChange={(e) => setNewPromo((p) => ({ ...p, maxRedemptions: e.target.value }))}
                 placeholder="Max Uses"
-                className="border border-white/20 bg-[#09090B] px-3 py-2 font-mono text-white"
+                className="border border-white/20 bg-[#06080D] px-3 py-2 font-mono text-white"
               />
               <button
                 type="submit"
                 disabled={busy}
-                className="bg-[#97ECFA] px-4 py-2 font-extrabold text-[#09090B] cursor-pointer"
+                className="bg-[#E8B954] px-4 py-2 font-extrabold text-[#06080D] cursor-pointer"
               >
                 + Add Promo Code
               </button>
@@ -999,9 +999,9 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
                 value={newPromo.allowedEmails}
                 onChange={(e) => setNewPromo((p) => ({ ...p, allowedEmails: e.target.value }))}
                 placeholder="Authorized emails (comma-separated, optional)"
-                className="sm:col-span-2 lg:col-span-4 border border-white/20 bg-[#09090B] px-3 py-2 font-mono text-white"
+                className="sm:col-span-2 lg:col-span-4 border border-white/20 bg-[#06080D] px-3 py-2 font-mono text-white"
               />
-              <label className="flex items-center gap-2 text-[#D4D4D8] cursor-pointer lg:col-span-2">
+              <label className="flex items-center gap-2 text-[#DCD3C2] cursor-pointer lg:col-span-2">
                 <input
                   type="checkbox"
                   checked={newPromo.requireAuthorizedAccount}
@@ -1017,9 +1017,9 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
       {subTab === 'staff' && (
         <div className="space-y-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <div className="lg:col-span-7 bg-[#121216] border border-white/15 p-6 space-y-4">
+            <div className="lg:col-span-7 bg-[#0E121A] border border-white/15 p-6 space-y-4">
               <h3 className="font-display text-xl font-extrabold text-white flex items-center gap-2">
-                <Users className="w-5 h-5 text-[#97ECFA]" />
+                <Users className="w-5 h-5 text-[#E8B954]" />
                 Faculty &amp; Calendars ({teachers.length})
               </h3>
               <div className="divide-y divide-white/12 border-y border-white/12">
@@ -1030,11 +1030,11 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
                         {t.name}{' '}
                         {t.isActive === false && <span className="text-[#FCA5A5] font-mono">(Inactive)</span>}
                       </p>
-                      <p className="text-[#DED3BE]">
+                      <p className="text-[#F5E7C8]">
                         {t.title} · {t.timeZone || 'America/New_York'} ·{' '}
                         {t.teachesInPerson !== false ? 'In-Person & Online' : 'Online Only'}
                       </p>
-                      <p className="font-mono text-[#A1A1AA]">
+                      <p className="font-mono text-[#B3A996]">
                         Email: {t.calendarEmail} · Google Sync: {t.googleCalendar?.syncStatus || 'not_connected'}
                       </p>
                     </div>
@@ -1042,7 +1042,7 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
                       <button
                         type="button"
                         onClick={() => onSelectTeacherCalendar(t.id)}
-                        className="border border-[#97ECFA] px-3 py-1.5 font-bold text-[#97ECFA] hover:bg-[#97ECFA]/15 inline-flex items-center gap-1 cursor-pointer"
+                        className="border border-[#E8B954] px-3 py-1.5 font-bold text-[#E8B954] hover:bg-[#E8B954]/15 inline-flex items-center gap-1 cursor-pointer"
                       >
                         <Calendar className="w-3.5 h-3.5" />
                         Open Calendar
@@ -1051,7 +1051,7 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
                         type="button"
                         disabled={busy || t.id === 'alize'}
                         onClick={() => void handleToggleTeacherActive(t)}
-                        className="border border-white/25 px-3 py-1.5 font-bold text-[#D4D4D8] hover:border-white disabled:opacity-40 cursor-pointer"
+                        className="border border-white/25 px-3 py-1.5 font-bold text-[#DCD3C2] hover:border-white disabled:opacity-40 cursor-pointer"
                       >
                         {t.isActive === false ? 'Reactivate' : 'Deactivate'}
                       </button>
@@ -1061,9 +1061,9 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
               </div>
             </div>
 
-            <form onSubmit={handleAddTeacher} className="lg:col-span-5 bg-[#121216] border border-white/15 p-6 space-y-3 text-xs">
+            <form onSubmit={handleAddTeacher} className="lg:col-span-5 bg-[#0E121A] border border-white/15 p-6 space-y-3 text-xs">
               <h3 className="font-display text-xl font-extrabold text-white flex items-center gap-2">
-                <UserPlus className="w-4 h-4 text-[#97ECFA]" />
+                <UserPlus className="w-4 h-4 text-[#E8B954]" />
                 Add Teacher Account
               </h3>
               <input
@@ -1071,7 +1071,7 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
                 value={newTeacher.name}
                 onChange={(e) => setNewTeacher((p) => ({ ...p, name: e.target.value }))}
                 placeholder="Teacher Full Name"
-                className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-white"
+                className="w-full border border-white/20 bg-[#06080D] px-3 py-2 text-white"
               />
               <input
                 required
@@ -1079,28 +1079,28 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
                 value={newTeacher.email}
                 onChange={(e) => setNewTeacher((p) => ({ ...p, email: e.target.value }))}
                 placeholder="Calendar & Login Email"
-                className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-white"
+                className="w-full border border-white/20 bg-[#06080D] px-3 py-2 text-white"
               />
               <input
                 value={newTeacher.phone}
                 onChange={(e) => setNewTeacher((p) => ({ ...p, phone: e.target.value }))}
                 placeholder="Cell Phone (In-person address texts)"
-                className="w-full border border-white/20 bg-[#09090B] px-3 py-2 font-mono text-white"
+                className="w-full border border-white/20 bg-[#06080D] px-3 py-2 font-mono text-white"
               />
               <input
                 value={newTeacher.credentials}
                 onChange={(e) => setNewTeacher((p) => ({ ...p, credentials: e.target.value }))}
                 placeholder="Degrees / Credentials"
-                className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-white"
+                className="w-full border border-white/20 bg-[#06080D] px-3 py-2 text-white"
               />
               <textarea
                 rows={2}
                 value={newTeacher.bio}
                 onChange={(e) => setNewTeacher((p) => ({ ...p, bio: e.target.value }))}
                 placeholder="Teacher bio"
-                className="w-full border border-white/20 bg-[#09090B] px-3 py-2 text-white"
+                className="w-full border border-white/20 bg-[#06080D] px-3 py-2 text-white"
               />
-              <label className="flex items-center gap-2 text-[#D4D4D8] cursor-pointer">
+              <label className="flex items-center gap-2 text-[#DCD3C2] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={newTeacher.teachesInPerson}
@@ -1111,23 +1111,23 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
               <button
                 type="submit"
                 disabled={busy}
-                className="w-full bg-[#97ECFA] py-2 font-extrabold text-[#09090B] cursor-pointer"
+                className="w-full bg-[#E8B954] py-2 font-extrabold text-[#06080D] cursor-pointer"
               >
                 Create Teacher Profile
               </button>
             </form>
           </div>
 
-          <div className="bg-[#121216] border border-white/15 p-6 space-y-4">
+          <div className="bg-[#0E121A] border border-white/15 p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="font-display text-xl font-extrabold text-white flex items-center gap-2">
-                <DollarSign className="w-5 h-5 text-[#97ECFA]" />
+                <DollarSign className="w-5 h-5 text-[#E8B954]" />
                 Lesson Types &amp; Pricing Rules
               </h3>
               <button
                 type="button"
                 onClick={() => setNewServiceOpen((v) => !v)}
-                className="border border-[#97ECFA] px-3 py-1.5 text-xs font-bold text-[#97ECFA] inline-flex items-center gap-1 cursor-pointer"
+                className="border border-[#E8B954] px-3 py-1.5 text-xs font-bold text-[#E8B954] inline-flex items-center gap-1 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 Add Service
@@ -1135,29 +1135,29 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
             </div>
 
             {newServiceOpen && (
-              <form onSubmit={handleCreateService} className="border border-[#97ECFA]/40 bg-[#09090B] p-4 grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
+              <form onSubmit={handleCreateService} className="border border-[#E8B954]/40 bg-[#06080D] p-4 grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
                 <input
                   required
                   value={newService.name}
                   onChange={(e) => setNewService((p) => ({ ...p, name: e.target.value }))}
                   placeholder="Service Title"
-                  className="sm:col-span-2 border border-white/20 bg-[#121216] px-2.5 py-1.5 text-white"
+                  className="sm:col-span-2 border border-white/20 bg-[#0E121A] px-2.5 py-1.5 text-white"
                 />
                 <input
                   type="number"
                   value={newService.durationMinutes}
                   onChange={(e) => setNewService((p) => ({ ...p, durationMinutes: Number(e.target.value) }))}
                   placeholder="Minutes"
-                  className="border border-white/20 bg-[#121216] px-2.5 py-1.5 font-mono text-white"
+                  className="border border-white/20 bg-[#0E121A] px-2.5 py-1.5 font-mono text-white"
                 />
                 <input
                   type="number"
                   value={newService.priceUsd}
                   onChange={(e) => setNewService((p) => ({ ...p, priceUsd: Number(e.target.value) }))}
                   placeholder="Online Single $"
-                  className="border border-white/20 bg-[#121216] px-2.5 py-1.5 font-mono text-white"
+                  className="border border-white/20 bg-[#0E121A] px-2.5 py-1.5 font-mono text-white"
                 />
-                <button type="submit" className="bg-[#97ECFA] text-[#09090B] py-1.5 font-bold cursor-pointer">
+                <button type="submit" className="bg-[#E8B954] text-[#06080D] py-1.5 font-bold cursor-pointer">
                   Save New Service
                 </button>
               </form>
@@ -1174,7 +1174,7 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
                           {srv.name} ({srv.durationMinutes} min · {srv.format})
                           {srv.isActive === false && <span className="text-[#FCA5A5] ml-2">(Hidden)</span>}
                         </p>
-                        <p className="font-mono text-[#DED3BE]">
+                        <p className="font-mono text-[#F5E7C8]">
                           Online: ${srv.priceUsd} single / ${srv.recurringPriceUsd ?? srv.priceUsd} recurring · In-Person: $
                           {srv.inPersonPriceUsd ?? srv.priceUsd} / ${srv.inPersonRecurringPriceUsd ?? srv.priceUsd}
                         </p>
@@ -1189,65 +1189,65 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
                             setServiceDraft(srv);
                           }
                         }}
-                        className="border border-white/25 px-3 py-1 font-bold text-[#97ECFA] cursor-pointer shrink-0"
+                        className="border border-white/25 px-3 py-1 font-bold text-[#E8B954] cursor-pointer shrink-0"
                       >
                         {isEditing ? 'Cancel' : 'Edit Price & Duration'}
                       </button>
                     </div>
 
                     {isEditing && (
-                      <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 bg-[#09090B] border border-white/15 p-3">
+                      <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 bg-[#06080D] border border-white/15 p-3">
                         <div>
-                          <label className="block text-[11px] text-[#A1A1AA]">Online $</label>
+                          <label className="block text-[11px] text-[#B3A996]">Online $</label>
                           <input
                             type="number"
                             value={serviceDraft.priceUsd ?? srv.priceUsd}
                             onChange={(e) => setServiceDraft((d) => ({ ...d, priceUsd: Number(e.target.value) }))}
-                            className="w-full border border-white/20 bg-[#121216] px-2 py-1 font-mono text-white"
+                            className="w-full border border-white/20 bg-[#0E121A] px-2 py-1 font-mono text-white"
                           />
                         </div>
                         <div>
-                          <label className="block text-[11px] text-[#A1A1AA]">In-Person $</label>
+                          <label className="block text-[11px] text-[#B3A996]">In-Person $</label>
                           <input
                             type="number"
                             value={serviceDraft.inPersonPriceUsd ?? srv.inPersonPriceUsd ?? 0}
                             onChange={(e) => setServiceDraft((d) => ({ ...d, inPersonPriceUsd: Number(e.target.value) }))}
-                            className="w-full border border-white/20 bg-[#121216] px-2 py-1 font-mono text-white"
+                            className="w-full border border-white/20 bg-[#0E121A] px-2 py-1 font-mono text-white"
                           />
                         </div>
                         <div>
-                          <label className="block text-[11px] text-[#A1A1AA]">Weekly Online $</label>
+                          <label className="block text-[11px] text-[#B3A996]">Weekly Online $</label>
                           <input
                             type="number"
                             value={serviceDraft.recurringPriceUsd ?? srv.recurringPriceUsd ?? 0}
                             onChange={(e) => setServiceDraft((d) => ({ ...d, recurringPriceUsd: Number(e.target.value) }))}
-                            className="w-full border border-white/20 bg-[#121216] px-2 py-1 font-mono text-white"
+                            className="w-full border border-white/20 bg-[#0E121A] px-2 py-1 font-mono text-white"
                           />
                         </div>
                         <div>
-                          <label className="block text-[11px] text-[#A1A1AA]">Weekly In-Pers $</label>
+                          <label className="block text-[11px] text-[#B3A996]">Weekly In-Pers $</label>
                           <input
                             type="number"
                             value={serviceDraft.inPersonRecurringPriceUsd ?? srv.inPersonRecurringPriceUsd ?? 0}
                             onChange={(e) =>
                               setServiceDraft((d) => ({ ...d, inPersonRecurringPriceUsd: Number(e.target.value) }))
                             }
-                            className="w-full border border-white/20 bg-[#121216] px-2 py-1 font-mono text-white"
+                            className="w-full border border-white/20 bg-[#0E121A] px-2 py-1 font-mono text-white"
                           />
                         </div>
                         <div>
-                          <label className="block text-[11px] text-[#A1A1AA]">Duration (m)</label>
+                          <label className="block text-[11px] text-[#B3A996]">Duration (m)</label>
                           <input
                             type="number"
                             value={serviceDraft.durationMinutes ?? srv.durationMinutes}
                             onChange={(e) => setServiceDraft((d) => ({ ...d, durationMinutes: Number(e.target.value) }))}
-                            className="w-full border border-white/20 bg-[#121216] px-2 py-1 font-mono text-white"
+                            className="w-full border border-white/20 bg-[#0E121A] px-2 py-1 font-mono text-white"
                           />
                         </div>
                         <button
                           type="button"
                           onClick={() => void handleSaveService(srv.id)}
-                          className="bg-[#97ECFA] text-[#09090B] font-extrabold cursor-pointer mt-4"
+                          className="bg-[#E8B954] text-[#06080D] font-extrabold cursor-pointer mt-4"
                         >
                           Save
                         </button>
@@ -1259,91 +1259,91 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
             </div>
           </div>
 
-          <form onSubmit={handleSavePolicies} className="bg-[#121216] border border-white/15 p-6 space-y-4">
+          <form onSubmit={handleSavePolicies} className="bg-[#0E121A] border border-white/15 p-6 space-y-4">
             <h3 className="font-display text-xl font-extrabold text-white flex items-center gap-2">
-              <Sliders className="w-5 h-5 text-[#97ECFA]" />
+              <Sliders className="w-5 h-5 text-[#E8B954]" />
               Global Booking, Buffer &amp; 24-Hour Policy Rules
             </h3>
             <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3 text-xs">
               <div>
-                <label className="block text-[#A1A1AA] mb-1">Reschedule Cutoff (h)</label>
+                <label className="block text-[#B3A996] mb-1">Reschedule Cutoff (h)</label>
                 <input
                   type="number"
                   value={policyDraft.rescheduleCutoffHours}
                   onChange={(e) => setPolicyDraft((p) => ({ ...p, rescheduleCutoffHours: Number(e.target.value) }))}
-                  className="w-full border border-white/20 bg-[#09090B] px-2.5 py-1.5 font-mono text-white"
+                  className="w-full border border-white/20 bg-[#06080D] px-2.5 py-1.5 font-mono text-white"
                 />
               </div>
               <div>
-                <label className="block text-[#A1A1AA] mb-1">Cancel Cutoff (h)</label>
+                <label className="block text-[#B3A996] mb-1">Cancel Cutoff (h)</label>
                 <input
                   type="number"
                   value={policyDraft.cancellationCutoffHours}
                   onChange={(e) => setPolicyDraft((p) => ({ ...p, cancellationCutoffHours: Number(e.target.value) }))}
-                  className="w-full border border-white/20 bg-[#09090B] px-2.5 py-1.5 font-mono text-white"
+                  className="w-full border border-white/20 bg-[#06080D] px-2.5 py-1.5 font-mono text-white"
                 />
               </div>
               <div>
-                <label className="block text-[#A1A1AA] mb-1">Consult Fee ($)</label>
+                <label className="block text-[#B3A996] mb-1">Consult Fee ($)</label>
                 <input
                   type="number"
                   value={policyDraft.consultNoShowFeeUsd}
                   onChange={(e) => setPolicyDraft((p) => ({ ...p, consultNoShowFeeUsd: Number(e.target.value) }))}
-                  className="w-full border border-white/20 bg-[#09090B] px-2.5 py-1.5 font-mono text-white"
+                  className="w-full border border-white/20 bg-[#06080D] px-2.5 py-1.5 font-mono text-white"
                 />
               </div>
               <div>
-                <label className="block text-[#A1A1AA] mb-1">Lesson Buffer (m)</label>
+                <label className="block text-[#B3A996] mb-1">Lesson Buffer (m)</label>
                 <input
                   type="number"
                   value={policyDraft.bufferMinutesBetweenLessons}
                   onChange={(e) =>
                     setPolicyDraft((p) => ({ ...p, bufferMinutesBetweenLessons: Number(e.target.value) }))
                   }
-                  className="w-full border border-white/20 bg-[#09090B] px-2.5 py-1.5 font-mono text-white"
+                  className="w-full border border-white/20 bg-[#06080D] px-2.5 py-1.5 font-mono text-white"
                 />
               </div>
               <div>
-                <label className="block text-[#A1A1AA] mb-1">Min Notice (h)</label>
+                <label className="block text-[#B3A996] mb-1">Min Notice (h)</label>
                 <input
                   type="number"
                   value={policyDraft.minAdvanceNoticeHours}
                   onChange={(e) =>
                     setPolicyDraft((p) => ({ ...p, minAdvanceNoticeHours: Number(e.target.value) }))
                   }
-                  className="w-full border border-white/20 bg-[#09090B] px-2.5 py-1.5 font-mono text-white"
+                  className="w-full border border-white/20 bg-[#06080D] px-2.5 py-1.5 font-mono text-white"
                 />
               </div>
               <div>
-                <label className="block text-[#A1A1AA] mb-1">Advance Window (d)</label>
+                <label className="block text-[#B3A996] mb-1">Advance Window (d)</label>
                 <input
                   type="number"
                   value={policyDraft.maxAdvanceBookingDays}
                   onChange={(e) => setPolicyDraft((p) => ({ ...p, maxAdvanceBookingDays: Number(e.target.value) }))}
-                  className="w-full border border-white/20 bg-[#09090B] px-2.5 py-1.5 font-mono text-white"
+                  className="w-full border border-white/20 bg-[#06080D] px-2.5 py-1.5 font-mono text-white"
                 />
               </div>
               <div>
-                <label className="block text-[#A1A1AA] mb-1">Series Length (wks)</label>
+                <label className="block text-[#B3A996] mb-1">Series Length (wks)</label>
                 <input
                   type="number"
                   value={policyDraft.recurringWeeksPerSeries}
                   onChange={(e) => setPolicyDraft((p) => ({ ...p, recurringWeeksPerSeries: Number(e.target.value) }))}
-                  className="w-full border border-white/20 bg-[#09090B] px-2.5 py-1.5 font-mono text-white"
+                  className="w-full border border-white/20 bg-[#06080D] px-2.5 py-1.5 font-mono text-white"
                 />
               </div>
             </div>
             <button
               type="submit"
               disabled={busy}
-              className="bg-[#97ECFA] px-5 py-2 text-xs font-extrabold text-[#09090B] cursor-pointer"
+              className="bg-[#E8B954] px-5 py-2 text-xs font-extrabold text-[#06080D] cursor-pointer"
             >
               Save Studio Booking Policies
             </button>
           </form>
 
           {applications.length > 0 && (
-            <div className="bg-[#121216] border border-white/15 p-6 space-y-3">
+            <div className="bg-[#0E121A] border border-white/15 p-6 space-y-3">
               <h3 className="font-display text-xl font-extrabold text-white">
                 Philadelphia Faculty Applications ({applications.length})
               </h3>
@@ -1353,8 +1353,8 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
                     <p className="font-bold text-white">
                       {a.fullName} ({a.email} · {a.phone})
                     </p>
-                    <p className="text-[#97ECFA]">Genres: {a.genres}</p>
-                    <p className="text-[#D4D4D8] mt-1">{a.background}</p>
+                    <p className="text-[#E8B954]">Genres: {a.genres}</p>
+                    <p className="text-[#DCD3C2] mt-1">{a.background}</p>
                   </div>
                 ))}
               </div>
@@ -1365,7 +1365,7 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
 
       {subTab === 'ledger' && (
         <div className="space-y-8">
-          <div className="bg-[#121216] border border-white/15 p-6 space-y-4">
+          <div className="bg-[#0E121A] border border-white/15 p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h3 className="font-display text-xl font-extrabold text-white">
                 All Studio Appointments ({filteredBookings.length})
@@ -1378,8 +1378,8 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
                     onClick={() => setBookingFilter(f)}
                     className={`px-3 py-1 font-bold border cursor-pointer ${
                       bookingFilter === f
-                        ? 'border-[#97ECFA] bg-[#97ECFA] text-[#09090B]'
-                        : 'border-white/20 text-[#D4D4D8]'
+                        ? 'border-[#E8B954] bg-[#E8B954] text-[#06080D]'
+                        : 'border-white/20 text-[#DCD3C2]'
                     }`}
                   >
                     {f}
@@ -1395,13 +1395,13 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
                   <div key={bk.id} className="py-3.5 space-y-2 text-xs">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div>
-                        <p className="font-mono text-[#DED3BE]">
+                        <p className="font-mono text-[#F5E7C8]">
                           {bk.confirmationNumber || bk.id} · {bk.date} {bk.startTime}–{bk.endTime} · {bk.teacherName}
                         </p>
                         <p className="font-bold text-sm text-white">
                           {bk.serviceName} — {bk.studentName} ({bk.studentEmail})
                         </p>
-                        <p className="text-[#A1A1AA]">
+                        <p className="text-[#B3A996]">
                           Status: {bk.status} · Payment: {bk.paymentStatus} (${bk.amountUsd})
                           {sched
                             ? ` · Exact 24h Bill: ${new Date(sched.scheduledChargeAt).toLocaleString()} (${sched.status})`
@@ -1418,7 +1418,7 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
                               setAdminNewDate(bk.date);
                               setAdminNewTime(bk.startTime);
                             }}
-                            className="border border-white/25 px-2.5 py-1 font-bold text-[#97ECFA] cursor-pointer"
+                            className="border border-white/25 px-2.5 py-1 font-bold text-[#E8B954] cursor-pointer"
                           >
                             Reschedule
                           </button>
@@ -1456,18 +1456,18 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
                     </div>
 
                     {adminRescheduleId === bk.id && (
-                      <div className="flex flex-wrap items-center gap-2 bg-[#09090B] border border-[#97ECFA]/40 p-2.5">
+                      <div className="flex flex-wrap items-center gap-2 bg-[#06080D] border border-[#E8B954]/40 p-2.5">
                         <input
                           type="date"
                           value={adminNewDate}
                           onChange={(e) => setAdminNewDate(e.target.value)}
-                          className="border border-white/20 bg-[#121216] px-2 py-1 font-mono text-white"
+                          className="border border-white/20 bg-[#0E121A] px-2 py-1 font-mono text-white"
                         />
                         <input
                           type="time"
                           value={adminNewTime}
                           onChange={(e) => setAdminNewTime(e.target.value)}
-                          className="border border-white/20 bg-[#121216] px-2 py-1 font-mono text-white"
+                          className="border border-white/20 bg-[#0E121A] px-2 py-1 font-mono text-white"
                         />
                         <button
                           type="button"
@@ -1477,7 +1477,7 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
                               newStartTime: adminNewTime,
                             })
                           }
-                          className="bg-[#97ECFA] text-[#09090B] px-3 py-1 font-bold cursor-pointer"
+                          className="bg-[#E8B954] text-[#06080D] px-3 py-1 font-bold cursor-pointer"
                         >
                           Save New Time
                         </button>
@@ -1490,13 +1490,13 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="bg-[#121216] border border-white/15 p-6 space-y-3">
+            <div className="bg-[#0E121A] border border-white/15 p-6 space-y-3">
               <h3 className="font-display text-xl font-extrabold text-white">
                 24-Hour Auto-Billing Schedules ({paymentSchedules.length})
               </h3>
               <div className="divide-y divide-white/10 max-h-80 overflow-y-auto text-xs">
                 {paymentSchedules.length === 0 ? (
-                  <p className="text-[#A1A1AA] py-3">No scheduled recurring charges yet.</p>
+                  <p className="text-[#B3A996] py-3">No scheduled recurring charges yet.</p>
                 ) : (
                   paymentSchedules.map((ps) => (
                     <div key={ps.id} className="py-2.5 space-y-0.5">
@@ -1508,13 +1508,13 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
                               ? 'text-[#4ADE80]'
                               : ps.status === 'failed'
                               ? 'text-[#FCA5A5]'
-                              : 'text-[#97ECFA]'
+                              : 'text-[#E8B954]'
                           }`}
                         >
                           ${ps.amountUsd} · {ps.status}
                         </span>
                       </div>
-                      <p className="font-mono text-[11px] text-[#DED3BE]">
+                      <p className="font-mono text-[11px] text-[#F5E7C8]">
                         Bill at: {new Date(ps.scheduledChargeAt).toLocaleString()} ({ps.timeZone})
                       </p>
                       {ps.lastError && <p className="text-[#FCA5A5] text-[11px]">Error: {ps.lastError}</p>}
@@ -1524,13 +1524,13 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
               </div>
             </div>
 
-            <div className="bg-[#121216] border border-white/15 p-6 space-y-3">
+            <div className="bg-[#0E121A] border border-white/15 p-6 space-y-3">
               <h3 className="font-display text-xl font-extrabold text-white">
                 Helcim Payment Transactions &amp; Promo Reporting ({paymentTransactions.length})
               </h3>
               <div className="divide-y divide-white/10 max-h-96 overflow-y-auto text-xs">
                 {paymentTransactions.length === 0 ? (
-                  <p className="text-[#A1A1AA] py-3">No Helcim transactions recorded yet.</p>
+                  <p className="text-[#B3A996] py-3">No Helcim transactions recorded yet.</p>
                 ) : (
                   paymentTransactions.map((tx) => (
                     <div key={tx.id} className="py-3 flex flex-col sm:flex-row sm:items-start justify-between gap-2">
@@ -1544,7 +1544,7 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
                             className={`font-mono text-[10px] font-bold px-1.5 py-0.5 border ${
                               tx.isLiveCharge || tx.paymentEnvironment === 'production'
                                 ? 'border-[#4ADE80]/60 text-[#4ADE80]'
-                                : 'border-[#DED3BE]/50 text-[#DED3BE]'
+                                : 'border-[#F5E7C8]/50 text-[#F5E7C8]'
                             }`}
                           >
                             {tx.isLiveCharge || tx.paymentEnvironment === 'production'
@@ -1552,19 +1552,19 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
                               : 'SANDBOX / PREVIEW'}
                           </span>
                         </div>
-                        <p className="text-[#D4D4D8]">
+                        <p className="text-[#DCD3C2]">
                           {tx.serviceName} ({tx.type})
                           {tx.appointmentDate ? ` · ${tx.appointmentDate}` : ''}
                           {tx.appointmentTime ? ` ${tx.appointmentTime}` : ''}
                         </p>
-                        <p className="font-mono text-[11px] text-[#97ECFA]">
+                        <p className="font-mono text-[11px] text-[#E8B954]">
                           Original: ${(tx.originalAmountUsd ?? tx.amountUsd).toFixed(2)}
                           {tx.promoCode
                             ? ` · Promo: ${tx.promoCode} (−$${(tx.discountAmountUsd ?? 0).toFixed(2)})`
                             : ''}
                           {' '}· Final Charged: ${tx.amountUsd.toFixed(2)} USD
                         </p>
-                        <p className="font-mono text-[11px] text-[#A1A1AA]">
+                        <p className="font-mono text-[11px] text-[#B3A996]">
                           TX: {tx.helcimTransactionId} · Booking: {tx.bookingId || '—'} · Status: {tx.status} ·{' '}
                           {new Date(tx.createdAt).toLocaleString()}
                         </p>
@@ -1586,14 +1586,14 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
             </div>
           </div>
 
-          <div className="bg-[#121216] border border-white/15 p-6 space-y-3">
+          <div className="bg-[#0E121A] border border-white/15 p-6 space-y-3">
             <h3 className="font-display text-xl font-extrabold text-white">
               Registered Client Accounts &amp; Saved Helcim Cards ({clients.length})
             </h3>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
-                  <tr className="border-b border-white/15 text-[#A1A1AA]">
+                  <tr className="border-b border-white/15 text-[#B3A996]">
                     <th className="py-2 pr-4">Client</th>
                     <th className="py-2 pr-4">Email &amp; Phone</th>
                     <th className="py-2 pr-4">Billing Address</th>
@@ -1604,16 +1604,16 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
                   {clients.map((c) => (
                     <tr key={c.id}>
                       <td className="py-2.5 pr-4 font-bold text-white">{c.firstName} {c.lastName}</td>
-                      <td className="py-2.5 pr-4 font-mono text-[#D4D4D8]">
+                      <td className="py-2.5 pr-4 font-mono text-[#DCD3C2]">
                         {c.email}
                         {c.phone ? ` · ${c.phone}` : ''}
                       </td>
-                      <td className="py-2.5 pr-4 text-[#A1A1AA]">
+                      <td className="py-2.5 pr-4 text-[#B3A996]">
                         {c.address
                           ? `${c.address.street}${c.address.unit ? ` ${c.address.unit}` : ''}, ${c.address.city}, ${c.address.state} ${c.address.postalCode} ${c.address.country || ''}`
                           : 'No address on file'}
                       </td>
-                      <td className="py-2.5 font-mono text-[#97ECFA]">
+                      <td className="py-2.5 font-mono text-[#E8B954]">
                         {c.savedPaymentMethod
                           ? `${c.savedPaymentMethod.brand} •••• ${c.savedPaymentMethod.last4} (${c.savedPaymentMethod.expMonth}/${c.savedPaymentMethod.expYear})`
                           : 'None'}
