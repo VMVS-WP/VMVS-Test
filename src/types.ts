@@ -347,7 +347,8 @@ export interface StudioNotification {
     | 'payment_failed'
     | 'payment_refunded'
     | 'calendar_sync_error'
-    | 'upcoming_lesson';
+    | 'upcoming_lesson'
+    | 'game_result_shared';
   title: string;
   message: string;
   bookingId?: string;
@@ -368,11 +369,39 @@ export interface StudentNote {
 export interface ForumPost {
   id: string;
   authorId: string;
-  authorDisplay: string; // Strictly "FirstName L."
+  authorDisplay: string;
   authorRole: UserRole;
-  topic: 'Progress Win' | 'Audition Prep' | 'Body Mapping' | 'Ear Training' | 'General';
+  topic: 'Progress/Win' | 'Progress Win' | 'Audition Prep' | 'Body Mapping' | 'Ear Training' | 'General';
   content: string;
   likes: number;
+  createdAt: string;
+}
+
+export type VoiceRangeMode = 'treble' | 'changed';
+
+export type GameSectionId =
+  | 'ear_a'
+  | 'ear_b'
+  | 'vocal_scale'
+  | 'vocal_arpeggio'
+  | 'vocal_chromatic'
+  | 'simon_sings';
+
+export interface GameResultEntry {
+  id: string;
+  userId: string;
+  studentDisplay: string;
+  gameSection: GameSectionId;
+  promptLabel: string;
+  scorePercent: number;
+  grade: string;
+  starsEarned: number;
+  voiceRange: VoiceRangeMode;
+  direction: 'ascending' | 'descending';
+  difficulty?: string;
+  sequenceLength?: number;
+  sharedWithTeacherId?: string;
+  sharedWithTeacherName?: string;
   createdAt: string;
 }
 
@@ -391,6 +420,12 @@ export interface GameProgress {
   arpeggiosCompleted: number;
   streak: number;
   bestStreak: number;
+  earPartAHighScore?: number;
+  earPartBHighScore?: number;
+  vocalHighScore?: number;
+  simonSingsHighScore?: number;
+  simonSingsBestLength?: number;
+  recentResults?: GameResultEntry[];
   updatedAt: string;
 }
 

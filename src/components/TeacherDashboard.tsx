@@ -26,6 +26,7 @@ import type {
   BlockedTimeSlot,
   BookingRecord,
   GameProgress,
+  GameResultEntry,
   LessonArchive,
   PaymentScheduleRecord,
   PracticeLogEntry,
@@ -113,6 +114,7 @@ export function TeacherDashboard({
   const [reminderLogs, setReminderLogs] = useState<ReminderLog[]>([]);
   const [practiceLogs, setPracticeLogs] = useState<PracticeLogEntry[]>([]);
   const [studentScores, setStudentScores] = useState<GameProgress[]>([]);
+  const [sharedGameResults, setSharedGameResults] = useState<GameResultEntry[]>([]);
   const [applications, setApplications] = useState<AssociateApplication[]>([]);
 
   // Setmore-style Schedule state
@@ -223,6 +225,7 @@ export function TeacherDashboard({
         reminderLogs?: ReminderLog[];
         practiceLogs?: PracticeLogEntry[];
         studentScores?: GameProgress[];
+        sharedGameResults?: GameResultEntry[];
         applications?: AssociateApplication[];
         toolboxSubmissions?: ToolboxVideoSubmission[];
       }>(`/api/teacher/dashboard?teacherId=${encodeURIComponent(tId)}`, {
@@ -236,6 +239,7 @@ export function TeacherDashboard({
       setReminderLogs(data.reminderLogs || []);
       setPracticeLogs(data.practiceLogs || []);
       setStudentScores(data.studentScores || []);
+      setSharedGameResults(data.sharedGameResults || []);
       setApplications(data.applications || []);
       const incomingToolbox: ToolboxVideoSubmission[] = data.toolboxSubmissions || [];
       setToolboxSubmissions(incomingToolbox);
@@ -2082,48 +2086,87 @@ export function TeacherDashboard({
         )}
 
         {tab === 'scores' && (
-          <div className="bg-[#0E121A] border border-white/15 p-6">
-            <div className="mb-4">
-              <h2 className="font-display text-2xl font-extrabold text-white">
-                Student Ear Training, Piano &amp; Vocal Pitch Progress
-              </h2>
-              <p className="text-xs text-[#B3A996]">Live student scores visible to Alize, Alan, and all studio faculty.</p>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-white/12 text-[#B3A996]">
-                    <th className="py-2.5 pr-4">Student</th>
-                    <th className="py-2.5 pr-4">Achievement Level</th>
-                    <th className="py-2.5 pr-4 text-right">Stars</th>
-                    <th className="py-2.5 pr-4 text-right">Ear Quiz</th>
-                    <th className="py-2.5 pr-4 text-right">Piano Intervals</th>
-                    <th className="py-2.5 pr-4 text-right">Vocal Pitch</th>
-                    <th className="py-2.5 text-right">Scales &amp; Arps</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/10">
-                  {studentScores.map((s) => (
-                    <tr key={s.userId}>
-                      <td className="py-3 pr-4 font-bold text-white">{s.displayName}</td>
-                      <td className="py-3 pr-4 text-[#B3A996]">
-                        Lv.{s.level} · {s.levelTitle}
-                      </td>
-                      <td className="py-3 pr-4 text-right font-mono font-bold text-[#E8B954] tabular-nums">{s.stars} ★</td>
-                      <td className="py-3 pr-4 text-right font-mono tabular-nums">
-                        {s.earTrainingCorrect}/{s.earTrainingAttempts}
-                      </td>
-                      <td className="py-3 pr-4 text-right font-mono tabular-nums">
-                        {s.pianoIntervalCorrect}/{s.pianoIntervalAttempts}
-                      </td>
-                      <td className="py-3 pr-4 text-right font-mono tabular-nums">{s.vocalPitchMatches}</td>
-                      <td className="py-3 text-right font-mono tabular-nums">
-                        {s.scalesCompleted} scales / {s.arpeggiosCompleted} arps
-                      </td>
+          <div className="space-y-6">
+            <div className="bg-[#0E121A] border border-white/15 p-6">
+              <div className="mb-4">
+                <h2 className="font-display text-2xl font-extrabold text-white">
+                  Student Ear Training, Vocal Exercises &amp; &ldquo;Simon Sings&rdquo;™ Progress
+                </h2>
+                <p className="text-xs text-[#B3A996]">Live student high scores visible to Alize, Alan, and all studio faculty.</p>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-white/12 text-[#B3A996]">
+                      <th className="py-2.5 pr-4">Student</th>
+                      <th className="py-2.5 pr-4">Achievement Level</th>
+                      <th className="py-2.5 pr-4 text-right">Stars</th>
+                      <th className="py-2.5 pr-4 text-right">Ear A</th>
+                      <th className="py-2.5 pr-4 text-right">Ear B</th>
+                      <th className="py-2.5 pr-4 text-right">Vocal Best</th>
+                      <th className="py-2.5 pr-4 text-right">Simon Sings™</th>
+                      <th className="py-2.5 text-right">Scales &amp; Arps</th>
                     </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/10">
+                    {studentScores.map((s) => (
+                      <tr key={s.userId}>
+                        <td className="py-3 pr-4 font-bold text-white">{s.displayName}</td>
+                        <td className="py-3 pr-4 text-[#B3A996]">
+                          Lv.{s.level} · {s.levelTitle}
+                        </td>
+                        <td className="py-3 pr-4 text-right font-mono font-bold text-[#E8B954] tabular-nums">{s.stars} ★</td>
+                        <td className="py-3 pr-4 text-right font-mono tabular-nums">{s.earPartAHighScore ?? 0}%</td>
+                        <td className="py-3 pr-4 text-right font-mono tabular-nums">{s.earPartBHighScore ?? 0}%</td>
+                        <td className="py-3 pr-4 text-right font-mono tabular-nums">{s.vocalHighScore ?? 0}%</td>
+                        <td className="py-3 pr-4 text-right font-mono tabular-nums text-[#F5E7C8]">
+                          {s.simonSingsHighScore ?? 0}% ({s.simonSingsBestLength ?? 0}/10)
+                        </td>
+                        <td className="py-3 text-right font-mono tabular-nums">
+                          {s.scalesCompleted} scales / {s.arpeggiosCompleted} arps
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="bg-[#0E121A] border border-white/15 p-6">
+              <div className="mb-4">
+                <h3 className="font-display text-xl font-extrabold text-white">
+                  Recent Student Results Shared With You
+                </h3>
+                <p className="text-xs text-[#B3A996]">
+                  Students automatically share completed Ear Training, Vocal Exercise, and &ldquo;Simon Sings&rdquo;™ scores with the last teacher they completed 3 or more lessons with.
+                </p>
+              </div>
+              {sharedGameResults.length === 0 ? (
+                <p className="text-sm text-[#B3A996]">No shared student game results yet.</p>
+              ) : (
+                <div className="space-y-2">
+                  {sharedGameResults.map((r) => (
+                    <div
+                      key={r.id}
+                      className="bg-[#06080D] border border-white/10 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs"
+                    >
+                      <div>
+                        <strong className="text-white mr-2">{r.studentDisplay}</strong>
+                        <span className="text-[#E8B954]">{r.promptLabel}</span>
+                        <span className="text-[#B3A996] ml-2">
+                          · {r.voiceRange === 'changed' ? 'Adult Male / Changed' : 'Female / Youth Treble'} · {r.direction}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-3 font-mono">
+                        <span className="font-bold text-white">
+                          {r.scorePercent}% ({r.grade})
+                        </span>
+                        <span className="text-[#B3A996]">{new Date(r.createdAt).toLocaleString()}</span>
+                      </div>
+                    </div>
                   ))}
-                </tbody>
-              </table>
+                </div>
+              )}
             </div>
           </div>
         )}
