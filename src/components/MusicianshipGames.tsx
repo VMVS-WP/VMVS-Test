@@ -46,6 +46,7 @@ import {
   playPianoNote,
   playPianoSequenceWithHighlight,
 } from '../utils/pianoAudio';
+import { SightSingingPartC } from './SightSingingPartC';
 
 interface MusicianshipGamesProps {
   token: string;
@@ -87,6 +88,8 @@ function formatSectionLabel(section: GameSectionId): string {
       return 'Ear Training · Part A';
     case 'ear_b':
       return 'Ear Training · Part B';
+    case 'ear_c':
+      return 'Ear Training · Part C (Sight-Singing)';
     case 'vocal_scale':
       return '2-Octave Scale';
     case 'vocal_arpeggio':
@@ -306,6 +309,10 @@ export function MusicianshipGames({
             payload.resultEntry.gameSection === 'ear_b'
               ? Math.max(progress.earPartBHighScore ?? 0, payload.resultEntry.scorePercent)
               : progress.earPartBHighScore ?? 0,
+          earPartCHighScore:
+            payload.resultEntry.gameSection === 'ear_c'
+              ? Math.max(progress.earPartCHighScore ?? 0, payload.resultEntry.scorePercent)
+              : progress.earPartCHighScore ?? 0,
           vocalHighScore:
             payload.resultEntry.gameSection === 'vocal_scale' ||
             payload.resultEntry.gameSection === 'vocal_arpeggio' ||
@@ -336,7 +343,7 @@ export function MusicianshipGames({
   // =========================================================================
   // EAR TRAINING — PART A (Listen & Identify: 6-Option Dropdown)
   // =========================================================================
-  const [earPartTab, setEarPartTab] = useState<'part_a' | 'part_b'>('part_a');
+  const [earPartTab, setEarPartTab] = useState<'part_a' | 'part_b' | 'part_c'>('part_a');
   const [earComboA, setEarComboA] = useState<EarCombinationType>('2_pitch');
   const [earQ, setEarQ] = useState<EarQuizQuestion>(() => generateEarQuizQuestion('2_pitch', 'treble'));
   const [selectedOptionId, setSelectedOptionId] = useState<string>('');
@@ -949,7 +956,7 @@ export function MusicianshipGames({
             }`}
           >
             <Ear className="w-4 h-4" />
-            Ear Training (Part A &amp; B)
+            Ear Training (Parts A, B &amp; C)
           </button>
           <button
             type="button"
@@ -997,7 +1004,7 @@ export function MusicianshipGames({
         </div>
 
         {/* High Scores Overview Strip — Always Visible */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 pt-1">
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-3 pt-1">
           <div className="bg-[#06080D] border border-white/10 p-3">
             <p className="text-[11px] uppercase tracking-wider text-[#B3A996]">Ear Part A High</p>
             <p className="font-mono text-2xl font-extrabold text-[#E8B954] tabular-nums">
@@ -1008,6 +1015,12 @@ export function MusicianshipGames({
             <p className="text-[11px] uppercase tracking-wider text-[#B3A996]">Ear Part B High</p>
             <p className="font-mono text-2xl font-extrabold text-[#E8B954] tabular-nums">
               {progress.earPartBHighScore ?? 0}%
+            </p>
+          </div>
+          <div className="bg-[#06080D] border border-white/10 p-3">
+            <p className="text-[11px] uppercase tracking-wider text-[#B3A996]">Part C Sight-Sing</p>
+            <p className="font-mono text-2xl font-extrabold text-[#E8B954] tabular-nums">
+              {progress.earPartCHighScore ?? 0}%
             </p>
           </div>
           <div className="bg-[#06080D] border border-white/10 p-3">
@@ -1088,10 +1101,14 @@ export function MusicianshipGames({
                 <p className="text-[10px] uppercase text-[#B3A996]">Part B Best</p>
                 <p className="text-lg font-extrabold text-[#E8B954]">{progress.earPartBHighScore ?? 0}%</p>
               </div>
+              <div>
+                <p className="text-[10px] uppercase text-[#B3A996]">Part C Best</p>
+                <p className="text-lg font-extrabold text-[#E8B954]">{progress.earPartCHighScore ?? 0}%</p>
+              </div>
             </div>
           </div>
 
-          {/* Part A / Part B Toggle */}
+          {/* Part A / Part B / Part C Toggle */}
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
@@ -1117,6 +1134,21 @@ export function MusicianshipGames({
               }`}
             >
               Part B · Sing Back Prompt (Mic Graded)
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setEarPartTab('part_c');
+                setEarBActive(false);
+                stopMic();
+              }}
+              className={`px-4 py-2 text-sm font-bold cursor-pointer ${
+                earPartTab === 'part_c'
+                  ? 'bg-[#E8B954] text-[#06080D]'
+                  : 'bg-[#06080D] border border-white/15 text-[#DCD3C2]'
+              }`}
+            >
+              Part C · Sight-Singing (16 Bars)
             </button>
           </div>
 
@@ -1457,6 +1489,15 @@ export function MusicianshipGames({
                 )}
               </div>
             </div>
+          )}
+
+          {/* PART C — 16-Bar Sight-Singing */}
+          {earPartTab === 'part_c' && (
+            <SightSingingPartC
+              voiceRange={voiceRange}
+              highScore={progress.earPartCHighScore ?? 0}
+              onRecordScore={recordResult}
+            />
           )}
         </div>
       )}
@@ -1935,6 +1976,7 @@ export function MusicianshipGames({
                     <th className="py-2 pr-3 text-right">Stars</th>
                     <th className="py-2 pr-3 text-right">Ear A</th>
                     <th className="py-2 pr-3 text-right">Ear B</th>
+                    <th className="py-2 pr-3 text-right">Ear C</th>
                     <th className="py-2 pr-3 text-right">Vocal</th>
                     <th className="py-2 text-right">Simon Sings™</th>
                   </tr>
@@ -1958,6 +2000,9 @@ export function MusicianshipGames({
                       </td>
                       <td className="py-2.5 pr-3 text-right font-mono text-[#DCD3C2]">
                         {row.earPartBHighScore ?? 0}%
+                      </td>
+                      <td className="py-2.5 pr-3 text-right font-mono text-[#DCD3C2]">
+                        {row.earPartCHighScore ?? 0}%
                       </td>
                       <td className="py-2.5 pr-3 text-right font-mono text-[#DCD3C2]">
                         {row.vocalHighScore ?? 0}%

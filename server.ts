@@ -4861,6 +4861,7 @@ async function startServer() {
         ...progress,
         earPartAHighScore: progress.earPartAHighScore ?? 0,
         earPartBHighScore: progress.earPartBHighScore ?? 0,
+        earPartCHighScore: progress.earPartCHighScore ?? 0,
         vocalHighScore: progress.vocalHighScore ?? 0,
         simonSingsHighScore: progress.simonSingsHighScore ?? 0,
         simonSingsBestLength: progress.simonSingsBestLength ?? 0,
@@ -5967,6 +5968,7 @@ async function startServer() {
         bestStreak: 0,
         earPartAHighScore: 0,
         earPartBHighScore: 0,
+        earPartCHighScore: 0,
         vocalHighScore: 0,
         simonSingsHighScore: 0,
         simonSingsBestLength: 0,
@@ -6031,6 +6033,7 @@ async function startServer() {
       const allowedSections: GameSectionId[] = [
         'ear_a',
         'ear_b',
+        'ear_c',
         'vocal_scale',
         'vocal_arpeggio',
         'vocal_chromatic',
@@ -6051,6 +6054,8 @@ async function startServer() {
         progress.earPartAHighScore = Math.max(progress.earPartAHighScore ?? 0, pct);
       } else if (sec === 'ear_b') {
         progress.earPartBHighScore = Math.max(progress.earPartBHighScore ?? 0, pct);
+      } else if (sec === 'ear_c') {
+        progress.earPartCHighScore = Math.max(progress.earPartCHighScore ?? 0, pct);
       } else if (sec === 'vocal_scale' || sec === 'vocal_arpeggio' || sec === 'vocal_chromatic') {
         progress.vocalHighScore = Math.max(progress.vocalHighScore ?? 0, pct);
       } else if (sec === 'simon_sings') {

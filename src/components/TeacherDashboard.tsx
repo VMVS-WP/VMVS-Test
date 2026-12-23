@@ -2103,6 +2103,7 @@ export function TeacherDashboard({
                       <th className="py-2.5 pr-4 text-right">Stars</th>
                       <th className="py-2.5 pr-4 text-right">Ear A</th>
                       <th className="py-2.5 pr-4 text-right">Ear B</th>
+                      <th className="py-2.5 pr-4 text-right">Ear C</th>
                       <th className="py-2.5 pr-4 text-right">Vocal Best</th>
                       <th className="py-2.5 pr-4 text-right">Simon Sings™</th>
                       <th className="py-2.5 text-right">Scales &amp; Arps</th>
@@ -2118,6 +2119,7 @@ export function TeacherDashboard({
                         <td className="py-3 pr-4 text-right font-mono font-bold text-[#E8B954] tabular-nums">{s.stars} ★</td>
                         <td className="py-3 pr-4 text-right font-mono tabular-nums">{s.earPartAHighScore ?? 0}%</td>
                         <td className="py-3 pr-4 text-right font-mono tabular-nums">{s.earPartBHighScore ?? 0}%</td>
+                        <td className="py-3 pr-4 text-right font-mono tabular-nums">{s.earPartCHighScore ?? 0}%</td>
                         <td className="py-3 pr-4 text-right font-mono tabular-nums">{s.vocalHighScore ?? 0}%</td>
                         <td className="py-3 pr-4 text-right font-mono tabular-nums text-[#F5E7C8]">
                           {s.simonSingsHighScore ?? 0}% ({s.simonSingsBestLength ?? 0}/10)

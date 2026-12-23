@@ -1118,6 +1118,7 @@ export function StudentPortal({
                     bestStreak: 0,
                     earPartAHighScore: 0,
                     earPartBHighScore: 0,
+                    earPartCHighScore: 0,
                     vocalHighScore: 0,
                     simonSingsHighScore: 0,
                     simonSingsBestLength: 0,

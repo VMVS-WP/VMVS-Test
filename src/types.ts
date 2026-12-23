@@ -382,6 +382,7 @@ export type VoiceRangeMode = 'treble' | 'changed';
 export type GameSectionId =
   | 'ear_a'
   | 'ear_b'
+  | 'ear_c'
   | 'vocal_scale'
   | 'vocal_arpeggio'
   | 'vocal_chromatic'
@@ -422,6 +423,7 @@ export interface GameProgress {
   bestStreak: number;
   earPartAHighScore?: number;
   earPartBHighScore?: number;
+  earPartCHighScore?: number;
   vocalHighScore?: number;
   simonSingsHighScore?: number;
   simonSingsBestLength?: number;
