@@ -126,6 +126,48 @@ export function playPianoSequenceWithHighlight(
   };
 }
 
+/**
+ * Plays a crisp acoustic woodblock/metronome tick (higher & accented on Beat 1).
+ */
+export function playMetronomeClick(accent: boolean, volume = 0.28): void {
+  const ctx = getAudioContext();
+  const now = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = 'triangle';
+  osc.frequency.setValueAtTime(accent ? 1180 : 820, now);
+  osc.frequency.exponentialRampToValueAtTime(accent ? 540 : 410, now + 0.045);
+
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.linearRampToValueAtTime(accent ? volume : volume * 0.68, now + 0.004);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.065);
+
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + 0.075);
+}
+
+/**
+ * Plays a low bass root note followed by a warm tonic triad (major or minor) to orient the singer's ear.
+ */
+export function playKeyTriadWithBass(rootMidi: number, isMinor = false): void {
+  const third = isMinor ? 3 : 4;
+  // Low bass root (one octave below tonic) sustained warmly underneath
+  const bassMidi = Math.max(28, rootMidi - 12);
+  playPianoNote(bassMidi, 2.8, 0, 0.34);
+  // Broken ascending tonic triad then rolled full chord with bass
+  playPianoNote(rootMidi, 1.8, 0.28, 0.25);
+  playPianoNote(rootMidi + third, 1.6, 0.52, 0.24);
+  playPianoNote(rootMidi + 7, 1.5, 0.76, 0.24);
+  playPianoNote(rootMidi + 12, 1.4, 1.0, 0.24);
+  // Full resonant tonic chord with low bass note
+  const chord = [bassMidi, rootMidi, rootMidi + third, rootMidi + 7, rootMidi + 12];
+  chord.forEach((m, idx) => {
+    playPianoNote(m, 2.1, 1.42 + idx * 0.03, idx === 0 ? 0.28 : 0.17);
+  });
+}
+
 export interface PitchReading {
   frequencyHz: number;
   midiFloat: number;
