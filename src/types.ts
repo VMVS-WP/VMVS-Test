@@ -210,6 +210,7 @@ export interface BookingRecord {
   googleCalendarId?: string;
   googleSyncError?: string;
   remindersSent: {
+    initialTeacherEmail?: boolean;
     h24: boolean;
     h1: boolean;
     m10: boolean;
@@ -401,12 +402,15 @@ export interface ReminderLog {
   studentDisplay: string;
   lessonDateTime: string;
   windowLabel:
+    | 'Initial booking'
     | '48 hours (Student Email)'
     | '1 hour (Student SMS)'
     | '12 hours (Practice Report)'
     | '24 hours'
     | '1 hour'
     | '10 minutes'
+    | 'Lesson ended (Student 7-day notice)'
+    | 'Day 5 (Student 7-day notice)'
     | 'Manual test';
   channel: 'smtp' | 'gmail_oauth' | 'twilio_sms' | 'in_app_queue';
   recipientType?: 'teacher' | 'student';
@@ -511,6 +515,18 @@ export interface LessonArchive {
   teacherRemarks: TeacherRemark[];
   aiTranscript: string;
   aiStructuredNotes: string;
+  summaryHighlight3Sentences?: string;
+  summaryExpiresAt?: string;
+  recordingUrl?: string;
+  recordingFilename?: string;
+  recordingMimeType?: string;
+  recordingStoredAt?: string;
+  recordingExpiresAt?: string;
+  cloudStoragePath?: string;
+  lessonEndedAt?: string;
+  endEmailSentAt?: string;
+  day5ReminderSentAt?: string;
+  dataDeletedAt?: string;
   whiteboards: WhiteboardSnapshot[];
   updatedAt: string;
 }

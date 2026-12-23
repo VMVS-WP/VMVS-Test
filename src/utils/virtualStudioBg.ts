@@ -52,10 +52,23 @@ export function createVirtualStudioBackgroundProcessor(
     target.fillStyle = '#06080D';
     target.fillRect(0, 0, width, height);
 
-    if (brickImg.complete && brickImg.naturalWidth > 0) {
+    if (brickImg.complete && brickImg.naturalWidth > 0 && brickImg.naturalHeight > 0) {
       target.save();
       target.globalAlpha = 0.55;
-      target.drawImage(brickImg, 0, 0, width, height);
+      const imgAspect = brickImg.naturalWidth / brickImg.naturalHeight;
+      const canvasAspect = width / height;
+      let sx = 0;
+      let sy = 0;
+      let sw = brickImg.naturalWidth;
+      let sh = brickImg.naturalHeight;
+      if (imgAspect > canvasAspect) {
+        sw = brickImg.naturalHeight * canvasAspect;
+        sx = (brickImg.naturalWidth - sw) / 2;
+      } else {
+        sh = brickImg.naturalWidth / canvasAspect;
+        sy = (brickImg.naturalHeight - sh) / 2;
+      }
+      target.drawImage(brickImg, sx, sy, sw, sh, 0, 0, width, height);
       target.restore();
     } else {
       // Fallback painted dark brick mortar lines
