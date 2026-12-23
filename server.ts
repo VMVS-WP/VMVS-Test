@@ -13,10 +13,13 @@ import type {
   BookingRecord,
   ForumPost,
   GameProgress,
+  GameResultEntry,
+  GameSectionId,
   LessonArchive,
   PortalAccessStatus,
   PracticeLogEntry,
   PrepaidLessonCredit,
+  VoiceRangeMode,
   PromoCodeRecord,
   ReminderLog,
   SavedPaymentMethod,
@@ -3323,6 +3326,12 @@ async function startServer() {
         (isAdminUser(user) && n.recipientType === 'admin')
     );
 
+    const sharedGameResults: GameResultEntry[] = db.gameProgress
+      .flatMap((gp) => (Array.isArray(gp.recentResults) ? gp.recentResults : []))
+      .filter((r) => isAdminUser(user) || r.sharedWithTeacherId === teacher.id)
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      .slice(0, 40);
+
     res.json({
       teacher,
       allTeachers,
@@ -3330,6 +3339,7 @@ async function startServer() {
       lessonArchives,
       reminderLogs,
       studentScores,
+      sharedGameResults,
       applications: isAdminUser(user) ? db.applications : [],
       toolboxSubmissions:
         user!.teacherId === 'alize' || isAdminUser(user) ? db.toolboxSubmissions : [],
@@ -4837,8 +4847,25 @@ async function startServer() {
       studentReminderLogs,
       notes: portalAccess.locked ? [] : myNotes,
       lessonArchives,
-      forumPosts: portalAccess.locked ? [] : db.forumPosts.slice(0, 50),
-      progress,
+      forumPosts: portalAccess.locked
+        ? []
+        : db.forumPosts
+            .slice()
+            .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+            .slice(0, 60)
+            .map((p) => ({
+              ...p,
+              topic: p.topic === 'Progress Win' ? 'Progress/Win' : p.topic,
+            })),
+      progress: {
+        ...progress,
+        earPartAHighScore: progress.earPartAHighScore ?? 0,
+        earPartBHighScore: progress.earPartBHighScore ?? 0,
+        vocalHighScore: progress.vocalHighScore ?? 0,
+        simonSingsHighScore: progress.simonSingsHighScore ?? 0,
+        simonSingsBestLength: progress.simonSingsBestLength ?? 0,
+        recentResults: Array.isArray(progress.recentResults) ? progress.recentResults : [],
+      },
       leaderboard: portalAccess.locked ? [] : leaderboard,
     });
   });
@@ -5854,22 +5881,29 @@ async function startServer() {
       res.status(403).json({ error: access.reason || 'Portal locked after 6 months without a lesson.' });
       return;
     }
-    const { topic, content } = req.body || {};
+    const { topic, content, authorDisplay } = req.body || {};
     if (typeof content !== 'string' || !content.trim()) {
       res.status(400).json({ error: 'Post content cannot be empty.' });
       return;
     }
+    const rawAuthor = typeof authorDisplay === 'string' ? authorDisplay.replace(/[\r\n\t<>]/g, '').trim() : '';
+    const resolvedAuthor = rawAuthor ? rawAuthor.slice(0, 40) : user.displayName;
+    const normalizedTopic = topic === 'Progress Win' ? 'Progress/Win' : topic;
+    const allowedTopics: ForumPost['topic'][] = [
+      'Progress/Win',
+      'Audition Prep',
+      'Body Mapping',
+      'Ear Training',
+      'General',
+    ];
     const db = loadDb();
     const post: ForumPost = {
       id: `fp_${crypto.randomUUID().slice(0, 8)}`,
       authorId: user.id,
-      // Enforce strictly First Name + Last Initial
-      authorDisplay: user.displayName,
+      authorDisplay: resolvedAuthor,
       authorRole: user.role,
-      topic: ['Progress Win', 'Audition Prep', 'Body Mapping', 'Ear Training', 'General'].includes(topic)
-        ? topic
-        : 'General',
-      content: content.trim().slice(0, 600),
+      topic: allowedTopics.includes(normalizedTopic) ? normalizedTopic : 'General',
+      content: content.trim().slice(0, 800),
       likes: 0,
       createdAt: new Date().toISOString(),
     };
@@ -5912,7 +5946,7 @@ async function startServer() {
       res.status(403).json({ error: access.reason || 'Portal locked after 6 months without a lesson.' });
       return;
     }
-    const { gameType, correct, starsEarned, completedPattern } = req.body || {};
+    const { gameType, correct, starsEarned, completedPattern, resultEntry } = req.body || {};
     const db = loadDb();
     let progress = db.gameProgress.find((g) => g.userId === user.id);
     if (!progress) {
@@ -5931,12 +5965,18 @@ async function startServer() {
         arpeggiosCompleted: 0,
         streak: 0,
         bestStreak: 0,
+        earPartAHighScore: 0,
+        earPartBHighScore: 0,
+        vocalHighScore: 0,
+        simonSingsHighScore: 0,
+        simonSingsBestLength: 0,
+        recentResults: [],
         updatedAt: new Date().toISOString(),
       };
       db.gameProgress.push(progress);
     }
 
-    const addedStars = Math.max(0, Math.min(10, Number(starsEarned || 0)));
+    const addedStars = Math.max(0, Math.min(20, Number(starsEarned || 0)));
     progress.stars += addedStars;
     if (correct) {
       progress.streak += 1;
@@ -5953,8 +5993,106 @@ async function startServer() {
       if (correct) progress.pianoIntervalCorrect += 1;
     } else if (gameType === 'vocal') {
       if (correct) progress.vocalPitchMatches += 1;
-      if (completedPattern === 'scale') progress.scalesCompleted += 1;
+      if (completedPattern === 'scale' || completedPattern === 'chromatic') progress.scalesCompleted += 1;
       if (completedPattern === 'arpeggio') progress.arpeggiosCompleted += 1;
+    }
+
+    // Find the last teacher this student had 3 or more non-cancelled lessons with
+    const studentBookings = db.bookings.filter(
+      (b) =>
+        b.status !== 'cancelled' &&
+        (b.studentId === user.id || b.studentEmail.toLowerCase() === user.email.toLowerCase())
+    );
+    const teacherCounts = new Map<string, { teacherId: string; teacherName: string; count: number; latestKey: string }>();
+    for (const b of studentBookings) {
+      const sortKey = `${b.date}T${b.startTime || '00:00'}`;
+      const existing = teacherCounts.get(b.teacherId);
+      if (!existing) {
+        teacherCounts.set(b.teacherId, {
+          teacherId: b.teacherId,
+          teacherName: b.teacherName,
+          count: 1,
+          latestKey: sortKey,
+        });
+      } else {
+        existing.count += 1;
+        if (sortKey > existing.latestKey) {
+          existing.latestKey = sortKey;
+          existing.teacherName = b.teacherName;
+        }
+      }
+    }
+    const eligibleTeacher = Array.from(teacherCounts.values())
+      .filter((t) => t.count >= 3)
+      .sort((a, b) => b.latestKey.localeCompare(a.latestKey))[0];
+
+    let savedEntry: GameResultEntry | undefined;
+    if (resultEntry && typeof resultEntry === 'object') {
+      const allowedSections: GameSectionId[] = [
+        'ear_a',
+        'ear_b',
+        'vocal_scale',
+        'vocal_arpeggio',
+        'vocal_chromatic',
+        'simon_sings',
+      ];
+      const sec = allowedSections.includes(resultEntry.gameSection)
+        ? (resultEntry.gameSection as GameSectionId)
+        : 'ear_a';
+      const pct = Math.max(0, Math.min(100, Math.round(Number(resultEntry.scorePercent || 0))));
+      const seqLen =
+        typeof resultEntry.sequenceLength === 'number'
+          ? Math.max(0, Math.min(10, Math.round(resultEntry.sequenceLength)))
+          : undefined;
+      const vRange: VoiceRangeMode = resultEntry.voiceRange === 'changed' ? 'changed' : 'treble';
+      const dir: 'ascending' | 'descending' = resultEntry.direction === 'descending' ? 'descending' : 'ascending';
+
+      if (sec === 'ear_a') {
+        progress.earPartAHighScore = Math.max(progress.earPartAHighScore ?? 0, pct);
+      } else if (sec === 'ear_b') {
+        progress.earPartBHighScore = Math.max(progress.earPartBHighScore ?? 0, pct);
+      } else if (sec === 'vocal_scale' || sec === 'vocal_arpeggio' || sec === 'vocal_chromatic') {
+        progress.vocalHighScore = Math.max(progress.vocalHighScore ?? 0, pct);
+      } else if (sec === 'simon_sings') {
+        progress.simonSingsHighScore = Math.max(progress.simonSingsHighScore ?? 0, pct);
+        if (seqLen !== undefined) {
+          progress.simonSingsBestLength = Math.max(progress.simonSingsBestLength ?? 0, seqLen);
+        }
+      }
+
+      savedEntry = {
+        id: `gr_${crypto.randomUUID().slice(0, 8)}`,
+        userId: user.id,
+        studentDisplay: user.displayName,
+        gameSection: sec,
+        promptLabel: String(resultEntry.promptLabel || 'Studio Exercise').slice(0, 120),
+        scorePercent: pct,
+        grade: String(resultEntry.grade || (pct >= 90 ? 'A' : pct >= 80 ? 'B' : pct >= 70 ? 'C' : 'D')).slice(0, 4),
+        starsEarned: addedStars,
+        voiceRange: vRange,
+        direction: dir,
+        difficulty: typeof resultEntry.difficulty === 'string' ? resultEntry.difficulty.slice(0, 32) : undefined,
+        sequenceLength: seqLen,
+        sharedWithTeacherId: eligibleTeacher?.teacherId,
+        sharedWithTeacherName: eligibleTeacher?.teacherName,
+        createdAt: new Date().toISOString(),
+      };
+      const existingResults = Array.isArray(progress.recentResults) ? progress.recentResults : [];
+      progress.recentResults = [savedEntry, ...existingResults].slice(0, 30);
+
+      if (eligibleTeacher) {
+        const teacherProfile = db.teachers.find((t) => t.id === eligibleTeacher.teacherId);
+        pushNotification(db, {
+          recipientType: 'teacher',
+          recipientId: eligibleTeacher.teacherId,
+          recipientEmail: teacherProfile?.calendarEmail,
+          category: 'game_result_shared',
+          title: `Musicianship Score: ${user.displayName}`,
+          message: `${savedEntry.promptLabel} — ${savedEntry.scorePercent}% (${savedEntry.grade}) · ${
+            savedEntry.voiceRange === 'changed' ? 'Adult Male / Changed' : 'Female / Youth Treble'
+          } · ${savedEntry.direction}.`,
+        });
+      }
     }
 
     const lvl = getLevelForStars(progress.stars);
@@ -5963,11 +6101,27 @@ async function startServer() {
     progress.updatedAt = new Date().toISOString();
     saveDb(db);
 
+    if (savedEntry) {
+      broadcastGlobal({
+        type: 'game:result-recorded',
+        userId: user.id,
+        resultEntry: savedEntry,
+        sharedWithTeacherId: eligibleTeacher?.teacherId,
+      });
+    }
+
     const leaderboard = db.gameProgress
       .slice()
       .sort((a, b) => b.stars - a.stars)
       .slice(0, 15);
-    res.json({ progress, leaderboard });
+    res.json({
+      progress,
+      leaderboard,
+      sharedWithTeacher: eligibleTeacher
+        ? { id: eligibleTeacher.teacherId, name: eligibleTeacher.teacherName, lessonCount: eligibleTeacher.count }
+        : null,
+      resultEntry: savedEntry || null,
+    });
   });
 
   // --- Video Studio Room Info ---

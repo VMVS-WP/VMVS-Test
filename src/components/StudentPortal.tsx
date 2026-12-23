@@ -122,8 +122,13 @@ export function StudentPortal({
   const [noteCategory, setNoteCategory] = useState<StudentNote['category']>('technique');
   const [noteContent, setNoteContent] = useState('');
 
-  const [forumTopic, setForumTopic] = useState<ForumPost['topic']>('Progress Win');
+  const [forumTopic, setForumTopic] = useState<ForumPost['topic']>('Progress/Win');
+  const [forumAuthorName, setForumAuthorName] = useState<string>(user.displayName);
   const [forumContent, setForumContent] = useState('');
+  const [forumCategoryFilter, setForumCategoryFilter] = useState<'All' | ForumPost['topic']>('All');
+  const [forumError, setForumError] = useState('');
+  const [forumSuccess, setForumSuccess] = useState('');
+  const [forumBusy, setForumBusy] = useState(false);
 
   // Inline Cancel & Reschedule state (never uses window.confirm/window.alert)
   const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
@@ -687,6 +692,15 @@ export function StudentPortal({
 
   const handleCreatePost = async (e: React.FormEvent) => {
     e.preventDefault();
+    const trimmedContent = forumContent.trim();
+    if (!trimmedContent) {
+      setForumError('Please enter a message before posting.');
+      return;
+    }
+    const chosenAuthor = forumAuthorName.trim().slice(0, 40) || user.displayName;
+    setForumBusy(true);
+    setForumError('');
+    setForumSuccess('');
     try {
       const data = await safeFetchJson<{ post: ForumPost }>('/api/forum/posts', {
         method: 'POST',
@@ -694,12 +708,43 @@ export function StudentPortal({
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ topic: forumTopic, content: forumContent }),
+        body: JSON.stringify({
+          topic: forumTopic,
+          content: trimmedContent,
+          authorDisplay: chosenAuthor,
+        }),
       });
-      setForumPosts((prev) => (prev.some((p) => p.id === data.post.id) ? prev : [data.post, ...prev]));
+      const normalizedPost: ForumPost = {
+        ...data.post,
+        topic: data.post.topic === 'Progress Win' ? 'Progress/Win' : data.post.topic,
+      };
+      setForumPosts((prev) =>
+        [normalizedPost, ...prev.filter((p) => p.id !== normalizedPost.id)].sort(
+          (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+        )
+      );
       setForumContent('');
-    } catch {
-      // ignore
+      setForumSuccess(`Posted as "${normalizedPost.authorDisplay}" under ${normalizedPost.topic}.`);
+    } catch (err) {
+      if (err instanceof ApiUnavailableError || isFirebaseSessionToken(token)) {
+        const localPost: ForumPost = {
+          id: `local_fp_${Date.now()}`,
+          authorId: user.id,
+          authorDisplay: chosenAuthor,
+          authorRole: user.role,
+          topic: forumTopic,
+          content: trimmedContent,
+          likes: 0,
+          createdAt: new Date().toISOString(),
+        };
+        setForumPosts((prev) => [localPost, ...prev]);
+        setForumContent('');
+        setForumSuccess(`Posted immediately as "${chosenAuthor}" (saved for this session).`);
+      } else {
+        setForumError(err instanceof Error ? err.message : 'Unable to post comment right now. Please try again.');
+      }
+    } finally {
+      setForumBusy(false);
     }
   };
 
@@ -1051,10 +1096,35 @@ export function StudentPortal({
           </div>
         ) : (
           <>
-            {tab === 'games' && progress && (
+            {tab === 'games' && (
               <MusicianshipGames
                 token={token}
-                progress={progress}
+                studentName={user.displayName}
+                progress={
+                  progress || {
+                    userId: user.id,
+                    displayName: user.displayName,
+                    stars: 0,
+                    level: 1,
+                    levelTitle: 'Breath & Pitch Apprentice',
+                    earTrainingCorrect: 0,
+                    earTrainingAttempts: 0,
+                    pianoIntervalCorrect: 0,
+                    pianoIntervalAttempts: 0,
+                    vocalPitchMatches: 0,
+                    scalesCompleted: 0,
+                    arpeggiosCompleted: 0,
+                    streak: 0,
+                    bestStreak: 0,
+                    earPartAHighScore: 0,
+                    earPartBHighScore: 0,
+                    vocalHighScore: 0,
+                    simonSingsHighScore: 0,
+                    simonSingsBestLength: 0,
+                    recentResults: [],
+                    updatedAt: new Date().toISOString(),
+                  }
+                }
                 leaderboard={leaderboard}
                 onProgressUpdated={(p, lb) => {
                   setProgress(p);
@@ -2622,77 +2692,174 @@ export function StudentPortal({
               </div>
             )}
 
-            {tab === 'forum' && (
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-                <form
-                  onSubmit={handleCreatePost}
-                  className="lg:col-span-5 bg-[#0E121A] border border-white/15 p-6 space-y-4 h-fit"
-                >
-                  <div>
-                    <h2 className="font-display text-2xl font-extrabold text-white">
-                      Studio Community Forum
-                    </h2>
-                    <p className="text-xs text-[#B3A996] mt-1">
-                      Privacy-protected: your posts display only as <strong className="text-white">{user.displayName}</strong>.
-                    </p>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-[#DCD3C2] mb-1">Topic</label>
-                    <select
-                      value={forumTopic}
-                      onChange={(e) => setForumTopic(e.target.value as ForumPost['topic'])}
-                      className="w-full border border-white/20 bg-[#06080D] px-3 py-2 text-sm text-white"
-                    >
-                      <option value="Progress Win">Progress Win</option>
-                      <option value="Body Mapping">Body Mapping</option>
-                      <option value="Audition Prep">Audition Prep</option>
-                      <option value="Ear Training">Ear Training</option>
-                      <option value="General">General</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-[#DCD3C2] mb-1">Share with Studio Peers</label>
-                    <textarea
-                      required
-                      rows={4}
-                      value={forumContent}
-                      onChange={(e) => setForumContent(e.target.value)}
-                      className="w-full border border-white/20 bg-[#06080D] px-3 py-2 text-sm text-white"
-                      placeholder="Celebrate a breakthrough, share an audition reflection, or encourage fellow singers..."
-                    />
-                  </div>
-                  <button
-                    type="submit"
-                    className="w-full bg-[#E8B954] py-2.5 text-sm font-bold text-[#06080D] hover:bg-[#F7D986] cursor-pointer"
-                  >
-                    Post as {user.displayName}
-                  </button>
-                </form>
+            {tab === 'forum' && (() => {
+              const categories: ('All' | ForumPost['topic'])[] = [
+                'All',
+                'Progress/Win',
+                'Body Mapping',
+                'Audition Prep',
+                'Ear Training',
+                'General',
+              ];
+              const visiblePosts = forumPosts
+                .map((p) => ({
+                  ...p,
+                  topic: (p.topic === 'Progress Win' ? 'Progress/Win' : p.topic) as ForumPost['topic'],
+                }))
+                .filter((p) => forumCategoryFilter === 'All' || p.topic === forumCategoryFilter)
+                .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
-                <div className="lg:col-span-7 space-y-4">
-                  {forumPosts.map((post) => (
-                    <article key={post.id} className="bg-[#0E121A] border border-white/15 p-5">
-                      <div className="flex items-center justify-between text-xs text-[#B3A996] mb-2">
-                        <span>
-                          <strong className="text-white">{post.authorDisplay}</strong>
-                          {post.authorRole !== 'student' ? ' · Studio Faculty' : ''} · {post.topic}
-                        </span>
-                        <span className="font-mono">{new Date(post.createdAt).toLocaleDateString()}</span>
-                      </div>
-                      <p className="text-sm text-[#EDE5D5] leading-relaxed mb-3">{post.content}</p>
+              return (
+                <div className="space-y-6">
+                  {/* Category Filter Bar at the Top */}
+                  <div className="bg-[#0E121A] border border-white/15 p-4 flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-bold uppercase tracking-wider text-[#B3A996] mr-2">
+                      Filter Category:
+                    </span>
+                    {categories.map((cat) => (
                       <button
+                        key={cat}
                         type="button"
-                        onClick={() => void handleLikePost(post.id)}
-                        className="inline-flex items-center gap-1.5 text-xs text-[#B3A996] hover:text-[#E8B954] cursor-pointer"
+                        onClick={() => setForumCategoryFilter(cat)}
+                        className={`px-3 py-1.5 text-xs font-bold cursor-pointer transition-colors ${
+                          forumCategoryFilter === cat
+                            ? 'bg-[#E8B954] text-[#06080D]'
+                            : 'bg-[#06080D] border border-white/15 text-[#DCD3C2] hover:border-[#E8B954]/50'
+                        }`}
                       >
-                        <Heart className="w-3.5 h-3.5" />
-                        <span className="font-mono tabular-nums">{post.likes}</span>
+                        {cat}
                       </button>
-                    </article>
-                  ))}
+                    ))}
+                  </div>
+
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+                    <form
+                      onSubmit={handleCreatePost}
+                      className="lg:col-span-5 bg-[#0E121A] border border-white/15 p-6 space-y-4 h-fit"
+                    >
+                      <div>
+                        <h2 className="font-display text-2xl font-extrabold text-white">
+                          Studio Community Forum
+                        </h2>
+                        <p className="text-xs text-[#B3A996] mt-1">
+                          Enter any display name or username you&rsquo;d like, or use your default studio name. Comments appear immediately at the top with date and time.
+                        </p>
+                      </div>
+                      <div>
+                        <div className="flex items-center justify-between mb-1">
+                          <label htmlFor="forum-author-name" className="text-xs font-medium text-[#DCD3C2]">
+                            Display Name / Username
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => setForumAuthorName(user.displayName)}
+                            className="text-[11px] font-bold text-[#E8B954] hover:underline cursor-pointer"
+                          >
+                            Use default ({user.displayName})
+                          </button>
+                        </div>
+                        <input
+                          id="forum-author-name"
+                          type="text"
+                          maxLength={40}
+                          value={forumAuthorName}
+                          onChange={(e) => setForumAuthorName(e.target.value)}
+                          placeholder={user.displayName}
+                          className="w-full border border-white/20 bg-[#06080D] px-3 py-2 text-sm text-white"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="forum-topic-select" className="block text-xs font-medium text-[#DCD3C2] mb-1">
+                          Category / Post Type
+                        </label>
+                        <select
+                          id="forum-topic-select"
+                          value={forumTopic}
+                          onChange={(e) => setForumTopic(e.target.value as ForumPost['topic'])}
+                          className="w-full border border-white/20 bg-[#06080D] px-3 py-2 text-sm text-white"
+                        >
+                          <option value="Progress/Win">Progress/Win</option>
+                          <option value="Body Mapping">Body Mapping</option>
+                          <option value="Audition Prep">Audition Prep</option>
+                          <option value="Ear Training">Ear Training</option>
+                          <option value="General">General</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label htmlFor="forum-content-area" className="block text-xs font-medium text-[#DCD3C2] mb-1">
+                          Share with Studio Peers
+                        </label>
+                        <textarea
+                          id="forum-content-area"
+                          required
+                          rows={4}
+                          value={forumContent}
+                          onChange={(e) => setForumContent(e.target.value)}
+                          className="w-full border border-white/20 bg-[#06080D] px-3 py-2 text-sm text-white"
+                          placeholder="Celebrate a breakthrough, share an audition reflection, or encourage fellow singers..."
+                        />
+                      </div>
+                      {forumError && (
+                        <p className="text-xs text-rose-300 bg-rose-950/40 border border-rose-500/40 px-3 py-2">
+                          {forumError}
+                        </p>
+                      )}
+                      {forumSuccess && (
+                        <p className="text-xs text-emerald-300 bg-emerald-950/40 border border-emerald-500/40 px-3 py-2">
+                          {forumSuccess}
+                        </p>
+                      )}
+                      <button
+                        type="submit"
+                        disabled={forumBusy}
+                        className="w-full bg-[#E8B954] py-2.5 text-sm font-bold text-[#06080D] hover:bg-[#F7D986] disabled:opacity-50 cursor-pointer"
+                      >
+                        {forumBusy
+                          ? 'Posting...'
+                          : `Post as ${forumAuthorName.trim() || user.displayName}`}
+                      </button>
+                    </form>
+
+                    <div className="lg:col-span-7 space-y-4">
+                      {visiblePosts.length === 0 ? (
+                        <div className="bg-[#0E121A] border border-white/15 p-6 text-sm text-[#B3A996]">
+                          No comments yet in <strong className="text-white">{forumCategoryFilter}</strong>. Be the first to post!
+                        </div>
+                      ) : (
+                        visiblePosts.map((post) => (
+                          <article key={post.id} className="bg-[#0E121A] border border-white/15 p-5">
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#B3A996] mb-2">
+                              <span>
+                                <strong className="text-white">{post.authorDisplay}</strong>
+                                {post.authorRole !== 'student' ? ' · Studio Faculty' : ''} ·{' '}
+                                <span className="text-[#E8B954] font-semibold">{post.topic}</span>
+                              </span>
+                              <span className="font-mono text-[11px]">
+                                {new Date(post.createdAt).toLocaleString(undefined, {
+                                  dateStyle: 'medium',
+                                  timeStyle: 'short',
+                                })}
+                              </span>
+                            </div>
+                            <p className="text-sm text-[#EDE5D5] leading-relaxed mb-3 whitespace-pre-wrap">
+                              {post.content}
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => void handleLikePost(post.id)}
+                              className="inline-flex items-center gap-1.5 text-xs text-[#B3A996] hover:text-[#E8B954] cursor-pointer"
+                            >
+                              <Heart className="w-3.5 h-3.5" />
+                              <span className="font-mono tabular-nums">{post.likes}</span>
+                            </button>
+                          </article>
+                        ))
+                      )}
+                    </div>
+                  </div>
                 </div>
-              </div>
-            )}
+              );
+            })()}
           </>
         )}
       </div>

@@ -86,6 +86,46 @@ export function playPianoSequence(midis: number[], stepSec = 0.55, noteDuration 
   });
 }
 
+/**
+ * Plays a 2-, 3-, or 4-note chord on the acoustic piano synthesizer.
+ * Uses subtle rolling when rolledGapSec > 0 so inner chord tones stay clear.
+ */
+export function playPianoChord(midis: number[], durationSec = 1.65, rolledGapSec = 0.045): void {
+  const perNoteVol = midis.length >= 4 ? 0.19 : midis.length === 3 ? 0.23 : 0.28;
+  midis.forEach((midi, idx) => {
+    playPianoNote(midi, durationSec, idx * rolledGapSec, perNoteVol);
+  });
+}
+
+/**
+ * Plays a sequence of notes while firing callbacks as each note sounds so UI can highlight it.
+ * Returns a cancel function to clear pending visual timers.
+ */
+export function playPianoSequenceWithHighlight(
+  midis: number[],
+  stepSec = 0.58,
+  noteDuration = 0.85,
+  onNoteStart?: (index: number, midi: number) => void,
+  onComplete?: () => void
+): () => void {
+  const timers: number[] = [];
+  midis.forEach((midi, idx) => {
+    playPianoNote(midi, noteDuration, idx * stepSec);
+    if (onNoteStart) {
+      const id = window.setTimeout(() => onNoteStart(idx, midi), Math.round(idx * stepSec * 1000));
+      timers.push(id);
+    }
+  });
+  if (onComplete) {
+    const endMs = Math.round(((midis.length - 1) * stepSec + Math.min(noteDuration, stepSec + 0.25)) * 1000);
+    const id = window.setTimeout(() => onComplete(), Math.max(150, endMs));
+    timers.push(id);
+  }
+  return () => {
+    for (const id of timers) window.clearTimeout(id);
+  };
+}
+
 export interface PitchReading {
   frequencyHz: number;
   midiFloat: number;
