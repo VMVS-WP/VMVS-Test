@@ -65,7 +65,13 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
   const [camMuted, setCamMuted] = useState(false);
 
   const userRole = user?.role || 'student';
-  const isTeacher = userRole === 'teacher' || userRole === 'owner';
+  const isTeacher = userRole === 'teacher' || userRole === 'owner' || userRole === 'admin';
+  const isPreviewMode = !user || roomId.toLowerCase().includes('demo') || roomId.toLowerCase().includes('preview');
+  const hasPaidLesson = Boolean(
+    isTeacher ||
+      archive?.bookingId ||
+      (user?.prepaidCredits && user.prepaidCredits.some((c) => c.remainingCount > 0))
+  );
 
   // Teacher black-brick music studio virtual background enabled automatically for teachers
   const [virtualBgEnabled, setVirtualBgEnabled] = useState(isTeacher);
@@ -97,11 +103,14 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
   const [remarkStatus, setRemarkStatus] = useState('');
   const [endLessonBanner, setEndLessonBanner] = useState(false);
 
-  // Recording states (student primary, teacher fallback only upon approval)
+  // Recording states (auto-starts on real lessons; manual fallback preserved)
   const [isRecordingLocal, setIsRecordingLocal] = useState(false);
-  const [recordingOwnerLabel, setRecordingOwnerLabel] = useState<'student' | 'teacher' | null>(null);
+  const [recordingOwnerLabel, setRecordingOwnerLabel] = useState<'student' | 'teacher' | 'studio' | null>(null);
+  const [recordingNoticeBanner, setRecordingNoticeBanner] = useState(false);
   const [teacherApprovalRequest, setTeacherApprovalRequest] = useState<{ from: string; reason: string } | null>(null);
   const [recordingStatusMsg, setRecordingStatusMsg] = useState('');
+  const autoRecordStartedRef = useRef(false);
+  const announcedRecordingRef = useRef(false);
 
   // AI Meeting Transcription & Full Written Notes
   const [isAiProcessing, setIsAiProcessing] = useState(false);
@@ -257,6 +266,16 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
             setPeerConnected(true);
           }
         };
+
+        // Automatically begin session recording & announce for actual lessons (never in preview mode)
+        if (!isPreviewMode && !autoRecordStartedRef.current) {
+          autoRecordStartedRef.current = true;
+          window.setTimeout(() => {
+            if (!active) return;
+            announceSessionRecording();
+            startLocalVideoRecording('studio');
+          }, 800);
+        }
 
         if (!isFirebaseSessionToken(token)) {
           const ws = new WebSocket(resolveWsUrl('/ws'));
@@ -482,26 +501,99 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
   };
 
   const handleSaveWhiteboardSnapshot = async (snapshot: WhiteboardSnapshot) => {
+    if (isPreviewMode || !token) return;
     try {
       const data = await safeFetchJson<{ archive: LessonArchive }>(
         `/api/studio/room/${encodeURIComponent(roomId)}/archive/whiteboard`,
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
           body: JSON.stringify({ snapshot }),
         }
       );
       setArchive(data.archive);
-    } catch {
-      // ignore on static host
+    } catch (err) {
+      setRecordingStatusMsg(err instanceof Error ? err.message : 'Unable to save whiteboard.');
     }
   };
 
-  const startLocalVideoRecording = (owner: 'student' | 'teacher') => {
-    if (typeof MediaRecorder === 'undefined') {
-      setRecordingStatusMsg('Local MediaRecorder is unavailable on this browser.');
+  const announceSessionRecording = () => {
+    if (announcedRecordingRef.current) return;
+    announcedRecordingRef.current = true;
+    setRecordingNoticeBanner(true);
+    try {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        const utter = new SpeechSynthesisUtterance('This session is being recorded');
+        utter.rate = 0.96;
+        utter.pitch = 1;
+        window.speechSynthesis.speak(utter);
+      } else {
+        throw new Error('speechSynthesis unavailable');
+      }
+    } catch {
+      // Soft Web Audio chime fallback when speech synthesis is unavailable
+      try {
+        const ctx = new AudioContext();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = 523.25;
+        gain.gain.value = 0.08;
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.25);
+        osc.onended = () => void ctx.close();
+      } catch {
+        // ignore audio context restrictions
+      }
+    }
+    window.setTimeout(() => setRecordingNoticeBanner(false), 9000);
+  };
+
+  const uploadRecordingToServer = async (blob: Blob, mime: string) => {
+    if (isPreviewMode || !token || isFirebaseSessionToken(token) || blob.size === 0) return;
+    if (blob.size > 40 * 1024 * 1024) {
+      setRecordingStatusMsg('Session recording saved locally (exceeded 40MB direct server upload limit).');
       return;
     }
+    try {
+      const base64Data = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          const result = String(reader.result || '');
+          resolve(result.includes(',') ? result.split(',')[1] : '');
+        };
+        reader.onerror = () => reject(new Error('Failed to read recorded video.'));
+        reader.readAsDataURL(blob);
+      });
+      const resp = await safeFetchJson<{ archive?: LessonArchive }>(
+        `/api/studio/room/${encodeURIComponent(roomId)}/recording`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ videoBase64: base64Data, mimeType: mime }),
+        }
+      );
+      if (resp.archive) setArchive(resp.archive);
+      setRecordingStatusMsg('Recording uploaded securely to studio archive (available for 7 days in Student Portal).');
+    } catch (err) {
+      setRecordingStatusMsg(err instanceof Error ? err.message : 'Recording saved locally; server upload failed.');
+    }
+  };
+
+  const startLocalVideoRecording = (owner: 'student' | 'teacher' | 'studio') => {
+    if (typeof MediaRecorder === 'undefined') {
+      setRecordingStatusMsg('Session recording is unavailable on this browser.');
+      return;
+    }
+    if (videoRecorderRef.current && videoRecorderRef.current.state !== 'inactive') return;
 
     const canvas = document.createElement('canvas');
     canvas.width = 1280;
@@ -528,11 +620,11 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
         ctx.drawImage(localVid, 0, 0, canvas.width, canvas.height);
       }
 
-      ctx.fillStyle = 'rgba(9,9,11,0.75)';
-      ctx.fillRect(18, 18, 320, 32);
-      ctx.fillStyle = '#E8B954';
+      ctx.fillStyle = 'rgba(9,9,11,0.78)';
+      ctx.fillRect(18, 18, 410, 32);
+      ctx.fillStyle = '#EF4444';
       ctx.font = 'bold 14px sans-serif';
-      ctx.fillText(`Vocal Mastery Voice Studio · ${roomId}`, 28, 39);
+      ctx.fillText(`● RECORDING · Vocal Mastery Voice Studio`, 28, 39);
 
       requestAnimationFrame(drawComposite);
     };
@@ -560,17 +652,21 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
     rec.onstop = () => {
       videoCanvasStopRef.current?.();
       const blob = new Blob(videoChunksRef.current, { type: mime });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `Vocal-Mastery-Session-${new Date().toISOString().slice(0, 10)}.webm`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      setRecordingStatusMsg(
-        `Session video saved directly to ${owner === 'student' ? "student's" : "teacher's"} local computer.`
-      );
+      if (owner === 'studio' && !isPreviewMode && token) {
+        void uploadRecordingToServer(blob, mime);
+      } else {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `Vocal-Mastery-Session-${new Date().toISOString().slice(0, 10)}.webm`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        setRecordingStatusMsg(
+          `Session video saved directly to ${owner === 'student' ? "student's" : "teacher's"} local computer.`
+        );
+      }
       setIsRecordingLocal(false);
       setRecordingOwnerLabel(null);
     };
@@ -579,9 +675,11 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
     setIsRecordingLocal(true);
     setRecordingOwnerLabel(owner);
     setRecordingStatusMsg(
-      owner === 'student'
-        ? "Recording video directly to student's local computer..."
-        : "Recording fallback video to teacher's local computer (approved)..."
+      owner === 'studio'
+        ? 'This session is being recorded automatically for your 7-day Student Portal archive.'
+        : owner === 'student'
+          ? "Recording video directly to student's local computer..."
+          : "Recording fallback video to teacher's local computer (approved)..."
     );
   };
 
@@ -709,7 +807,25 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
     }
   };
 
-  const handleEndLessonAndInvite = () => {
+  const handleEndLessonAndInvite = async () => {
+    stopLocalVideoRecording();
+    if (!isPreviewMode && token && !isFirebaseSessionToken(token)) {
+      try {
+        const resp = await safeFetchJson<{ archive?: LessonArchive }>(
+          `/api/studio/room/${encodeURIComponent(roomId)}/end-lesson`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+          }
+        );
+        if (resp.archive) setArchive(resp.archive);
+      } catch {
+        // non-blocking
+      }
+    }
     if (wsRef.current?.readyState === WebSocket.OPEN) {
       wsRef.current.send(JSON.stringify({ type: 'lesson-ended-invite', payload: { roomId } }));
     }
@@ -757,10 +873,10 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
             </button>
             <div>
               <p className="text-xs font-bold text-[#E8B954]">
-                Musician Video Studio · Room {roomId}
+                {isPreviewMode ? 'Classroom Preview Only' : `Musician Video Studio · Room ${roomId}`}
               </p>
               <h1 className="font-display text-2xl font-extrabold text-white">
-                {roomInfo?.serviceName || 'Live Private Voice Lesson'}
+                {isPreviewMode ? 'Lesson Room Preview' : roomInfo?.serviceName || 'Live Private Voice Lesson'}
               </h1>
             </div>
           </div>
@@ -779,16 +895,46 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
               <Sliders className="w-3.5 h-3.5" />
               {musicianSound ? 'Original Sound: ON (48kHz)' : 'Standard Voice Filter'}
             </button>
-            <button
-              type="button"
-              onClick={copyRoomLink}
-              className="border border-white/25 bg-[#0E121A] px-3 py-1.5 text-xs font-bold text-white hover:border-[#E8B954] inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <Copy className="w-3.5 h-3.5" />
-              {copied ? 'Link Copied' : 'Copy Lesson Link'}
-            </button>
+            {!isPreviewMode && (
+              <button
+                type="button"
+                onClick={copyRoomLink}
+                className="border border-white/25 bg-[#0E121A] px-3 py-1.5 text-xs font-bold text-white hover:border-[#E8B954] inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                {copied ? 'Link Copied' : 'Copy Lesson Link'}
+              </button>
+            )}
           </div>
         </div>
+
+        {/* Classroom Preview Notice */}
+        {isPreviewMode && (
+          <div className="border-2 border-[#E8B954]/60 bg-[#0E121A] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-[#E8B954]">
+                Classroom Preview Only · Not a Live Lesson Link
+              </p>
+              <p className="text-sm text-[#EDE5D5] mt-0.5">
+                Try the 88-key piano and clickable music staff whiteboard below.{' '}
+                <strong>Unless you log in, you have no way to save the whiteboard.</strong> Logged-in students with
+                paid lesson time can save up to <strong>3 whiteboards</strong>, and can always create new unsaved boards.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* Brief Red Recording Announcement (visible to both student & teacher during real lessons) */}
+        {!isPreviewMode && (recordingNoticeBanner || isRecordingLocal) && (
+          <div className="border-2 border-red-500/80 bg-red-950/60 px-4 py-2.5 flex items-center justify-between gap-3">
+            <p className="text-sm font-extrabold text-red-400 tracking-wide">
+              ● This session is being recorded
+            </p>
+            <span className="text-[11px] font-medium text-red-200/90">
+              Recordings &amp; full transcripts stay in the Student Portal for 7 days; 3-sentence highlight remains for 90 days.
+            </span>
+          </div>
+        )}
 
         {/* Teacher Approval Prompt for Fallback Computer Recording */}
         {isTeacher && teacherApprovalRequest && (
@@ -1031,10 +1177,16 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
                     <button
                       type="button"
                       onClick={stopLocalVideoRecording}
-                      className="bg-[#F5E7C8] px-3 py-1.5 text-xs font-bold text-[#06080D] inline-flex items-center gap-1.5 cursor-pointer"
+                      className="bg-red-600 hover:bg-red-500 px-3 py-1.5 text-xs font-bold text-white inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <Square className="w-3.5 h-3.5" />
-                      Stop &amp; Save ({recordingOwnerLabel === 'student' ? 'Student PC' : 'Teacher PC'})
+                      Stop &amp; Save (
+                      {recordingOwnerLabel === 'studio'
+                        ? 'Studio Archive'
+                        : recordingOwnerLabel === 'student'
+                          ? 'Student PC'
+                          : 'Teacher PC'}
+                      )
                     </button>
                   )}
 
@@ -1079,6 +1231,11 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
                 items={wbItems}
                 studentCanEdit={studentCanEditWb}
                 userRole={userRole}
+                isPreviewMode={isPreviewMode}
+                isLoggedIn={Boolean(user)}
+                hasPaidLesson={hasPaidLesson}
+                savedCount={archive?.whiteboards.length || 0}
+                maxSaved={3}
                 enlarged={false}
                 onToggleEnlarge={() => setEnlargeWhiteboard(true)}
                 onChangeState={handleWhiteboardChange}
@@ -1261,6 +1418,11 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
             items={wbItems}
             studentCanEdit={studentCanEditWb}
             userRole={userRole}
+            isPreviewMode={isPreviewMode}
+            isLoggedIn={Boolean(user)}
+            hasPaidLesson={hasPaidLesson}
+            savedCount={archive?.whiteboards.length || 0}
+            maxSaved={3}
             enlarged={true}
             onToggleEnlarge={() => setEnlargeWhiteboard(false)}
             onChangeState={handleWhiteboardChange}

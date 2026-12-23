@@ -76,7 +76,34 @@ const PORT = Number(process.env.PORT) || 3000;
 const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
 const TOOLBOX_CLIP_PRICE_USD = 15;
 const TOOLBOX_VIDEO_DIR = path.resolve(process.cwd(), 'data', 'toolbox-videos');
+const LESSON_RECORDINGS_DIR = path.resolve(process.cwd(), 'data', 'recordings');
 const STUDIO_SMS_DISPLAY_NUMBER = process.env.STUDIO_PRACTICE_SMS_NUMBER || '(484) 474-0883';
+
+// Shared server-side Gemini clients (audio transcription requires v1beta on @google/genai >= 3.0.0)
+const geminiAi = new GoogleGenAI({
+  apiKey: process.env.GEMINI_API_KEY,
+  httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+});
+const audioAi = new GoogleGenAI({
+  apiKey: process.env.GEMINI_API_KEY,
+  apiVersion: 'v1beta',
+  httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+});
+
+function getTeacherAccountEmail(db: ReturnType<typeof loadDb>, teacher: TeacherProfile): string {
+  const teacherUser = db.users.find(
+    (u) => u.teacherId === teacher.id || (teacher.id === 'alize' && u.role === 'owner')
+  );
+  return teacherUser?.email || teacher.calendarEmail || teacher.googleConnectedEmail || '';
+}
+
+function safeResolveRecordingPath(filename: string): string | null {
+  const cleanName = path.basename(String(filename || '').trim());
+  if (!cleanName || cleanName !== filename) return null;
+  const resolved = path.resolve(LESSON_RECORDINGS_DIR, cleanName);
+  if (!resolved.startsWith(LESSON_RECORDINGS_DIR + path.sep)) return null;
+  return resolved;
+}
 
 function loadFirebaseWebApiKey(): string {
   if (process.env.FIREBASE_WEB_API_KEY) return process.env.FIREBASE_WEB_API_KEY;
@@ -740,32 +767,45 @@ function getInPersonAddressInstruction(teacher: TeacherProfile): string {
 
 async function dispatchTeacherReminder(
   booking: BookingRecord,
-  windowLabel: '24 hours' | '1 hour' | '10 minutes' | 'Manual test'
+  windowLabel: 'Initial booking' | '24 hours' | '1 hour' | '10 minutes' | 'Manual test'
 ) {
   const db = loadDb();
   const teacher = db.teachers.find((t) => t.id === booking.teacherId);
   if (!teacher) return;
 
-  const targetEmail = teacher.googleConnectedEmail || teacher.calendarEmail;
+  const targetEmail = getTeacherAccountEmail(db, teacher);
+  if (!targetEmail) return;
   const appUrl = process.env.APP_URL || `http://localhost:${PORT}`;
   const studioLink = `${appUrl}/#studio/${booking.roomId}`;
+  const portalLink = `${appUrl}/#teacher`;
 
-  const subject = `Vocal Mastery Lesson Reminder (${windowLabel}): ${booking.studentDisplay} at ${booking.startTime}`;
+  const subject =
+    windowLabel === 'Initial booking'
+      ? `New Vocal Mastery Lesson Booked: ${booking.studentDisplay} (${booking.date} at ${booking.startTime})`
+      : `Vocal Mastery Lesson Reminder (${windowLabel}): ${booking.studentDisplay} at ${booking.startTime}`;
+  const heading =
+    windowLabel === 'Initial booking'
+      ? 'New Vocal Mastery Lesson Scheduled'
+      : `Upcoming Vocal Mastery Lesson (${windowLabel})`;
   const html = `
-    <div style="font-family: Georgia, serif; color: #18181B; max-width: 560px; margin: 0 auto; padding: 24px; border: 1px solid #E6E1D8;">
-      <h2 style="margin: 0 0 12px; color: #09090B;">Upcoming Vocal Mastery Lesson (${windowLabel})</h2>
+    <div style="font-family: Georgia, serif; color: #18181B; max-width: 580px; margin: 0 auto; padding: 24px; border: 1px solid #E6E1D8;">
+      <h2 style="margin: 0 0 12px; color: #09090B;">${escapeHtmlText(heading)}</h2>
       <p style="font-family: sans-serif; line-height: 1.6;">
         Hello ${escapeHtmlText(teacher.name)},<br/><br/>
         You have a confirmed <strong>${escapeHtmlText(booking.serviceName)}</strong> with <strong>${escapeHtmlText(booking.studentDisplay)}</strong> on
         <strong>${escapeHtmlText(booking.date)}</strong> from <strong>${escapeHtmlText(booking.startTime)}</strong> to <strong>${escapeHtmlText(booking.endTime)}</strong> (${escapeHtmlText(booking.format)}).
       </p>
       <p style="font-family: sans-serif; margin: 20px 0;">
-        <a href="${studioLink}" style="background: #97ECFA; color: #09090B; font-weight: bold; padding: 12px 20px; text-decoration: none; display: inline-block;">
-          Enter Musician Video Studio
+        <a href="${studioLink}" style="background: #E8B954; color: #06080D; font-weight: bold; padding: 12px 20px; text-decoration: none; display: inline-block; margin-right: 8px;">
+          Enter Video Lesson Room
+        </a>
+        <a href="${portalLink}" style="background: #06080D; color: #F5E7C8; font-weight: bold; padding: 12px 20px; text-decoration: none; display: inline-block;">
+          Open Teacher Portal
         </a>
       </p>
       <p style="font-family: sans-serif; font-size: 13px; color: #57534E;">
-        Direct Room Link: ${studioLink}
+        Direct Video Room Link: ${studioLink}<br/>
+        Teacher Portal Link: ${portalLink}
       </p>
     </div>
   `;
@@ -809,7 +849,7 @@ async function dispatchTeacher12hPracticeReport(booking: BookingRecord) {
   const teacher = db.teachers.find((t) => t.id === booking.teacherId);
   if (!teacher) return;
 
-  const targetEmail = teacher.googleConnectedEmail || teacher.calendarEmail;
+  const targetEmail = getTeacherAccountEmail(db, teacher);
   const appUrl = process.env.APP_URL || `http://localhost:${PORT}`;
   const studioLink = `${appUrl}/#studio/${booking.roomId}`;
   const sevenDaysAgoMs = Date.now() - 7 * 24 * 60 * 60 * 1000;
@@ -1080,6 +1120,134 @@ async function checkUpcomingReminders() {
       booking.remindersSent.m10 = true;
       modified = true;
       await dispatchTeacherReminder(booking, '10 minutes');
+    }
+  }
+
+  if (modified) saveDb(db);
+}
+
+async function dispatchStudentRetentionEmail(archive: LessonArchive, kind: 'ended' | 'day5') {
+  const db = loadDb();
+  const studentEmail =
+    archive.studentEmail ||
+    db.bookings.find((b) => b.roomId === archive.roomId)?.studentEmail ||
+    db.users.find((u) => u.id === archive.studentId)?.email ||
+    '';
+  if (!studentEmail) return;
+
+  const appUrl = process.env.APP_URL || `http://localhost:${PORT}`;
+  const portalLink = `${appUrl}/#portal`;
+  const subject =
+    kind === 'ended'
+      ? `Your Lesson Recording & AI Notes Are Ready (${archive.date}) — Download Within 7 Days`
+      : `Reminder (2 Days Left): Download Your ${archive.date} Lesson Recording & AI Notes`;
+  const leadText =
+    kind === 'ended'
+      ? `Your <strong>${escapeHtmlText(archive.serviceName)}</strong> with <strong>${escapeHtmlText(archive.teacherName)}</strong> on <strong>${escapeHtmlText(archive.date)}</strong> has concluded.`
+      : `This is a friendly Day 5 reminder regarding your <strong>${escapeHtmlText(archive.serviceName)}</strong> with <strong>${escapeHtmlText(archive.teacherName)}</strong> on <strong>${escapeHtmlText(archive.date)}</strong>.`;
+
+  const html = `
+    <div style="font-family: Georgia, serif; color: #18181B; max-width: 580px; margin: 0 auto; padding: 24px; border: 1px solid #E6E1D8;">
+      <h2 style="margin: 0 0 12px; color: #09090B;">${kind === 'ended' ? 'Download Your Lesson Files Within 7 Days' : '2 Days Left to Download Your Lesson Files'}</h2>
+      <p style="font-family: sans-serif; line-height: 1.6;">
+        Hello ${escapeHtmlText(archive.studentDisplay || 'Vocalist')},<br/><br/>
+        ${leadText} Please log in to your Student Portal to download your lesson video recording and full AI-transcribed notes (labeled with Teacher &amp; Student) <strong>before 7 days after your lesson</strong>.
+      </p>
+      <p style="font-family: sans-serif; background: #FEF2F2; border-left: 3px solid #DC2626; padding: 12px; color: #991B1B; font-size: 13px;">
+        <strong>Retention Policy:</strong> Recordings and full transcripts are automatically and permanently deleted 7 days after your lesson ends. A brief 3-sentence highlight summary remains in your Student Portal for 90 days.
+      </p>
+      <p style="font-family: sans-serif; margin: 20px 0;">
+        <a href="${portalLink}" style="background: #E8B954; color: #06080D; font-weight: bold; padding: 12px 20px; text-decoration: none; display: inline-block;">
+          Open Student Portal &amp; Download Files
+        </a>
+      </p>
+    </div>
+  `;
+
+  let channel: ReminderLog['channel'] = 'in_app_queue';
+  try {
+    const sentSmtp = await sendSmtpReminderEmail({ to: studentEmail, subject, html });
+    if (sentSmtp) channel = 'smtp';
+  } catch (err) {
+    console.error('SMTP student retention email warning:', err);
+  }
+
+  const booking = db.bookings.find((b) => b.roomId === archive.roomId);
+  const logEntry: ReminderLog = {
+    id: `rem_${crypto.randomUUID().slice(0, 8)}`,
+    bookingId: booking?.id || archive.roomId,
+    teacherId: booking?.teacherId || 'alize',
+    teacherEmail: studentEmail,
+    studentDisplay: archive.studentDisplay,
+    lessonDateTime: archive.date,
+    windowLabel: kind === 'ended' ? 'Lesson ended (Student 7-day notice)' : 'Day 5 (Student 7-day notice)',
+    channel,
+    recipientType: 'student',
+    recipientContact: studentEmail,
+    messagePreview: 'Download recording and AI transcript within 7 days before permanent deletion.',
+    studioLink: portalLink,
+    sentAt: new Date().toISOString(),
+  };
+
+  db.reminderLogs.unshift(logEntry);
+  if (db.reminderLogs.length > 150) db.reminderLogs.length = 150;
+  saveDb(db);
+
+  broadcastGlobal({
+    type: 'reminder:dispatched',
+    reminder: logEntry,
+    emailPayload: { to: studentEmail, subject, html },
+  });
+}
+
+async function runLessonRetentionCleanup() {
+  const db = loadDb();
+  const nowMs = Date.now();
+  const FIVE_DAYS_MS = 5 * 24 * 60 * 60 * 1000;
+  const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+  const NINETY_DAYS_MS = 90 * 24 * 60 * 60 * 1000;
+  let modified = false;
+
+  for (const arch of db.lessonArchives) {
+    if (!arch.lessonEndedAt) continue;
+    const endedMs = new Date(arch.lessonEndedAt).getTime();
+    if (Number.isNaN(endedMs)) continue;
+    const ageMs = nowMs - endedMs;
+
+    // Day 5 student email warning
+    if (ageMs >= FIVE_DAYS_MS && ageMs < SEVEN_DAYS_MS && !arch.day5ReminderSentAt && !arch.dataDeletedAt) {
+      arch.day5ReminderSentAt = new Date().toISOString();
+      modified = true;
+      await dispatchStudentRetentionEmail(arch, 'day5');
+    }
+
+    // Day 7 auto-deletion of recording file + full transcript + full structured notes
+    if (ageMs >= SEVEN_DAYS_MS && !arch.dataDeletedAt) {
+      if (arch.recordingFilename) {
+        const filePath = safeResolveRecordingPath(arch.recordingFilename);
+        if (filePath && fs.existsSync(filePath)) {
+          try {
+            fs.unlinkSync(filePath);
+          } catch (err) {
+            console.error('Failed to unlink expired recording:', err);
+          }
+        }
+      }
+      arch.recordingFilename = undefined;
+      arch.recordingUrl = undefined;
+      arch.recordingMimeType = undefined;
+      arch.aiTranscript = '';
+      arch.aiStructuredNotes = '';
+      arch.dataDeletedAt = new Date().toISOString();
+      arch.updatedAt = new Date().toISOString();
+      modified = true;
+    }
+
+    // Day 90 auto-deletion of the 3-sentence highlight summary
+    if (ageMs >= NINETY_DAYS_MS && arch.summaryHighlight3Sentences) {
+      arch.summaryHighlight3Sentences = undefined;
+      arch.updatedAt = new Date().toISOString();
+      modified = true;
     }
   }
 
@@ -2943,11 +3111,21 @@ async function startServer() {
       return;
     }
 
-    // Immediate Google Calendar push if connected (skip async video courses) + exact 24h billing check
+    // Immediate Google Calendar push if connected (skip async video courses) + teacher initial booking email + 24h billing check
     const tokenOverride = typeof googleCalendarToken === 'string' ? googleCalendarToken : undefined;
     if (!lockResult.isAsyncCourse) {
       for (const bk of lockResult.createdBookings) {
         await syncBookingMutationToGoogle(lockResult.teacherId, bk, 'upsert', tokenOverride);
+        if (!bk.remindersSent.initialTeacherEmail) {
+          bk.remindersSent.initialTeacherEmail = true;
+          const freshDb = loadDb();
+          const storedBk = freshDb.bookings.find((item) => item.id === bk.id);
+          if (storedBk) {
+            storedBk.remindersSent.initialTeacherEmail = true;
+            saveDb(freshDb);
+          }
+          await dispatchTeacherReminder(bk, 'Initial booking');
+        }
       }
     }
 
@@ -5877,13 +6055,39 @@ async function startServer() {
   });
 
   app.post('/api/studio/room/:roomId/archive/whiteboard', (req, res) => {
+    const user = getUserFromRequest(req);
+    if (!user) {
+      res.status(401).json({ error: 'Please log in to save whiteboards.' });
+      return;
+    }
+    const roomId = String(req.params.roomId || '').trim();
+    if (roomId.toLowerCase().includes('demo') || roomId.toLowerCase().includes('preview')) {
+      res.status(400).json({ error: 'Preview room whiteboards cannot be saved.' });
+      return;
+    }
     const snapshot = req.body?.snapshot as WhiteboardSnapshot | undefined;
     if (!snapshot || !Array.isArray(snapshot.items)) {
       res.status(400).json({ error: 'Valid whiteboard snapshot is required.' });
       return;
     }
     const db = loadDb();
-    const archive = getOrCreateLessonArchive(req.params.roomId);
+    let archive = db.lessonArchives.find((a) => a.roomId === roomId);
+    if (!archive) {
+      archive = getOrCreateLessonArchive(roomId);
+      const fresh = loadDb().lessonArchives.find((a) => a.roomId === roomId);
+      if (fresh) {
+        db.lessonArchives.unshift(fresh);
+        archive = fresh;
+      }
+    }
+    const isOwnerOrStudent =
+      !archive.studentId ||
+      archive.studentId === user.id ||
+      (archive.studentEmail && archive.studentEmail.toLowerCase() === user.email.toLowerCase());
+    if (!isOwnerOrStudent && !isFacultyUser(user) && !isAdminUser(user)) {
+      res.status(403).json({ error: 'You do not have permission to edit this lesson whiteboard.' });
+      return;
+    }
     const sanitized: WhiteboardSnapshot = {
       id: String(snapshot.id || `wb_${Date.now()}`).slice(0, 40),
       title: String(snapshot.title || 'Studio Staff Whiteboard').slice(0, 120),
@@ -5896,10 +6100,219 @@ async function startServer() {
     if (existingIdx >= 0) {
       archive.whiteboards[existingIdx] = sanitized;
     } else {
+      if (!isFacultyUser(user) && !isAdminUser(user) && archive.whiteboards.length >= 3) {
+        res.status(400).json({
+          error:
+            'Maximum of 3 saved whiteboards reached for this student lesson. You can still create new unsaved boards anytime.',
+        });
+        return;
+      }
       archive.whiteboards.push(sanitized);
     }
     archive.updatedAt = new Date().toISOString();
     saveDb(db);
+    broadcastGlobal({ type: 'lesson:archive-updated', roomId: archive.roomId, archive });
+    res.json({ archive });
+  });
+
+  // --- Lesson Recording Upload / Download / Admin Listing & End-Lesson Retention Trigger ---
+  app.post('/api/studio/room/:roomId/recording', (req, res) => {
+    const user = getUserFromRequest(req);
+    if (!user) {
+      res.status(401).json({ error: 'Authentication required to upload session recordings.' });
+      return;
+    }
+    const roomId = String(req.params.roomId || '').trim();
+    if (!roomId || roomId.toLowerCase().includes('demo') || roomId.toLowerCase().includes('preview')) {
+      res.status(400).json({ error: 'Recordings are only stored for live lesson sessions.' });
+      return;
+    }
+    const { videoBase64, mimeType } = req.body || {};
+    if (typeof videoBase64 !== 'string' || videoBase64.length < 100) {
+      res.status(400).json({ error: 'Recorded video payload is missing or empty.' });
+      return;
+    }
+    if (videoBase64.length > 56 * 1024 * 1024) {
+      res.status(413).json({ error: 'Recording exceeds the 40MB direct upload limit.' });
+      return;
+    }
+
+    const db = loadDb();
+    let archive = db.lessonArchives.find((a) => a.roomId === roomId);
+    if (!archive) {
+      getOrCreateLessonArchive(roomId);
+      const fresh = loadDb().lessonArchives.find((a) => a.roomId === roomId);
+      if (fresh) {
+        db.lessonArchives.unshift(fresh);
+        archive = fresh;
+      }
+    }
+    if (!archive) {
+      res.status(404).json({ error: 'Lesson archive not found.' });
+      return;
+    }
+    const isOwnerOrStudent =
+      !archive.studentId ||
+      archive.studentId === user.id ||
+      (archive.studentEmail && archive.studentEmail.toLowerCase() === user.email.toLowerCase());
+    if (!isOwnerOrStudent && !isFacultyUser(user) && !isAdminUser(user)) {
+      res.status(403).json({ error: 'You do not have permission to upload to this lesson room.' });
+      return;
+    }
+
+    const cleanMime = typeof mimeType === 'string' && mimeType.startsWith('video/')
+      ? mimeType.split(';')[0]
+      : 'video/webm';
+    const ext = cleanMime.includes('mp4') ? 'mp4' : 'webm';
+    const safeRoomTag = roomId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32) || 'lesson';
+    const filename = `${safeRoomTag}-${Date.now()}.${ext}`;
+    const targetPath = safeResolveRecordingPath(filename);
+    if (!targetPath) {
+      res.status(400).json({ error: 'Invalid recording filename.' });
+      return;
+    }
+    if (archive.recordingFilename) {
+      const oldPath = safeResolveRecordingPath(archive.recordingFilename);
+      if (oldPath && fs.existsSync(oldPath)) {
+        try {
+          fs.unlinkSync(oldPath);
+        } catch {
+          // non-blocking cleanup
+        }
+      }
+    }
+    fs.mkdirSync(LESSON_RECORDINGS_DIR, { recursive: true });
+    fs.writeFileSync(targetPath, Buffer.from(videoBase64, 'base64'));
+
+    const nowIso = new Date().toISOString();
+    const expires7d = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+    const expires90d = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString();
+
+    archive.recordingFilename = filename;
+    archive.recordingMimeType = cleanMime;
+    archive.recordingUrl = `/api/studio/room/${encodeURIComponent(roomId)}/recording`;
+    archive.recordingStoredAt = nowIso;
+    archive.recordingExpiresAt = expires7d;
+    if (!archive.summaryExpiresAt) archive.summaryExpiresAt = expires90d;
+    if (process.env.GCS_BUCKET_NAME) {
+      archive.cloudStoragePath = `gs://${process.env.GCS_BUCKET_NAME}/lesson-recordings/${filename}`;
+    }
+    archive.dataDeletedAt = undefined;
+    archive.updatedAt = nowIso;
+    saveDb(db);
+
+    broadcastGlobal({ type: 'lesson:archive-updated', roomId: archive.roomId, archive });
+    res.json({ archive, recordingUrl: archive.recordingUrl, recordingExpiresAt: archive.recordingExpiresAt });
+  });
+
+  app.get('/api/studio/room/:roomId/recording', (req, res) => {
+    const user = getUserFromRequest(req);
+    if (!user) {
+      res.status(401).json({ error: 'Sign in required to access this lesson recording.' });
+      return;
+    }
+
+    const db = loadDb();
+    const archive = db.lessonArchives.find((a) => a.roomId === req.params.roomId);
+    if (!archive || !archive.recordingFilename) {
+      res.status(404).json({ error: 'Recording unavailable or expired after 7 days.' });
+      return;
+    }
+
+    const isOwnerOrStudent =
+      (archive.studentId && archive.studentId === user.id) ||
+      (archive.studentEmail && archive.studentEmail.toLowerCase() === user.email.toLowerCase());
+    if (!isOwnerOrStudent && !isFacultyUser(user) && !isAdminUser(user)) {
+      res.status(403).json({ error: 'You do not have permission to access this recording.' });
+      return;
+    }
+
+    const filePath = safeResolveRecordingPath(archive.recordingFilename);
+    if (!filePath || !fs.existsSync(filePath)) {
+      res.status(404).json({ error: 'Recording file has expired and been removed.' });
+      return;
+    }
+
+    const downloadName = `Vocal-Mastery-Lesson-${archive.date || 'recording'}.webm`;
+    res.setHeader('Content-Type', archive.recordingMimeType || 'video/webm');
+    res.setHeader('Content-Disposition', `attachment; filename="${downloadName}"`);
+    res.sendFile(filePath);
+  });
+
+  app.get('/api/admin/recordings', (req, res) => {
+    const user = getUserFromRequest(req);
+    if (!isAdminUser(user) && !isFacultyUser(user)) {
+      res.status(403).json({ error: 'Teacher or administrator authorization required.' });
+      return;
+    }
+    const db = loadDb();
+    const items = db.lessonArchives
+      .filter((a) => Boolean(a.recordingFilename || a.summaryHighlight3Sentences || a.lessonEndedAt))
+      .map((a) => ({
+        roomId: a.roomId,
+        date: a.date,
+        serviceName: a.serviceName,
+        teacherName: a.teacherName,
+        studentDisplay: a.studentDisplay,
+        hasRecording: Boolean(a.recordingFilename),
+        recordingUrl: a.recordingUrl,
+        recordingExpiresAt: a.recordingExpiresAt,
+        summaryHighlight3Sentences: a.summaryHighlight3Sentences,
+        summaryExpiresAt: a.summaryExpiresAt,
+        dataDeletedAt: a.dataDeletedAt,
+        cloudStoragePath: a.cloudStoragePath,
+      }));
+    res.json({ recordings: items });
+  });
+
+  app.post('/api/studio/room/:roomId/end-lesson', async (req, res) => {
+    const user = getUserFromRequest(req);
+    if (!user) {
+      res.status(401).json({ error: 'Sign in required.' });
+      return;
+    }
+    const roomId = String(req.params.roomId || '').trim();
+    const db = loadDb();
+    let archive = db.lessonArchives.find((a) => a.roomId === roomId);
+    if (!archive) {
+      getOrCreateLessonArchive(roomId);
+      const fresh = loadDb().lessonArchives.find((a) => a.roomId === roomId);
+      if (fresh) {
+        db.lessonArchives.unshift(fresh);
+        archive = fresh;
+      }
+    }
+    if (!archive) {
+      res.status(404).json({ error: 'Lesson archive not found.' });
+      return;
+    }
+    const isOwnerOrStudent =
+      !archive.studentId ||
+      archive.studentId === user.id ||
+      (archive.studentEmail && archive.studentEmail.toLowerCase() === user.email.toLowerCase());
+    if (!isOwnerOrStudent && !isFacultyUser(user) && !isAdminUser(user)) {
+      res.status(403).json({ error: 'You do not have permission to end this lesson.' });
+      return;
+    }
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    if (!archive.lessonEndedAt) {
+      archive.lessonEndedAt = nowIso;
+    }
+    archive.recordingExpiresAt = archive.recordingExpiresAt || new Date(nowMs + 7 * 24 * 60 * 60 * 1000).toISOString();
+    archive.summaryExpiresAt = archive.summaryExpiresAt || new Date(nowMs + 90 * 24 * 60 * 60 * 1000).toISOString();
+    archive.updatedAt = nowIso;
+    let shouldSendEndEmail = false;
+    if (!archive.endEmailSentAt) {
+      archive.endEmailSentAt = nowIso;
+      shouldSendEndEmail = true;
+    }
+    saveDb(db);
+
+    if (shouldSendEndEmail) {
+      await dispatchStudentRetentionEmail(archive, 'ended');
+    }
+
     broadcastGlobal({ type: 'lesson:archive-updated', roomId: archive.roomId, archive });
     res.json({ archive });
   });
@@ -5918,42 +6331,40 @@ async function startServer() {
     }
 
     try {
-      const ai = new GoogleGenAI({
-        apiKey,
-        httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-      });
-
       const db = loadDb();
       const archive = getOrCreateLessonArchive(roomId.trim());
       let transcriptText = Array.isArray(liveTranscriptLines)
         ? liveTranscriptLines.map((l) => String(l)).join('\n')
         : '';
 
-      // 1. Transcribe recorded meeting audio using Gemini audio transcription model
+      // 1. Transcribe recorded meeting audio using Gemini 3.5 Transcribe via Interactions API (v1beta)
       if (typeof audioBase64 === 'string' && audioBase64.length > 100) {
         const cleanMime = typeof mimeType === 'string' && mimeType.startsWith('audio/')
           ? mimeType.split(';')[0]
           : 'audio/webm';
-        const transcribeResp = await ai.models.generateContent({
+        const transcribeInteraction = await audioAi.interactions.create({
           model: 'gemini-3.5-transcribe',
-          contents: [
+          input: [
             {
-              inlineData: {
-                mimeType: cleanMime,
-                data: audioBase64,
-              },
+              type: 'audio',
+              mime_type: cleanMime,
+              data: audioBase64,
             },
-            'Provide a faithful verbatim transcript of this private voice/music lesson audio, distinguishing Teacher and Student cues where clear and noting musical exercises sung or discussed.',
+            {
+              type: 'text',
+              text: 'Provide a faithful verbatim transcript of this private voice/music lesson audio. Clearly label every speaking turn as "Teacher:" or "Student:", and note musical exercises sung or discussed.',
+            },
           ],
+          store: false,
         });
-        const generatedTranscript = (transcribeResp.text || '').trim();
+        const generatedTranscript = (transcribeInteraction.output_text || '').trim();
         if (generatedTranscript) {
           transcriptText = generatedTranscript;
         }
       }
 
       const remarksContext = archive.teacherRemarks
-        .map((r) => `${r.author}: ${r.text}`)
+        .map((r) => `Teacher (${r.author}): ${r.text}`)
         .join('\n');
       const chatContext = Array.isArray(chatCues) ? chatCues.map((c) => String(c)).join('\n') : '';
       const whiteboardContext = archive.whiteboards
@@ -5962,8 +6373,10 @@ async function startServer() {
 
       const notesPrompt = [
         'You are the master studio scribe for Vocal Mastery Voice Studio in Philadelphia.',
-        'Create comprehensive, well-structured, student-friendly Full Written Lesson Notes based strictly on the lesson evidence below.',
-        'Organize into clear sections: 1) Technique & Body Mapping Takeaways, 2) Repertoire & Musicianship Work, 3) Teacher Action Items for Home Practice.',
+        'Based strictly on the lesson evidence below, return JSON with two string fields:',
+        '- "structuredNotes": comprehensive, well-structured paraphrase and notes of what was said, clearly labeling Teacher vs Student insights across sections: 1) Technique & Body Mapping Takeaways, 2) Repertoire & Musicianship Work, 3) Teacher Action Items for Home Practice.',
+        '- "summaryHighlight3Sentences": EXACTLY 3 concise sentences paraphrasing the 3 most important points from the lesson (the 3 concepts repeated the most OR introduced as new concepts, strictly prioritizing NEW concepts mentioned 2 or more times).',
+        `Lesson Date: ${archive.date}`,
         `Lesson Type: ${archive.serviceName}`,
         `Teacher: ${archive.teacherName}`,
         `Student: ${archive.studentDisplay}`,
@@ -5975,14 +6388,46 @@ async function startServer() {
         .filter(Boolean)
         .join('\n');
 
-      const summaryResp = await ai.models.generateContent({
+      const summaryInteraction = await geminiAi.interactions.create({
         model: 'gemini-4-hydrogen',
-        contents: notesPrompt,
+        input: notesPrompt,
+        store: false,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              structuredNotes: { type: 'string' },
+              summaryHighlight3Sentences: { type: 'string' },
+            },
+            required: ['structuredNotes', 'summaryHighlight3Sentences'],
+          },
+        },
       });
 
-      const structuredNotes = (summaryResp.text || '').trim();
+      const rawJson = (summaryInteraction.output_text || '').trim();
+      let structuredNotes = '';
+      let highlight3 = '';
+      try {
+        const parsed = JSON.parse(rawJson) as {
+          structuredNotes?: string;
+          summaryHighlight3Sentences?: string;
+        };
+        structuredNotes = String(parsed.structuredNotes || '').trim();
+        highlight3 = String(parsed.summaryHighlight3Sentences || '').trim();
+      } catch {
+        structuredNotes = rawJson;
+      }
+
       archive.aiTranscript = transcriptText || archive.aiTranscript;
       archive.aiStructuredNotes = structuredNotes || archive.aiStructuredNotes;
+      if (highlight3) {
+        archive.summaryHighlight3Sentences = highlight3;
+      }
+      if (!archive.summaryExpiresAt) {
+        archive.summaryExpiresAt = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString();
+      }
       archive.updatedAt = new Date().toISOString();
       saveDb(db);
 
@@ -6465,9 +6910,10 @@ async function startServer() {
     console.log(`Vocal Mastery Voice Studio server running on http://0.0.0.0:${PORT}`);
   });
 
-  // Start automated 24h / 1h / 10m lesson reminder scheduler & exact 24h pre-appointment Helcim auto-charge cycle
+  // Start automated reminders, 7-day/90-day retention cleanup, & exact 24h pre-appointment Helcim auto-charge cycle
   setInterval(() => {
     void checkUpcomingReminders();
+    void runLessonRetentionCleanup();
     void evaluateDueScheduledPayments(() => broadcastGlobal({ type: 'billing:auto-charged' }));
   }, 30 * 1000);
 }

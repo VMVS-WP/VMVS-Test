@@ -97,7 +97,7 @@ function renderStaffLinesSvg(x1: number, x2: number, bottomY: number, stepPx: nu
   const lines: string[] = [];
   for (let s = 0; s <= 8; s += 2) {
     const y = bottomY - s * stepPx;
-    lines.push(`<line x1="${x1}" y1="${y}" x2="${x2}" y2="${y}" stroke="#F5E7C8" stroke-opacity="0.55" stroke-width="1.2" />`);
+    lines.push(`<line x1="${x1}" y1="${y}" x2="${x2}" y2="${y}" stroke="#111111" stroke-width="1.25" />`);
   }
   return lines.join('');
 }
@@ -125,7 +125,7 @@ function renderKeySigSvg(
     .map((st, idx) => {
       const x = startX + idx * 10;
       const y = bottomY - st * stepPx + 5;
-      return `<text x="${x}" y="${y}" font-size="16" font-weight="700" fill="#E8B954">${glyph}</text>`;
+      return `<text x="${x}" y="${y}" font-size="16" font-weight="700" fill="#111111">${glyph}</text>`;
     })
     .join('');
 }
@@ -140,15 +140,15 @@ function renderNotationItemSvg(
     const midY = bottomY - 4 * stepPx;
     switch (item.duration) {
       case 'whole':
-        return `<rect x="${x - 8}" y="${bottomY - 6 * stepPx}" width="16" height="6" fill="#FFFFFF" />`;
+        return `<rect x="${x - 8}" y="${bottomY - 6 * stepPx}" width="16" height="6" fill="#111111" />`;
       case 'half':
-        return `<rect x="${x - 8}" y="${bottomY - 4 * stepPx - 6}" width="16" height="6" fill="#FFFFFF" />`;
+        return `<rect x="${x - 8}" y="${bottomY - 4 * stepPx - 6}" width="16" height="6" fill="#111111" />`;
       case 'quarter':
-        return `<path d="M${x - 3} ${midY - 12} L${x + 4} ${midY - 4} L${x - 3} ${midY + 3} L${x + 4} ${midY + 10} C${x - 1} ${midY + 11} ${x - 2} ${midY + 15} ${x + 3} ${midY + 18}" stroke="#FFFFFF" stroke-width="2.4" fill="none" stroke-linecap="round" />`;
+        return `<path d="M${x - 3} ${midY - 12} L${x + 4} ${midY - 4} L${x - 3} ${midY + 3} L${x + 4} ${midY + 10} C${x - 1} ${midY + 11} ${x - 2} ${midY + 15} ${x + 3} ${midY + 18}" stroke="#111111" stroke-width="2.4" fill="none" stroke-linecap="round" />`;
       case 'eighth':
-        return `<g stroke="#FFFFFF" stroke-width="2.2" fill="#FFFFFF"><circle cx="${x - 3}" cy="${midY - 4}" r="3" /><path d="M${x - 2} ${midY - 4} Q${x + 5} ${midY - 4} ${x + 4} ${midY - 11} L${x - 2} ${midY + 13}" fill="none" /></g>`;
+        return `<g stroke="#111111" stroke-width="2.2" fill="#111111"><circle cx="${x - 3}" cy="${midY - 4}" r="3" /><path d="M${x - 2} ${midY - 4} Q${x + 5} ${midY - 4} ${x + 4} ${midY - 11} L${x - 2} ${midY + 13}" fill="none" /></g>`;
       case 'sixteenth':
-        return `<g stroke="#FFFFFF" stroke-width="2" fill="#FFFFFF"><circle cx="${x - 3}" cy="${midY - 7}" r="2.8" /><circle cx="${x - 4}" cy="${midY + 1}" r="2.8" /><path d="M${x - 2} ${midY - 7} Q${x + 6} ${midY - 7} ${x + 5} ${midY - 13} L${x - 3} ${midY + 14}" fill="none" /></g>`;
+        return `<g stroke="#111111" stroke-width="2" fill="#111111"><circle cx="${x - 3}" cy="${midY - 7}" r="2.8" /><circle cx="${x - 4}" cy="${midY + 1}" r="2.8" /><path d="M${x - 2} ${midY - 7} Q${x + 6} ${midY - 7} ${x + 5} ${midY - 13} L${x - 3} ${midY + 14}" fill="none" /></g>`;
     }
   }
 
@@ -158,40 +158,40 @@ function renderNotationItemSvg(
   // Ledger lines below bottom line (stepOffset <= -2)
   for (let s = -2; s >= item.stepOffset; s -= 2) {
     const ly = bottomY - s * stepPx;
-    parts.push(`<line x1="${x - 12}" y1="${ly}" x2="${x + 12}" y2="${ly}" stroke="#F5E7C8" stroke-width="1.3" />`);
+    parts.push(`<line x1="${x - 12}" y1="${ly}" x2="${x + 12}" y2="${ly}" stroke="#111111" stroke-width="1.3" />`);
   }
   // Ledger lines above top line (stepOffset >= 10)
   for (let s = 10; s <= item.stepOffset; s += 2) {
     const ly = bottomY - s * stepPx;
-    parts.push(`<line x1="${x - 12}" y1="${ly}" x2="${x + 12}" y2="${ly}" stroke="#F5E7C8" stroke-width="1.3" />`);
+    parts.push(`<line x1="${x - 12}" y1="${ly}" x2="${x + 12}" y2="${ly}" stroke="#111111" stroke-width="1.3" />`);
   }
 
   if (item.accidental !== 'none') {
     parts.push(
-      `<text x="${x - 18}" y="${y + 5}" font-size="16" font-weight="700" fill="#F5E7C8">${accidentalGlyph(item.accidental)}</text>`
+      `<text x="${x - 18}" y="${y + 5}" font-size="16" font-weight="700" fill="#111111">${accidentalGlyph(item.accidental)}</text>`
     );
   }
 
   const filled = item.duration !== 'whole' && item.duration !== 'half';
   parts.push(
     `<ellipse cx="${x}" cy="${y}" rx="7.5" ry="5.5" transform="rotate(-18 ${x} ${y})" fill="${
-      filled ? '#E8B954' : '#06080D'
-    }" stroke="#E8B954" stroke-width="2" />`
+      filled ? '#111111' : '#FFFFFF'
+    }" stroke="#111111" stroke-width="2" />`
   );
 
   if (item.duration !== 'whole') {
     const stemUp = item.stepOffset < 4;
     const stemX = stemUp ? x + 6.5 : x - 6.5;
     const stemY2 = stemUp ? y - 34 : y + 34;
-    parts.push(`<line x1="${stemX}" y1="${y}" x2="${stemX}" y2="${stemY2}" stroke="#E8B954" stroke-width="2" />`);
+    parts.push(`<line x1="${stemX}" y1="${y}" x2="${stemX}" y2="${stemY2}" stroke="#111111" stroke-width="2" />`);
     if (item.duration === 'eighth' || item.duration === 'sixteenth') {
       const dir = stemUp ? 1 : -1;
       parts.push(
-        `<path d="M${stemX} ${stemY2} Q${stemX + 12} ${stemY2 + 10 * dir} ${stemX + 7} ${stemY2 + 20 * dir}" stroke="#E8B954" stroke-width="2.2" fill="none" />`
+        `<path d="M${stemX} ${stemY2} Q${stemX + 12} ${stemY2 + 10 * dir} ${stemX + 7} ${stemY2 + 20 * dir}" stroke="#111111" stroke-width="2.2" fill="none" />`
       );
       if (item.duration === 'sixteenth') {
         parts.push(
-          `<path d="M${stemX} ${stemY2 + 7 * dir} Q${stemX + 12} ${stemY2 + 17 * dir} ${stemX + 7} ${stemY2 + 27 * dir}" stroke="#E8B954" stroke-width="2.2" fill="none" />`
+          `<path d="M${stemX} ${stemY2 + 7 * dir} Q${stemX + 12} ${stemY2 + 17 * dir} ${stemX + 7} ${stemY2 + 27 * dir}" stroke="#111111" stroke-width="2.2" fill="none" />`
         );
       }
     }
@@ -219,29 +219,29 @@ export function buildWhiteboardSvgMarkup(snapshot: WhiteboardSnapshot): string {
       const trebleBottomY = 78 + rowIdx * 175;
       const bassBottomY = trebleBottomY + 86;
       staffBlocks.push(
-        `<line x1="${xStart}" y1="${trebleBottomY - 8 * stepPx}" x2="${xStart}" y2="${bassBottomY}" stroke="#F5E7C8" stroke-width="2.2" />`
+        `<line x1="${xStart}" y1="${trebleBottomY - 8 * stepPx}" x2="${xStart}" y2="${bassBottomY}" stroke="#111111" stroke-width="2.2" />`
       );
       staffBlocks.push(
-        `<text x="${xStart - 16}" y="${(trebleBottomY - 8 * stepPx + bassBottomY) / 2 + 28}" font-size="78" fill="#F5E7C8" font-family="serif">{</text>`
+        `<text x="${xStart - 16}" y="${(trebleBottomY - 8 * stepPx + bassBottomY) / 2 + 28}" font-size="78" fill="#111111" font-family="serif">{</text>`
       );
       staffBlocks.push(renderStaffLinesSvg(xStart, xEnd, trebleBottomY, stepPx));
       staffBlocks.push(renderStaffLinesSvg(xStart, xEnd, bassBottomY, stepPx));
-      staffBlocks.push(`<text x="${xStart + 6}" y="${trebleBottomY - 8}" font-size="42" fill="#FFFFFF">𝄞</text>`);
-      staffBlocks.push(`<text x="${xStart + 8}" y="${bassBottomY - 14}" font-size="36" fill="#FFFFFF">𝄢</text>`);
+      staffBlocks.push(`<text x="${xStart + 6}" y="${trebleBottomY - 8}" font-size="42" fill="#111111">𝄞</text>`);
+      staffBlocks.push(`<text x="${xStart + 8}" y="${bassBottomY - 14}" font-size="36" fill="#111111">𝄢</text>`);
       staffBlocks.push(renderKeySigSvg('treble', keySig, xStart + 46, trebleBottomY, stepPx));
       staffBlocks.push(renderKeySigSvg('bass', keySig, xStart + 46, bassBottomY, stepPx));
-      staffBlocks.push(`<line x1="${xEnd}" y1="${trebleBottomY - 8 * stepPx}" x2="${xEnd}" y2="${bassBottomY}" stroke="#F5E7C8" stroke-width="2" />`);
+      staffBlocks.push(`<line x1="${xEnd}" y1="${trebleBottomY - 8 * stepPx}" x2="${xEnd}" y2="${bassBottomY}" stroke="#111111" stroke-width="2" />`);
     });
   } else {
     [0, 1].forEach((rowIdx) => {
       const trebleBottomY = 82 + rowIdx * 125;
       staffBlocks.push(
-        `<line x1="${xStart}" y1="${trebleBottomY - 8 * stepPx}" x2="${xStart}" y2="${trebleBottomY}" stroke="#F5E7C8" stroke-width="2" />`
+        `<line x1="${xStart}" y1="${trebleBottomY - 8 * stepPx}" x2="${xStart}" y2="${trebleBottomY}" stroke="#111111" stroke-width="2" />`
       );
       staffBlocks.push(renderStaffLinesSvg(xStart, xEnd, trebleBottomY, stepPx));
-      staffBlocks.push(`<text x="${xStart + 6}" y="${trebleBottomY - 8}" font-size="42" fill="#FFFFFF">𝄞</text>`);
+      staffBlocks.push(`<text x="${xStart + 6}" y="${trebleBottomY - 8}" font-size="42" fill="#111111">𝄞</text>`);
       staffBlocks.push(renderKeySigSvg('treble', keySig, xStart + 46, trebleBottomY, stepPx));
-      staffBlocks.push(`<line x1="${xEnd}" y1="${trebleBottomY - 8 * stepPx}" x2="${xEnd}" y2="${trebleBottomY}" stroke="#F5E7C8" stroke-width="2" />`);
+      staffBlocks.push(`<line x1="${xEnd}" y1="${trebleBottomY - 8 * stepPx}" x2="${xEnd}" y2="${trebleBottomY}" stroke="#111111" stroke-width="2" />`);
     });
   }
 
@@ -255,7 +255,7 @@ export function buildWhiteboardSvgMarkup(snapshot: WhiteboardSnapshot): string {
     return renderNotationItemSvg(item, x, bottomY, stepPx);
   });
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" style="width:100%;height:auto;background:#06080D;border:1px solid rgba(255,255,255,0.2);">${staffBlocks.join('')}${itemSvgs.join('')}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" style="width:100%;height:auto;background:#FFFFFF;border:1px solid #D4D4D8;">${staffBlocks.join('')}${itemSvgs.join('')}</svg>`;
 }
 
 export function downloadLessonNotesPackage(archive: LessonArchive): void {
@@ -265,6 +265,7 @@ export function downloadLessonNotesPackage(archive: LessonArchive): void {
   const safeStudent = escapeHtml(archive.studentDisplay || 'Vocalist');
   const safeStudentNotes = escapeHtml(archive.studentNotes || 'No personal notes added for this session.');
   const safeAiNotes = escapeHtml(archive.aiStructuredNotes || 'No AI summary generated yet for this session.');
+  const safeHighlight = escapeHtml(archive.summaryHighlight3Sentences || '');
   const safeAiTranscript = escapeHtml(archive.aiTranscript || '');
 
   const remarksHtml =
@@ -321,6 +322,15 @@ export function downloadLessonNotesPackage(archive: LessonArchive): void {
       <h2 style="font-size:18px;color:#F5E7C8;margin-bottom:10px;">Student Lesson Notes</h2>
       <div style="background:#0E121A;border:1px solid #232A38;padding:14px;white-space:pre-wrap;font-size:14px;">${safeStudentNotes}</div>
     </section>
+
+    ${
+      safeHighlight
+        ? `<section style="margin-bottom:28px;">
+            <h2 style="font-size:18px;color:#E8B954;margin-bottom:10px;">3-Sentence Lesson Highlight Summary (90-Day Portal Copy)</h2>
+            <div style="background:#0E121A;border-left:4px solid #E8B954;padding:14px;font-size:15px;color:#FBF6EC;">${safeHighlight}</div>
+          </section>`
+        : ''
+    }
 
     <section style="margin-bottom:28px;">
       <h2 style="font-size:18px;color:#E8B954;margin-bottom:10px;">AI-Generated Full Written Lesson Notes</h2>

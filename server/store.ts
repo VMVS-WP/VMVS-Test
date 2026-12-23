@@ -262,7 +262,7 @@ function getInitialDatabase(): StudioDatabase {
           'Acting Coaching & Audition Preparation',
           'Body Mapping, The Vocal Toolbox & 6-Language Diction',
         ],
-        bio: 'Founder and Owner of Vocal Mastery Voice Studio (est. 2012) and Voice Faculty at Rutgers University, Camden, with 14 years of dedicated teaching experience and a prestigious B.M. and M.M. in Vocal Performance and Opera from The Curtis Institute of Music (whose motto is “Learn by doing!”). An award-winning American-Hungarian coloratura soprano, Alize accepts students ages 15 and up by audition only—teaching classical, opera, pop, rock, and musical theatre alongside acting coaching, audition preparation, Body Mapping methodology, and foreign language diction.',
+        bio: 'Founder and Owner of Vocal Mastery Voice Studio (est. 2012) and Voice Faculty at Rutgers University, Camden, Alize Francheska Rozsnyai brings 14 years of dedicated teaching experience grounded in her B.M. in Voice and M.M. in Opera from The Curtis Institute of Music (whose motto is “Learn by doing!”). An internationally acclaimed American-Hungarian operatic coloratura soprano, librettist, and educator praised by the Philadelphia Inquirer for her “profound imagination and control” and by ARTBLOG for her “sparkling” voice and fearless stage presence, she has performed across 20 countries at major venues including Carnegie Hall (debuting in Berio’s Sinfonia with the Curtis Symphony Orchestra) and The Kennedy Center (starring in Schoenberg’s Pierrot Lunaire in her own English adaptation with the Curtis 20/21 Ensemble), as well as the Rossini Opera Festival (Pesaro, Italy), Den Nye Oper (Bergen, Norway), Opera Philadelphia, Chautauqua Opera, Seattle Symphony, Center for Contemporary Opera, Princeton Symphony, and Cape Cod Symphony. Co-founder and librettist with Philadelphia’s Alter Ego Chamber Opera, Alize accepts students ages 15 and up by audition only—teaching classical, opera, pop, rock, and musical theatre alongside acting coaching, audition preparation, Body Mapping methodology, and six-language diction.',
         imageUrl: '/assets/aistudio/Alize_Francheska_Rozsnyai_-_EA_Headshot__48d8d7f0.jpg',
         calendarEmail: 'AlizeSoprano@gmail.com',
         timeZone: 'America/New_York',
@@ -790,6 +790,8 @@ export function loadDb(): StudioDatabase {
     if (alizeTeacher) {
       const targetImg = '/assets/aistudio/Alize_Francheska_Rozsnyai_-_EA_Headshot__48d8d7f0.jpg';
       const targetTitle = 'Founder and Lead Voice Teacher';
+      const targetBio =
+        'Founder and Owner of Vocal Mastery Voice Studio (est. 2012) and Voice Faculty at Rutgers University, Camden, Alize Francheska Rozsnyai brings 14 years of dedicated teaching experience grounded in her B.M. in Voice and M.M. in Opera from The Curtis Institute of Music (whose motto is “Learn by doing!”). An internationally acclaimed American-Hungarian operatic coloratura soprano, librettist, and educator praised by the Philadelphia Inquirer for her “profound imagination and control” and by ARTBLOG for her “sparkling” voice and fearless stage presence, she has performed across 20 countries at major venues including Carnegie Hall (debuting in Berio’s Sinfonia with the Curtis Symphony Orchestra) and The Kennedy Center (starring in Schoenberg’s Pierrot Lunaire in her own English adaptation with the Curtis 20/21 Ensemble), as well as the Rossini Opera Festival (Pesaro, Italy), Den Nye Oper (Bergen, Norway), Opera Philadelphia, Chautauqua Opera, Seattle Symphony, Center for Contemporary Opera, Princeton Symphony, and Cape Cod Symphony. Co-founder and librettist with Philadelphia’s Alter Ego Chamber Opera, Alize accepts students ages 15 and up by audition only—teaching classical, opera, pop, rock, and musical theatre alongside acting coaching, audition preparation, Body Mapping methodology, and six-language diction.';
       if (
         alizeTeacher.name !== 'Alize Francheska Rozsnyai' ||
         alizeTeacher.title !== targetTitle ||
@@ -800,6 +802,10 @@ export function loadDb(): StudioDatabase {
         alizeTeacher.name = 'Alize Francheska Rozsnyai';
         alizeTeacher.title = targetTitle;
         alizeTeacher.imageUrl = targetImg;
+        migrated = true;
+      }
+      if (!alizeTeacher.bio || !alizeTeacher.bio.includes('Carnegie Hall')) {
+        alizeTeacher.bio = targetBio;
         migrated = true;
       }
     }

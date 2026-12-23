@@ -101,6 +101,10 @@ export default function App() {
         ) {
           merged.imageUrl = alizeHeadshot;
         }
+        const defaultAlize = map.get('alize');
+        if (defaultAlize?.bio && (!merged.bio || !merged.bio.includes('Carnegie Hall'))) {
+          merged.bio = defaultAlize.bio;
+        }
       }
       map.set(merged.id, merged);
     }

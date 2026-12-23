@@ -2373,19 +2373,131 @@ export function StudentPortal({
                             </div>
                           </div>
 
+                          {arch.summaryHighlight3Sentences && (
+                            <div className="border-l-4 border-[#E8B954] bg-[#06080D] p-4 space-y-1">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <p className="text-xs font-bold uppercase tracking-wider text-[#E8B954]">
+                                  3-Sentence Lesson Highlight Summary (90-Day Retention)
+                                </p>
+                                {arch.summaryExpiresAt && (
+                                  <span className="text-[11px] font-mono text-[#B3A996]">
+                                    Available until {new Date(arch.summaryExpiresAt).toLocaleDateString()}
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-sm text-[#FBF6EC] leading-relaxed">
+                                {arch.summaryHighlight3Sentences}
+                              </p>
+                            </div>
+                          )}
+
+                          {(arch.recordingUrl || arch.dataDeletedAt) && (
+                            <div className="border border-white/15 bg-[#06080D] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                              {arch.recordingUrl && !arch.dataDeletedAt ? (
+                                <>
+                                  <div>
+                                    <p className="text-xs font-bold text-[#F5E7C8]">
+                                      Lesson Video Recording — {arch.date}
+                                    </p>
+                                    <p className="text-[11px] text-[#B3A996]">
+                                      Download before{' '}
+                                      {arch.recordingExpiresAt
+                                        ? new Date(arch.recordingExpiresAt).toLocaleDateString()
+                                        : '7 days after your lesson'}
+                                      ; recordings and full transcripts are automatically deleted after 7 days.
+                                    </p>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      try {
+                                        const resp = await fetch(resolveApiUrl(arch.recordingUrl!), {
+                                          headers: { Authorization: `Bearer ${token}` },
+                                        });
+                                        if (!resp.ok) throw new Error('Recording unavailable or expired.');
+                                        const blob = await resp.blob();
+                                        const url = URL.createObjectURL(blob);
+                                        const a = document.createElement('a');
+                                        a.href = url;
+                                        a.download = `Vocal-Mastery-Lesson-${arch.date || 'recording'}.webm`;
+                                        document.body.appendChild(a);
+                                        a.click();
+                                        document.body.removeChild(a);
+                                        setTimeout(() => URL.revokeObjectURL(url), 1000);
+                                      } catch (err) {
+                                        setBookingActionErr(
+                                          err instanceof Error ? err.message : 'Unable to download recording.'
+                                        );
+                                      }
+                                    }}
+                                    className="bg-[#E8B954] hover:bg-[#F7D986] px-4 py-2 text-xs font-bold text-[#06080D] inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                                  >
+                                    <Video className="w-3.5 h-3.5" />
+                                    Download {arch.date} Recording
+                                  </button>
+                                </>
+                              ) : (
+                                <p className="text-xs text-[#B3A996]">
+                                  Per our 7-day retention policy, the video recording and full AI transcript for this
+                                  lesson were automatically deleted on{' '}
+                                  {arch.dataDeletedAt ? new Date(arch.dataDeletedAt).toLocaleDateString() : 'schedule'}.
+                                  Your 3-sentence highlight summary remains available above for 90 days.
+                                </p>
+                              )}
+                            </div>
+                          )}
+
                           {(arch.aiStructuredNotes || arch.aiTranscript) && (
                             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 border-t border-white/10 pt-4">
                               {arch.aiStructuredNotes && (
                                 <div className="bg-[#06080D] border border-white/12 p-4 space-y-1.5">
-                                  <p className="text-xs font-bold text-[#E8B954]">AI Full Written Lesson Notes</p>
+                                  <p className="text-xs font-bold text-[#E8B954]">
+                                    AI Full Written Lesson Notes (7-Day Copy)
+                                  </p>
                                   <p className="text-xs text-white/90 whitespace-pre-wrap leading-relaxed">
                                     {arch.aiStructuredNotes}
                                   </p>
                                 </div>
                               )}
                               {arch.aiTranscript && (
-                                <div className="bg-[#06080D] border border-white/12 p-4 space-y-1.5">
-                                  <p className="text-xs font-bold text-[#F5E7C8]">Session Audio Transcript</p>
+                                <div className="bg-[#06080D] border border-white/12 p-4 space-y-2">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <p className="text-xs font-bold text-[#F5E7C8]">
+                                      Session Transcript (Teacher / Student Labeled)
+                                    </p>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const textContent = [
+                                          `Vocal Mastery Voice Studio — Lesson Transcript (${arch.date})`,
+                                          `Teacher: ${arch.teacherName}`,
+                                          `Student: ${arch.studentDisplay}`,
+                                          '',
+                                          arch.summaryHighlight3Sentences
+                                            ? `3-Sentence Summary:\n${arch.summaryHighlight3Sentences}\n`
+                                            : '',
+                                          '--- Full Paraphrase & Notes ---',
+                                          arch.aiStructuredNotes || '',
+                                          '',
+                                          '--- Transcript ---',
+                                          arch.aiTranscript || '',
+                                        ].join('\n');
+                                        const blob = new Blob([textContent], { type: 'text/plain;charset=utf-8' });
+                                        const url = URL.createObjectURL(blob);
+                                        const a = document.createElement('a');
+                                        a.href = url;
+                                        a.download = `Vocal-Mastery-Transcript-${arch.date || 'lesson'}.txt`;
+                                        document.body.appendChild(a);
+                                        a.click();
+                                        document.body.removeChild(a);
+                                        setTimeout(() => URL.revokeObjectURL(url), 1000);
+                                      }}
+                                      className="border border-[#F5E7C8]/50 hover:border-[#F5E7C8] px-2.5 py-1 text-[11px] font-bold text-[#F5E7C8] inline-flex items-center gap-1 cursor-pointer shrink-0"
+                                    >
+                                      <Download className="w-3 h-3" />
+                                      Download Transcript
+                                    </button>
+                                  </div>
                                   <p className="text-xs text-[#DCD3C2] whitespace-pre-wrap max-h-52 overflow-y-auto">
                                     {arch.aiTranscript}
                                   </p>
