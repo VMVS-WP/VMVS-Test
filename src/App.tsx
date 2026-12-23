@@ -83,10 +83,26 @@ export default function App() {
     baseList: (PublicTeacher & { passwordClaimed?: boolean })[],
     incoming: (PublicTeacher & { passwordClaimed?: boolean })[]
   ) => {
+    const alizeHeadshot = '/assets/aistudio/Alize_Francheska_Rozsnyai_-_EA_Headshot__48d8d7f0.jpg';
     const map = new Map<string, PublicTeacher & { passwordClaimed?: boolean }>();
     for (const t of baseList) map.set(t.id, t);
     for (const t of incoming) {
-      map.set(t.id, { ...(map.get(t.id) || {}), ...t });
+      const merged = { ...(map.get(t.id) || {}), ...t };
+      if (
+        merged.id === 'alize' ||
+        merged.loginEmail?.toLowerCase() === 'alizesoprano@gmail.com'
+      ) {
+        merged.name = 'Alize Francheska Rozsnyai';
+        merged.title = 'Founder and Lead Voice Teacher';
+        if (
+          !merged.imageUrl ||
+          merged.imageUrl === '/studio/logo.png' ||
+          merged.imageUrl === '/studio/alize.jpg'
+        ) {
+          merged.imageUrl = alizeHeadshot;
+        }
+      }
+      map.set(merged.id, merged);
     }
     return Array.from(map.values());
   };

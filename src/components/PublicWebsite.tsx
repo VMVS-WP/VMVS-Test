@@ -121,8 +121,8 @@ export function PublicWebsite({
             style={{ boxShadow: '0 0 40px rgba(224, 40, 168, 0.12), 0 0 1px rgba(232, 185, 84, 0.45)' }}
           >
             <img
-              src="/assets/aistudio/Alize_Francheska_Rozsnyai_-_EA_Headshot__48d8d7f0.jpg"
-              alt="Alize Francheska Rozsnyai — Founder and Lead Voice Teacher"
+              src="/studio/home_8.jpg"
+              alt="Alize Francheska Rozsnyai performing live on the operatic stage"
               className="h-full w-full object-cover object-top"
             />
           </div>
