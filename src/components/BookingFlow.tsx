@@ -14,6 +14,7 @@ import {
 import { DEFAULT_PUBLIC_SERVICES, DEFAULT_PUBLIC_TEACHERS } from '../data/defaultStudioData.ts';
 import type { AuthUser, BookingRecord, ServiceItem } from '../types.ts';
 import { ApiUnavailableError, safeFetchJson } from '../utils/apiClient.ts';
+import { EXTERNAL_VIDEO_PERMISSION_HINT, parseAndValidateVideoUrl } from '../utils/videoLinks.ts';
 import { firebaseSignInWithEmail } from '../utils/firebaseAuthService.ts';
 import type { PublicTeacher } from './PublicWebsite.tsx';
 import { AlwaysAStudentModal } from './AlwaysAStudentModal.tsx';
@@ -497,9 +498,12 @@ export function BookingFlow({
   const handleInitializePayment = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    if (isAsyncCourse && !asyncVideoUrl.trim()) {
-      setError('Please enter your YouTube, Google Drive (accessible without a password), or Vimeo video link.');
-      return;
+    if (isAsyncCourse) {
+      const check = parseAndValidateVideoUrl(asyncVideoUrl);
+      if (!check.ok) {
+        setError(check.error);
+        return;
+      }
     }
     if ((effectiveBookingType === 'recurring_weekly' || isConsultWithCard) && !recurringConsentAccepted) {
       setError('Please check the authorization box to save your card in Helcim and confirm the 24-hour billing policy.');
@@ -734,10 +738,7 @@ export function BookingFlow({
                             placeholder="https://youtu.be/... or https://drive.google.com/file/d/... or https://vimeo.com/..."
                             className="w-full border border-white/20 bg-[#0E121A] px-3 py-2 font-mono text-xs text-white focus:border-[#E8B954] focus:outline-none"
                           />
-                          <p className="text-[11px] text-[#B3A996] mt-1">
-                            Google Drive tip: Set sharing to &ldquo;Anyone with the link can view&rdquo; so no password is
-                            needed.
-                          </p>
+                          <p className="text-[11px] text-[#B3A996] mt-1">{EXTERNAL_VIDEO_PERMISSION_HINT}</p>
                         </div>
                       </div>
                     </div>
@@ -916,8 +917,13 @@ export function BookingFlow({
                     onClick={() => {
                       setError('');
                       if (isAsyncCourse) {
-                        if (!asyncFocusArea.trim() || !asyncVideoUrl.trim()) {
-                          setError('Please enter your repertoire/focus title and your YouTube, Google Drive, or Vimeo video link.');
+                        if (!asyncFocusArea.trim()) {
+                          setError('Please enter your repertoire or focus title before continuing.');
+                          return;
+                        }
+                        const check = parseAndValidateVideoUrl(asyncVideoUrl);
+                        if (!check.ok) {
+                          setError(check.error);
                           return;
                         }
                         setTeacherId('alize');

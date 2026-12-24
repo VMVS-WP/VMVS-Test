@@ -28,6 +28,12 @@ import { downloadLessonNotesPackage } from '../utils/lessonPackage.ts';
 import { resolveWsUrl, safeFetchJson } from '../utils/apiClient.ts';
 import { isFirebaseSessionToken } from '../utils/firebaseAuthService.ts';
 import {
+  EXTERNAL_VIDEO_PERMISSION_HINT,
+  getVideoProviderLabel,
+  isSafeExternalHttpsUrl,
+  parseAndValidateVideoUrl,
+} from '../utils/videoLinks.ts';
+import {
   createVirtualStudioBackgroundProcessor,
   type VirtualStudioProcessor,
 } from '../utils/virtualStudioBg.ts';
@@ -107,6 +113,10 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
   const [isRecordingLocal, setIsRecordingLocal] = useState(false);
   const [recordingOwnerLabel, setRecordingOwnerLabel] = useState<'student' | 'teacher' | 'studio' | null>(null);
   const [recordingNoticeBanner, setRecordingNoticeBanner] = useState(false);
+  const [externalLinkInput, setExternalLinkInput] = useState('');
+  const [externalLinkMsg, setExternalLinkMsg] = useState('');
+  const [externalLinkErr, setExternalLinkErr] = useState('');
+  const [savingExternalLink, setSavingExternalLink] = useState(false);
   const [teacherApprovalRequest, setTeacherApprovalRequest] = useState<{ from: string; reason: string } | null>(null);
   const [recordingStatusMsg, setRecordingStatusMsg] = useState('');
   const autoRecordStartedRef = useRef(false);
@@ -267,15 +277,8 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
           }
         };
 
-        // Automatically begin session recording & announce for actual lessons (never in preview mode)
-        if (!isPreviewMode && !autoRecordStartedRef.current) {
-          autoRecordStartedRef.current = true;
-          window.setTimeout(() => {
-            if (!active) return;
-            announceSessionRecording();
-            startLocalVideoRecording('studio');
-          }, 800);
-        }
+        // Auto-start local-computer recording announcement removed from server upload flow (users may record directly to their own computer anytime)
+        void active;
 
         if (!isFirebaseSessionToken(token)) {
           const ws = new WebSocket(resolveWsUrl('/ws'));
@@ -554,37 +557,38 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
     window.setTimeout(() => setRecordingNoticeBanner(false), 9000);
   };
 
-  const uploadRecordingToServer = async (blob: Blob, mime: string) => {
-    if (isPreviewMode || !token || isFirebaseSessionToken(token) || blob.size === 0) return;
-    if (blob.size > 40 * 1024 * 1024) {
-      setRecordingStatusMsg('Session recording saved locally (exceeded 40MB direct server upload limit).');
+  const handleSaveExternalVideoLink = async () => {
+    setExternalLinkErr('');
+    setExternalLinkMsg('');
+    if (isPreviewMode || !token || isFirebaseSessionToken(token)) {
+      setExternalLinkErr('Sign in inside a live lesson room to save a video link to this lesson record.');
       return;
     }
+    const check = parseAndValidateVideoUrl(externalLinkInput);
+    if (!check.ok) {
+      setExternalLinkErr(check.error);
+      return;
+    }
+    setSavingExternalLink(true);
     try {
-      const base64Data = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onloadend = () => {
-          const result = String(reader.result || '');
-          resolve(result.includes(',') ? result.split(',')[1] : '');
-        };
-        reader.onerror = () => reject(new Error('Failed to read recorded video.'));
-        reader.readAsDataURL(blob);
-      });
       const resp = await safeFetchJson<{ archive?: LessonArchive }>(
-        `/api/studio/room/${encodeURIComponent(roomId)}/recording`,
+        `/api/studio/room/${encodeURIComponent(roomId)}/video-link`,
         {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${token}`,
           },
-          body: JSON.stringify({ videoBase64: base64Data, mimeType: mime }),
+          body: JSON.stringify({ videoUrl: check.url }),
         }
       );
       if (resp.archive) setArchive(resp.archive);
-      setRecordingStatusMsg('Recording uploaded securely to studio archive (available for 7 days in Student Portal).');
+      setExternalLinkInput('');
+      setExternalLinkMsg(`${check.providerLabel} lesson video link saved.`);
     } catch (err) {
-      setRecordingStatusMsg(err instanceof Error ? err.message : 'Recording saved locally; server upload failed.');
+      setExternalLinkErr(err instanceof Error ? err.message : 'Unable to save video link.');
+    } finally {
+      setSavingExternalLink(false);
     }
   };
 
@@ -652,21 +656,17 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
     rec.onstop = () => {
       videoCanvasStopRef.current?.();
       const blob = new Blob(videoChunksRef.current, { type: mime });
-      if (owner === 'studio' && !isPreviewMode && token) {
-        void uploadRecordingToServer(blob, mime);
-      } else {
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `Vocal-Mastery-Session-${new Date().toISOString().slice(0, 10)}.webm`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-        setRecordingStatusMsg(
-          `Session video saved directly to ${owner === 'student' ? "student's" : "teacher's"} local computer.`
-        );
-      }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Vocal-Mastery-Session-${new Date().toISOString().slice(0, 10)}.webm`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setRecordingStatusMsg(
+        `Session video saved directly to ${owner === 'teacher' ? "teacher's" : "your"} computer. To share it in the portal, upload it to YouTube (Unlisted), Vimeo, or Google Drive and paste the link in Lesson Archive below.`
+      );
       setIsRecordingLocal(false);
       setRecordingOwnerLabel(null);
     };
@@ -676,7 +676,7 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
     setRecordingOwnerLabel(owner);
     setRecordingStatusMsg(
       owner === 'studio'
-        ? 'This session is being recorded automatically for your 7-day Student Portal archive.'
+        ? 'Recording video locally to your computer (nothing uploads to the studio server)...'
         : owner === 'student'
           ? "Recording video directly to student's local computer..."
           : "Recording fallback video to teacher's local computer (approved)..."
@@ -928,10 +928,10 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
         {!isPreviewMode && (recordingNoticeBanner || isRecordingLocal) && (
           <div className="border-2 border-red-500/80 bg-red-950/60 px-4 py-2.5 flex items-center justify-between gap-3">
             <p className="text-sm font-extrabold text-red-400 tracking-wide">
-              ● This session is being recorded
+              ● This session is being recorded locally to your computer
             </p>
             <span className="text-[11px] font-medium text-red-200/90">
-              Recordings &amp; full transcripts stay in the Student Portal for 7 days; 3-sentence highlight remains for 90 days.
+              No video files are uploaded to our website. Paste a YouTube, Vimeo, or Google Drive link if you wish to share it.
             </span>
           </div>
         )}
@@ -1405,6 +1405,46 @@ export function MusicianVideoRoom({ roomId, token, user, onExit }: MusicianVideo
                 <p className="text-[11px] text-[#B3A996]">
                   Saved Whiteboards: <strong className="text-white">{archive.whiteboards.length}</strong>
                 </p>
+              )}
+
+              {!isPreviewMode && token && !isFirebaseSessionToken(token) && (
+                <div className="border-t border-white/10 pt-3 space-y-2">
+                  <p className="text-[11px] font-bold text-[#E8B954]">
+                    Shareable Lesson Video Link (Optional)
+                  </p>
+                  {archive?.recordingUrl && isSafeExternalHttpsUrl(archive.recordingUrl) && (
+                    <a
+                      href={archive.recordingUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 text-xs font-bold text-[#F5E7C8] underline underline-offset-2"
+                    >
+                      <Video className="w-3.5 h-3.5" />
+                      Open Saved {getVideoProviderLabel(archive.recordingProvider)} Link
+                    </a>
+                  )}
+                  <input
+                    type="url"
+                    value={externalLinkInput}
+                    onChange={(e) => {
+                      setExternalLinkInput(e.target.value);
+                      if (externalLinkErr) setExternalLinkErr('');
+                    }}
+                    placeholder="https://youtu.be/... or Vimeo / Drive link"
+                    className="w-full border border-white/20 bg-[#06080D] px-2.5 py-1.5 text-xs text-white focus:border-[#E8B954] focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    disabled={savingExternalLink}
+                    onClick={() => void handleSaveExternalVideoLink()}
+                    className="border border-[#E8B954] bg-[#E8B954]/15 hover:bg-[#E8B954]/25 px-3 py-1.5 text-xs font-bold text-[#E8B954] cursor-pointer disabled:opacity-50"
+                  >
+                    {savingExternalLink ? 'Saving...' : 'Save Lesson Video Link'}
+                  </button>
+                  <p className="text-[10px] text-[#B3A996] leading-relaxed">{EXTERNAL_VIDEO_PERMISSION_HINT}</p>
+                  {externalLinkMsg && <p className="text-[11px] text-[#86EFAC]">{externalLinkMsg}</p>}
+                  {externalLinkErr && <p className="text-[11px] text-[#FCA5A5]">{externalLinkErr}</p>}
+                </div>
               )}
             </div>
           </aside>

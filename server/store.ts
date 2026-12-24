@@ -40,6 +40,12 @@ export interface StoredUser {
   prepaidCredits?: PrepaidLessonCredit[];
   lastLessonDate?: string;
   hasCompletedTour?: boolean;
+  toolboxSubscribed?: boolean;
+  helcimFreeActivatedAt?: string;
+  trialPortalActivatedAt?: string;
+  trialExpiredEmailSentAt?: string;
+  lastMonthlyQuoteEmailSentAt?: string;
+  monthlyQuoteCount?: number;
   passwordHash?: string;
   createdAt: string;
 }
@@ -122,6 +128,71 @@ function resolveDbPaths(): { dataDir: string; dbFile: string } {
 }
 
 const { dataDir: DATA_DIR, dbFile: DB_FILE } = resolveDbPaths();
+const LAST_GOOD_DB_FILE = `${DB_FILE}.last-good.json`;
+
+export interface DbHealthState {
+  status: 'ok' | 'recovered_from_local_backup' | 'error';
+  lastSavedAt?: string;
+  lastError?: string;
+  corruptedBackupFile?: string;
+}
+
+const dbHealthState: DbHealthState = { status: 'ok' };
+
+export function getDbFilePaths(): { dataDir: string; dbFile: string } {
+  return { dataDir: DATA_DIR, dbFile: DB_FILE };
+}
+
+export function getLastGoodBackupPath(): string {
+  return LAST_GOOD_DB_FILE;
+}
+
+export function getDbHealthState(): DbHealthState {
+  return { ...dbHealthState };
+}
+
+export function validateDatabaseObject(candidate: unknown): { valid: boolean; reason?: string } {
+  if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) {
+    return { valid: false, reason: 'Database root is not a valid JSON object.' };
+  }
+  const obj = candidate as Partial<StudioDatabase>;
+  const requiredArrays: (keyof StudioDatabase)[] = [
+    'users',
+    'teachers',
+    'services',
+    'bookings',
+    'paymentSchedules',
+    'paymentTransactions',
+  ];
+  for (const key of requiredArrays) {
+    if (!Array.isArray(obj[key])) {
+      return { valid: false, reason: `Required collection "${key}" is missing or not an array.` };
+    }
+  }
+  if ((obj.teachers?.length || 0) === 0) {
+    return { valid: false, reason: 'Teachers collection is unexpectedly empty.' };
+  }
+  if ((obj.services?.length || 0) === 0) {
+    return { valid: false, reason: 'Services collection is unexpectedly empty.' };
+  }
+  return { valid: true };
+}
+
+function writeFileAtomically(filePath: string, content: string): void {
+  const dir = path.dirname(filePath);
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
+  const tmpFile = `${filePath}.tmp`;
+  const fd = fs.openSync(tmpFile, 'w', 0o600);
+  try {
+    fs.writeFileSync(fd, content, 'utf8');
+    fs.fsyncSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
+  fs.renameSync(tmpFile, filePath);
+}
 
 function makeWeeklyHours(days: Omit<WeeklyHoursDay, 'periods'>[]): WeeklyHoursDay[] {
   return days.map((d) => ({
@@ -508,6 +579,21 @@ function getInitialDatabase(): StudioDatabase {
         createdAt: nowIso,
         updatedAt: nowIso,
       },
+      {
+        code: 'HELCIMFREE',
+        enabled: true,
+        description: 'Authorized studio test code — schedules any lesson for $0.00 (no card required) and activates the student portal immediately.',
+        fixedFinalPriceUsd: 0,
+        expiresAt: '2027-12-31T23:59:59.000Z',
+        maxRedemptions: 0,
+        redemptionCount: 0,
+        allowedEmails: ['alizesoprano@gmail.com', 'vocalmasteryvoicestudio@gmail.com'],
+        requireAuthorizedAccount: true,
+        singleUsePerCustomer: false,
+        redeemedByEmails: [],
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      },
     ],
     notifications: [],
     bookingPolicies: { ...DEFAULT_BOOKING_POLICIES, reminderTimings: { ...DEFAULT_BOOKING_POLICIES.reminderTimings } },
@@ -779,6 +865,12 @@ export function loadDb(): StudioDatabase {
     } else if (!parsed.promoCodes.some((p) => p.code.toUpperCase() === 'HELCIMTEST')) {
       parsed.promoCodes.push(...defaults.promoCodes);
       migrated = true;
+    } else if (!parsed.promoCodes.some((p) => p.code.toUpperCase() === 'HELCIMFREE')) {
+      const freePromo = defaults.promoCodes.find((p) => p.code.toUpperCase() === 'HELCIMFREE');
+      if (freePromo) {
+        parsed.promoCodes.push(freePromo);
+        migrated = true;
+      }
     }
     if (!Array.isArray(parsed.notifications)) {
       parsed.notifications = [];
@@ -821,7 +913,12 @@ export function loadDb(): StudioDatabase {
       };
       migrated = true;
     } else {
-      const envMatch = process.env.HELCIM_ENVIRONMENT === 'production' ? 'production' : parsed.integrationConfig.helcimEnvironment;
+      const envMatch =
+        process.env.HELCIM_ENVIRONMENT === 'production'
+          ? 'production'
+          : process.env.HELCIM_ENVIRONMENT === 'sandbox'
+            ? 'sandbox'
+            : parsed.integrationConfig.helcimEnvironment;
       if (parsed.integrationConfig.helcimConnected !== Boolean(process.env.HELCIM_API_TOKEN)) {
         parsed.integrationConfig.helcimConnected = Boolean(process.env.HELCIM_API_TOKEN);
         migrated = true;
@@ -860,28 +957,80 @@ export function loadDb(): StudioDatabase {
       migrated = true;
     }
 
+    const validation = validateDatabaseObject(parsed);
+    if (!validation.valid) {
+      throw new Error(`Database validation failed: ${validation.reason}`);
+    }
+
     dbCache = parsed;
     if (migrated) {
       saveDb(dbCache);
     }
+    // Keep a verified rolling local backup updated on boot when DB is healthy
+    try {
+      writeFileAtomically(LAST_GOOD_DB_FILE, JSON.stringify(dbCache, null, 2));
+    } catch (bakErr) {
+      console.warn('Could not refresh local last-good DB backup on startup:', bakErr instanceof Error ? bakErr.message : bakErr);
+    }
+    dbHealthState.status = 'ok';
+    dbHealthState.lastError = undefined;
     return dbCache;
-  } catch {
-    dbCache = getInitialDatabase();
-    saveDb(dbCache);
-    return dbCache;
+  } catch (err) {
+    const errMsg = err instanceof Error ? err.message : String(err);
+    console.error(`[CRITICAL] Failed to load primary database ${DB_FILE}:`, errMsg);
+
+    // 1. Preserve the corrupted/unreadable file — NEVER overwrite it with an empty DB
+    const corruptCopy = `${DB_FILE}.corrupted-${new Date().toISOString().replace(/[:.]/g, '-')}`;
+    try {
+      if (fs.existsSync(DB_FILE)) {
+        fs.copyFileSync(DB_FILE, corruptCopy);
+        dbHealthState.corruptedBackupFile = path.basename(corruptCopy);
+        console.error(`[CRITICAL] Preserved unreadable database file at: ${corruptCopy}`);
+      }
+    } catch (copyErr) {
+      console.error('[CRITICAL] Unable to copy corrupted database aside:', copyErr instanceof Error ? copyErr.message : copyErr);
+    }
+
+    // 2. Attempt recovery from verified local last-known-good backup
+    if (fs.existsSync(LAST_GOOD_DB_FILE)) {
+      try {
+        const bakRaw = fs.readFileSync(LAST_GOOD_DB_FILE, 'utf8');
+        const bakParsed = JSON.parse(bakRaw) as StudioDatabase;
+        const bakValidation = validateDatabaseObject(bakParsed);
+        if (bakValidation.valid) {
+          dbCache = bakParsed;
+          dbHealthState.status = 'recovered_from_local_backup';
+          dbHealthState.lastError = `Primary DB unreadable (${errMsg}); recovered from verified local backup.`;
+          console.error('[CRITICAL] Recovered studio database from verified local last-good backup. Inspect the preserved corrupted file immediately.');
+          return dbCache;
+        }
+      } catch (bakErr) {
+        console.error('[CRITICAL] Local last-good backup could not be parsed:', bakErr instanceof Error ? bakErr.message : bakErr);
+      }
+    }
+
+    // 3. Refuse to silently overwrite real business data with an empty demo DB
+    dbHealthState.status = 'error';
+    dbHealthState.lastError = `Primary database is corrupted/unreadable and no valid local backup was found: ${errMsg}`;
+    throw new Error(dbHealthState.lastError);
   }
 }
 
 export function saveDb(db: StudioDatabase): void {
-  dbCache = db;
+  const serialized = JSON.stringify(db, null, 2);
   try {
-    if (!fs.existsSync(DATA_DIR)) {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
+    writeFileAtomically(DB_FILE, serialized);
+    dbCache = db;
+    dbHealthState.lastSavedAt = new Date().toISOString();
+    if (dbHealthState.status === 'error') {
+      dbHealthState.status = 'ok';
     }
-    const tmpFile = `${DB_FILE}.tmp`;
-    fs.writeFileSync(tmpFile, JSON.stringify(db, null, 2), 'utf8');
-    fs.renameSync(tmpFile, DB_FILE);
+    dbHealthState.lastError = undefined;
   } catch (err) {
-    console.warn('Database disk persistence skipped (using in-memory cache):', err instanceof Error ? err.message : err);
+    const errMsg = err instanceof Error ? err.message : String(err);
+    dbHealthState.status = 'error';
+    dbHealthState.lastError = `Database disk write failed: ${errMsg}`;
+    console.error('[CRITICAL] Database save failed — refusing to silently discard change:', errMsg);
+    throw new Error('Unable to save studio data to persistent disk. Please contact studio support.');
   }
 }

@@ -45,6 +45,12 @@ import type {
 import { buildWhiteboardSvgMarkup, downloadLessonNotesPackage } from '../utils/lessonPackage.ts';
 import { ApiUnavailableError, resolveApiUrl, resolveWsUrl, safeFetchJson } from '../utils/apiClient.ts';
 import { isFirebaseSessionToken } from '../utils/firebaseAuthService.ts';
+import {
+  EXTERNAL_VIDEO_PERMISSION_HINT,
+  getVideoProviderLabel,
+  isSafeExternalHttpsUrl,
+  parseAndValidateVideoUrl,
+} from '../utils/videoLinks.ts';
 import { MusicianshipGames } from './MusicianshipGames.tsx';
 import { StudentPortalTourModal } from './StudentPortalTourModal.tsx';
 
@@ -140,6 +146,8 @@ export function StudentPortal({
   const [bookingActionBusy, setBookingActionBusy] = useState(false);
   const [bookingActionMsg, setBookingActionMsg] = useState('');
   const [bookingActionErr, setBookingActionErr] = useState('');
+  const [archiveLinkDrafts, setArchiveLinkDrafts] = useState<Record<string, string>>({});
+  const [archiveLinkBusyRoom, setArchiveLinkBusyRoom] = useState<string | null>(null);
 
   // Client Profile, Billing Address, Saved Helcim Card, Series & Payment Retry state
   const [showProfileEditor, setShowProfileEditor] = useState(false);
@@ -889,7 +897,7 @@ export function StudentPortal({
               </div>
               <div>
                 <p className="text-xs font-bold uppercase tracking-wider text-[#E8B954]">
-                  6-Month Studio Activity Reminder
+                  {portalAccess.trialExpired ? '24-Hour Trial Ended · Beta Mode' : 'Studio Activity Reminder'}
                 </p>
                 <h2 id="portal-lockout-title" className="font-display text-2xl sm:text-3xl font-extrabold text-white mt-0.5">
                   Keep Your Vocal Dreams Alive
@@ -911,9 +919,7 @@ export function StudentPortal({
 
             <p className="text-sm text-[#DCD3C2] leading-relaxed">
               {portalAccess.reason ||
-                'You have not had a lesson in the last 6 months. Portal features are paused until your next session is scheduled.'}{' '}
-              Book a Weekly Recurring slot for uninterrupted automatic access to ear training, vocal games, lesson
-              notes, and our studio forum (standalone portal subscriptions are coming soon!).
+                'Your 24-hour trial portal access has wrapped up. Book a paid lesson for full access, or subscribe to our Beta Mode portal ($12.99/month — full launch opening March 2027)!'}
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-2">
@@ -922,7 +928,14 @@ export function StudentPortal({
                 onClick={() => onBookLesson()}
                 className="bg-[#E8B954] hover:bg-[#F7D986] px-6 py-3 text-sm font-extrabold text-[#06080D] cursor-pointer"
               >
-                Book Your Next Lesson Now
+                Book a Paid Lesson
+              </button>
+              <button
+                type="button"
+                onClick={() => (onOpenToolbox ? onOpenToolbox() : onBookLesson())}
+                className="bg-[#161C28] border border-[#E8B954]/60 hover:border-[#E8B954] px-5 py-3 text-sm font-bold text-[#F5E7C8] cursor-pointer"
+              >
+                Beta Subscription ($12.99/mo · March 2027)
               </button>
               <button
                 type="button"
@@ -943,7 +956,26 @@ export function StudentPortal({
             <p className="text-xs font-bold text-[#E8B954]">
               Student Portal · Signed in as {user.displayName}
               {portalAccess?.hasRecurringActive ? ' · Recurring Weekly Access Active' : ''}
+              {portalAccess?.isTrialAccess ? ' · 24-Hour Trial Access' : ''}
             </p>
+            {portalAccess?.isTrialAccess && !isLocked && (
+              <div className="mt-2 bg-[#161C28] border border-[#E8B954]/50 px-4 py-2.5 text-xs text-[#F5E7C8] flex flex-wrap items-center justify-between gap-3">
+                <span>
+                  <strong className="text-[#E8B954]">24-Hour Trial Portal Access</strong>
+                  {portalAccess.trialExpiresAt
+                    ? ` (expires ${new Date(portalAccess.trialExpiresAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })})`
+                    : ''}
+                  . Ready to continue? Book a paid lesson or join our <strong>Beta Mode subscription ($12.99/month · full launch opening March 2027)</strong>.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onBookLesson()}
+                  className="bg-[#E8B954] text-[#06080D] px-3 py-1 font-extrabold cursor-pointer shrink-0"
+                >
+                  Book a Paid Lesson
+                </button>
+              </div>
+            )}
             <h1 className="font-display text-3xl font-extrabold text-white">
               Welcome back, {user.firstName}
             </h1>
@@ -2301,24 +2333,24 @@ export function StudentPortal({
                     </div>
                     <div className="space-y-4">
                       {toolboxSubmissions.map((sub) => {
-                        const videoSrc = sub.videoUrl.startsWith('/api/toolbox/video/')
-                          ? `${resolveApiUrl(sub.videoUrl)}?accessToken=${encodeURIComponent(token)}`
-                          : sub.videoUrl;
+                        const hasExternal = isSafeExternalHttpsUrl(sub.videoUrl);
                         return (
                           <article key={sub.id} className="bg-[#0E121A] border border-white/15 p-5 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
                             <div className="lg:col-span-4">
-                              {sub.videoUrl.startsWith('/api/toolbox/video/') ? (
-                                <video src={videoSrc} controls playsInline className="w-full max-h-48 bg-black border border-white/12" />
-                              ) : (
+                              {hasExternal ? (
                                 <a
                                   href={sub.videoUrl}
                                   target="_blank"
                                   rel="noreferrer"
-                                  className="inline-flex items-center gap-2 border border-[#E8B954] px-3.5 py-2 text-xs font-bold text-[#E8B954]"
+                                  className="inline-flex items-center gap-2 border border-[#E8B954] px-3.5 py-2 text-xs font-bold text-[#E8B954] hover:bg-[#E8B954]/10"
                                 >
                                   <Video className="w-4 h-4" />
-                                  Open Video Link
+                                  Open {getVideoProviderLabel(sub.videoProvider)} Video
                                 </a>
+                              ) : (
+                                <p className="text-xs text-[#B3A996] border border-white/12 bg-[#06080D] p-3">
+                                  Legacy direct video hosting has been retired. New submissions use YouTube, Vimeo, or Google Drive links.
+                                </p>
                               )}
                             </div>
                             <div className="lg:col-span-8 space-y-2">
@@ -2462,61 +2494,104 @@ export function StudentPortal({
                             </div>
                           )}
 
-                          {(arch.recordingUrl || arch.dataDeletedAt) && (
-                            <div className="border border-white/15 bg-[#06080D] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                              {arch.recordingUrl && !arch.dataDeletedAt ? (
-                                <>
-                                  <div>
-                                    <p className="text-xs font-bold text-[#F5E7C8]">
-                                      Lesson Video Recording — {arch.date}
-                                    </p>
-                                    <p className="text-[11px] text-[#B3A996]">
-                                      Download before{' '}
-                                      {arch.recordingExpiresAt
-                                        ? new Date(arch.recordingExpiresAt).toLocaleDateString()
-                                        : '7 days after your lesson'}
-                                      ; recordings and full transcripts are automatically deleted after 7 days.
-                                    </p>
-                                  </div>
+                          <div className="border border-white/15 bg-[#06080D] p-4 space-y-3">
+                            {arch.recordingUrl && isSafeExternalHttpsUrl(arch.recordingUrl) ? (
+                              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                <div>
+                                  <p className="text-xs font-bold text-[#F5E7C8]">
+                                    Lesson Video Link — {getVideoProviderLabel(arch.recordingProvider)}
+                                  </p>
+                                  <p className="text-[11px] text-[#B3A996]">
+                                    Hosted externally (no video files are stored on our website).
+                                  </p>
+                                </div>
+                                <a
+                                  href={arch.recordingUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="bg-[#E8B954] hover:bg-[#F7D986] px-4 py-2 text-xs font-bold text-[#06080D] inline-flex items-center gap-1.5 shrink-0"
+                                >
+                                  <Video className="w-3.5 h-3.5" />
+                                  Open {getVideoProviderLabel(arch.recordingProvider)} Video
+                                </a>
+                              </div>
+                            ) : arch.recordingUrl && arch.recordingUrl.startsWith('/api/') ? (
+                              <p className="text-xs text-[#B3A996]">
+                                Direct server-hosted video downloads have been retired. You can attach a YouTube (Unlisted), Vimeo, or Google Drive link below instead.
+                              </p>
+                            ) : arch.dataDeletedAt ? (
+                              <p className="text-xs text-[#B3A996]">
+                                Per our 7-day retention policy, the full AI written notes and transcript for this lesson were automatically cleared on{' '}
+                                {new Date(arch.dataDeletedAt).toLocaleDateString()}. Your 3-sentence highlight summary remains available above for 90 days.
+                              </p>
+                            ) : null}
+
+                            {!isFirebaseSessionToken(token) && (
+                              <div className="border-t border-white/10 pt-3 space-y-2">
+                                <label className="block text-[11px] font-bold text-[#F5E7C8]">
+                                  {arch.recordingUrl && isSafeExternalHttpsUrl(arch.recordingUrl)
+                                    ? 'Update External Lesson Video Link (YouTube, Vimeo, or Google Drive)'
+                                    : 'Attach External Lesson Video Link (YouTube, Vimeo, or Google Drive)'}
+                                </label>
+                                <div className="flex flex-col sm:flex-row gap-2">
+                                  <input
+                                    type="url"
+                                    value={archiveLinkDrafts[arch.roomId] || ''}
+                                    onChange={(e) =>
+                                      setArchiveLinkDrafts((prev) => ({ ...prev, [arch.roomId]: e.target.value }))
+                                    }
+                                    placeholder="https://youtu.be/... or https://vimeo.com/... or https://drive.google.com/file/d/..."
+                                    className="flex-1 border border-white/20 bg-[#0E121A] px-3 py-2 text-xs font-mono text-white focus:border-[#E8B954] focus:outline-none"
+                                  />
                                   <button
                                     type="button"
+                                    disabled={archiveLinkBusyRoom === arch.roomId}
                                     onClick={async () => {
+                                      setBookingActionErr('');
+                                      setBookingActionMsg('');
+                                      const draft = archiveLinkDrafts[arch.roomId] || '';
+                                      const check = parseAndValidateVideoUrl(draft);
+                                      if (!check.ok) {
+                                        setBookingActionErr(check.error);
+                                        return;
+                                      }
+                                      setArchiveLinkBusyRoom(arch.roomId);
                                       try {
-                                        const resp = await fetch(resolveApiUrl(arch.recordingUrl!), {
-                                          headers: { Authorization: `Bearer ${token}` },
-                                        });
-                                        if (!resp.ok) throw new Error('Recording unavailable or expired.');
-                                        const blob = await resp.blob();
-                                        const url = URL.createObjectURL(blob);
-                                        const a = document.createElement('a');
-                                        a.href = url;
-                                        a.download = `Vocal-Mastery-Lesson-${arch.date || 'recording'}.webm`;
-                                        document.body.appendChild(a);
-                                        a.click();
-                                        document.body.removeChild(a);
-                                        setTimeout(() => URL.revokeObjectURL(url), 1000);
+                                        const resp = await safeFetchJson<{ archive?: LessonArchive }>(
+                                          `/api/studio/room/${encodeURIComponent(arch.roomId)}/video-link`,
+                                          {
+                                            method: 'POST',
+                                            headers: {
+                                              'Content-Type': 'application/json',
+                                              Authorization: `Bearer ${token}`,
+                                            },
+                                            body: JSON.stringify({ videoUrl: check.url }),
+                                          }
+                                        );
+                                        if (resp.archive) {
+                                          setLessonArchives((prev) =>
+                                            prev.map((item) => (item.roomId === arch.roomId ? resp.archive! : item))
+                                          );
+                                        }
+                                        setArchiveLinkDrafts((prev) => ({ ...prev, [arch.roomId]: '' }));
+                                        setBookingActionMsg(`${check.providerLabel} lesson video link saved.`);
                                       } catch (err) {
                                         setBookingActionErr(
-                                          err instanceof Error ? err.message : 'Unable to download recording.'
+                                          err instanceof Error ? err.message : 'Unable to save video link.'
                                         );
+                                      } finally {
+                                        setArchiveLinkBusyRoom(null);
                                       }
                                     }}
-                                    className="bg-[#E8B954] hover:bg-[#F7D986] px-4 py-2 text-xs font-bold text-[#06080D] inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                                    className="border border-[#E8B954] bg-[#E8B954]/15 hover:bg-[#E8B954]/25 px-4 py-2 text-xs font-bold text-[#E8B954] shrink-0 cursor-pointer disabled:opacity-50"
                                   >
-                                    <Video className="w-3.5 h-3.5" />
-                                    Download {arch.date} Recording
+                                    {archiveLinkBusyRoom === arch.roomId ? 'Saving...' : 'Save Video Link'}
                                   </button>
-                                </>
-                              ) : (
-                                <p className="text-xs text-[#B3A996]">
-                                  Per our 7-day retention policy, the video recording and full AI transcript for this
-                                  lesson were automatically deleted on{' '}
-                                  {arch.dataDeletedAt ? new Date(arch.dataDeletedAt).toLocaleDateString() : 'schedule'}.
-                                  Your 3-sentence highlight summary remains available above for 90 days.
-                                </p>
-                              )}
-                            </div>
-                          )}
+                                </div>
+                                <p className="text-[10px] text-[#B3A996] leading-relaxed">{EXTERNAL_VIDEO_PERMISSION_HINT}</p>
+                              </div>
+                            )}
+                          </div>
 
                           {(arch.aiStructuredNotes || arch.aiTranscript) && (
                             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 border-t border-white/10 pt-4">

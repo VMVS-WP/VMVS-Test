@@ -6,3 +6,22 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# Private runtime data and database backups — never commit these to public GitHub
+data/
+studio-db.json
+*.last-good.json
+*.backup-status.json
+*.corrupted-*
+*.vmvsbak
+*.vmvsbak.*
+*.sqlite*
+*.db
+
+# Generated backend output and local AI Studio workspace
+dist-server/
+.aistudio/
+
+# Private key and certificate files
+*.pem
+*.key
