@@ -448,6 +448,8 @@ export interface ReminderLog {
     | '10 minutes'
     | 'Lesson ended (Student 7-day notice)'
     | 'Day 5 (Student 7-day notice)'
+    | '24h trial expired (Student Email)'
+    | 'Monthly inspirational quote (Student Email)'
     | 'Manual test';
   channel: 'smtp' | 'gmail_oauth' | 'twilio_sms' | 'in_app_queue';
   recipientType?: 'teacher' | 'student';
@@ -500,6 +502,10 @@ export interface AuthUser {
 export interface PortalAccessStatus {
   locked: boolean;
   hasRecurringActive: boolean;
+  isTrialAccess?: boolean;
+  trialExpiresAt?: string;
+  trialExpired?: boolean;
+  betaSubscriptionNote?: string;
   lastLessonDate?: string;
   reason?: string;
   quote?: {
@@ -555,6 +561,7 @@ export interface LessonArchive {
   summaryHighlight3Sentences?: string;
   summaryExpiresAt?: string;
   recordingUrl?: string;
+  recordingProvider?: 'youtube' | 'google_drive' | 'vimeo';
   recordingFilename?: string;
   recordingMimeType?: string;
   recordingStoredAt?: string;

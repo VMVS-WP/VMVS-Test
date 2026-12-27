@@ -12,13 +12,17 @@ import {
   RotateCcw,
   ShieldCheck,
   Sparkles,
-  Upload,
   Video,
-  VideoOff,
 } from 'lucide-react';
 import type { AuthUser, ToolboxVideoSubmission } from '../types.ts';
-import { ApiUnavailableError, resolveApiUrl, resolveWsUrl, safeFetchJson } from '../utils/apiClient.ts';
+import { ApiUnavailableError, resolveWsUrl, safeFetchJson } from '../utils/apiClient.ts';
 import { isFirebaseSessionToken } from '../utils/firebaseAuthService.ts';
+import {
+  EXTERNAL_VIDEO_PERMISSION_HINT,
+  getVideoProviderLabel,
+  isSafeExternalHttpsUrl,
+  parseAndValidateVideoUrl,
+} from '../utils/videoLinks.ts';
 import { AlwaysAStudentModal } from './AlwaysAStudentModal.tsx';
 import {
   detectVocalPitch,
@@ -175,21 +179,9 @@ export function VocalToolbox({
     finalized: boolean;
   } | null>(null);
 
-  // Performance Video Clip & $15 Helcim Submission state
-  const [captureMode, setCaptureMode] = useState<'record' | 'upload' | 'link'>('record');
-  const [recording, setRecording] = useState(false);
-  const [recSeconds, setRecSeconds] = useState(0);
-  const [videoDataBase64, setVideoDataBase64] = useState<string>('');
-  const [videoMimeType, setVideoMimeType] = useState<string>('video/webm');
-  const [previewObjectUrl, setPreviewObjectUrl] = useState<string>('');
-  const [fileNameLabel, setFileNameLabel] = useState<string>('');
+  // Performance Video Link & $15 Helcim Submission state (external links only — no direct uploads)
   const [externalVideoUrl, setExternalVideoUrl] = useState<string>('');
   const [captureError, setCaptureError] = useState<string>('');
-
-  const previewVideoRef = useRef<HTMLVideoElement | null>(null);
-  const mediaStreamRef = useRef<MediaStream | null>(null);
-  const recorderRef = useRef<MediaRecorder | null>(null);
-  const recTimerRef = useRef<number | null>(null);
 
   const [studentName, setStudentName] = useState(user?.displayName || '');
   const [studentEmail, setStudentEmail] = useState(user?.email || '');
@@ -273,21 +265,8 @@ export function VocalToolbox({
   useEffect(() => {
     return () => {
       micCleanupRef.current?.();
-      stopCameraStream();
-      if (recTimerRef.current) window.clearInterval(recTimerRef.current);
-      if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
     };
   }, []);
-
-  const stopCameraStream = () => {
-    if (mediaStreamRef.current) {
-      mediaStreamRef.current.getTracks().forEach((t) => t.stop());
-      mediaStreamRef.current = null;
-    }
-    if (previewVideoRef.current) {
-      previewVideoRef.current.srcObject = null;
-    }
-  };
 
   const handlePlayExercise = () => {
     const stepSec = 60 / bpm;
@@ -521,98 +500,6 @@ export function VocalToolbox({
     setSubmissionExercise(ex.title);
   };
 
-  const handleStartCameraRecord = async () => {
-    setCaptureError('');
-    if (recording) return;
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' },
-        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
-      });
-      mediaStreamRef.current = stream;
-      if (previewVideoRef.current) {
-        previewVideoRef.current.srcObject = stream;
-        void previewVideoRef.current.play();
-      }
-
-      const preferredMime = MediaRecorder.isTypeSupported('video/webm;codecs=vp8,opus')
-        ? 'video/webm;codecs=vp8,opus'
-        : MediaRecorder.isTypeSupported('video/mp4')
-        ? 'video/mp4'
-        : 'video/webm';
-
-      const recorder = new MediaRecorder(stream, { mimeType: preferredMime });
-      const chunks: Blob[] = [];
-      recorder.ondataavailable = (ev) => {
-        if (ev.data.size > 0) chunks.push(ev.data);
-      };
-      recorder.onstop = () => {
-        stopCameraStream();
-        const blob = new Blob(chunks, { type: preferredMime.split(';')[0] });
-        if (blob.size > 24 * 1024 * 1024) {
-          setCaptureError('Recorded clip is over 24MB. Please record a shorter phrase (up to 90 seconds).');
-          return;
-        }
-        if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
-        const objUrl = URL.createObjectURL(blob);
-        setPreviewObjectUrl(objUrl);
-        setVideoMimeType(blob.type || 'video/webm');
-        setFileNameLabel(`studio-clip.${blob.type.includes('mp4') ? 'mp4' : 'webm'} (${(blob.size / (1024 * 1024)).toFixed(1)} MB)`);
-
-        const reader = new FileReader();
-        reader.onloadend = () => {
-          if (typeof reader.result === 'string') {
-            setVideoDataBase64(reader.result);
-          }
-        };
-        reader.readAsDataURL(blob);
-      };
-
-      recorderRef.current = recorder;
-      recorder.start(500);
-      setRecording(true);
-      setRecSeconds(0);
-      if (recTimerRef.current) window.clearInterval(recTimerRef.current);
-      recTimerRef.current = window.setInterval(() => {
-        setRecSeconds((s) => s + 1);
-      }, 1000);
-    } catch {
-      setCaptureError('Camera and microphone access was blocked. You can also upload a video file or paste an HTTPS link.');
-    }
-  };
-
-  const handleStopCameraRecord = () => {
-    if (recTimerRef.current) {
-      window.clearInterval(recTimerRef.current);
-      recTimerRef.current = null;
-    }
-    if (recorderRef.current && recorderRef.current.state !== 'inactive') {
-      recorderRef.current.stop();
-    }
-    setRecording(false);
-  };
-
-  const handleFileSelected = (file: File | undefined) => {
-    setCaptureError('');
-    if (!file) return;
-    if (file.size > 24 * 1024 * 1024) {
-      setCaptureError('Please choose a video clip 24MB or smaller (or paste an unlisted HTTPS video link).');
-      return;
-    }
-    if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
-    setPreviewObjectUrl(URL.createObjectURL(file));
-    setVideoMimeType(file.type || 'video/mp4');
-    setFileNameLabel(`${file.name} (${(file.size / (1024 * 1024)).toFixed(1)} MB)`);
-
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      if (typeof reader.result === 'string') {
-        setVideoDataBase64(reader.result);
-      }
-    };
-    reader.readAsDataURL(file);
-  };
-
   const confirmToolboxPayment = async (tokenToConfirm: string, helcimResponse?: unknown) => {
     const data = await safeFetchJson<{ submission: ToolboxVideoSubmission }>('/api/toolbox/helcim/confirm', {
       method: 'POST',
@@ -627,9 +514,8 @@ export function VocalToolbox({
     setCheckoutMode(null);
     setRepertoireOrFocus('');
     setStudentNotes('');
-    setVideoDataBase64('');
     setExternalVideoUrl('');
-    setFileNameLabel('');
+    setCaptureError('');
     setShowAlwaysModal(true);
   };
 
@@ -660,14 +546,13 @@ export function VocalToolbox({
     setSubmitError('');
     setLatestSubmitted(null);
 
-    if (captureMode !== 'link' && !videoDataBase64) {
-      setSubmitError('Please record or upload a performance video clip first, or switch to HTTPS video link.');
+    const check = parseAndValidateVideoUrl(externalVideoUrl);
+    if (!check.ok) {
+      setCaptureError(check.error);
+      setSubmitError(check.error);
       return;
     }
-    if (captureMode === 'link' && !externalVideoUrl.trim().startsWith('https://')) {
-      setSubmitError('Please enter a valid HTTPS video URL (such as an unlisted YouTube, Vimeo, or Google Drive link).');
-      return;
-    }
+    setCaptureError('');
 
     setProcessing(true);
     try {
@@ -686,10 +571,7 @@ export function VocalToolbox({
           exerciseTitle: submissionExercise,
           repertoireOrFocus,
           studentNotes,
-          videoDataBase64: captureMode !== 'link' ? videoDataBase64 : undefined,
-          videoMimeType: captureMode !== 'link' ? videoMimeType : undefined,
-          externalVideoUrl: captureMode === 'link' ? externalVideoUrl.trim() : undefined,
-          durationSeconds: captureMode === 'record' && recSeconds > 0 ? recSeconds : undefined,
+          externalVideoUrl: check.url,
         }),
       });
 
@@ -745,12 +627,12 @@ export function VocalToolbox({
 
             <div className="lg:col-span-4 border border-[#F5E7C8]/30 bg-[#06080D] p-5 space-y-2.5">
               <p className="text-xs font-bold uppercase tracking-wider text-[#E8B954]">
-                Login Only · $12.99/mo · Not Available Until March 2027
+                Beta Mode · $12.99/mo · Full Launch March 2027
               </p>
               <p className="text-xs text-[#DCD3C2] leading-relaxed">
-                Self-Paced Singing Exercises are accessible by login with a <strong>$12.99/month subscription</strong>{' '}
-                and will not be available until <strong>March 2027</strong>. In the meantime, please book a live lesson
-                with Alize or Alan—or submit a video in our new $50 Asynchronous Vocal Studies Course!
+                Self-Paced Singing Exercises are currently in <strong>Beta Mode</strong> at{' '}
+                <strong>$12.99/month</strong>, with the <strong>full launch opening March 2027</strong>. In the meantime,
+                please book a live lesson with Alize or Alan—or submit a video in our $50 Asynchronous Vocal Studies Course!
               </p>
               <div className="pt-1 flex flex-wrap gap-2">
                 <button
@@ -802,14 +684,14 @@ export function VocalToolbox({
           {!user || (!user.toolboxSubscribed && user.role === 'student') ? (
             <div className="border border-[#E8B954]/40 bg-[#0E121A] p-8 sm:p-10 text-center space-y-5">
               <p className="font-mono text-xs font-bold uppercase tracking-widest text-[#E8B954]">
-                Members Only · $12.99/Month Subscription
+                Beta Mode · $12.99/Month Subscription
               </p>
               <h3 className="font-display text-2xl sm:text-3xl font-extrabold text-white max-w-xl mx-auto">
-                Not Available Until March 2027 — Book a Lesson Instead!
+                Full Launch Opening March 2027 — Beta Rate $12.99/mo!
               </h3>
               <p className="text-sm text-[#DCD3C2] max-w-2xl mx-auto leading-relaxed">
-                Our Self-Paced Singing Exercises are accessible by <strong>login only</strong> with a{' '}
-                <strong>$12.99/month subscription</strong> and launch in <strong>March 2027</strong>. Ready to work on
+                Our Self-Paced Singing Exercises are accessible in <strong>Beta Mode</strong> with a{' '}
+                <strong>$12.99/month subscription</strong>, ahead of our <strong>full launch opening March 2027</strong>. Ready to work on
                 your voice right now? Book a live 1-on-1 voice lesson with Alize or Alan, or enroll in our{' '}
                 <strong>$50 Asynchronous Vocal Studies Course</strong> (record up to 10 minutes and receive thorough
                 part-by-part feedback from Alize within 48 hours).
@@ -1138,138 +1020,64 @@ export function VocalToolbox({
                 Submit a Performance Video for 24-Hour Critique
               </h2>
               <p className="text-sm text-[#DCD3C2] mt-1 max-w-2xl">
-                Record or upload a clip of your self-paced exercise, audition cut, or song. Alize personally reviews
-                every clip and delivers thorough written technique and acting feedback within 24 hours.
+                Upload your clip to YouTube (Unlisted works great), Vimeo, or Google Drive and paste the shareable link
+                below. Alize personally reviews every clip and delivers thorough written technique and acting feedback
+                within 24 hours.
               </p>
             </div>
             <div className="border border-[#E8B954]/50 bg-[#06080D] px-4 py-3 shrink-0">
               <p className="font-mono text-2xl font-extrabold text-[#E8B954] tabular-nums">$15.00 USD</p>
-              <p className="text-[11px] text-[#F5E7C8]">Per Video Clip · Paid via Helcim · 24h Turnaround</p>
+              <p className="text-[11px] text-[#F5E7C8]">Per Video Link · Paid via Helcim · 24h Turnaround</p>
             </div>
           </div>
 
           <form onSubmit={handleInitializeCritiquePayment} className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-            {/* Left: Video Recorder / File Upload / HTTPS Link */}
+            {/* Left: External Video Link Only (YouTube / Vimeo / Google Drive) */}
             <div className="lg:col-span-6 space-y-4">
-              <div className="grid grid-cols-3 gap-2 text-xs">
-                <button
-                  type="button"
-                  onClick={() => setCaptureMode('record')}
-                  className={`py-2.5 px-2 font-bold border inline-flex items-center justify-center gap-1.5 cursor-pointer ${
-                    captureMode === 'record'
-                      ? 'border-[#E8B954] bg-[#E8B954] text-[#06080D]'
-                      : 'border-white/20 bg-[#06080D] text-white'
-                  }`}
-                >
-                  <Video className="w-3.5 h-3.5" />
-                  Record Clip
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCaptureMode('upload')}
-                  className={`py-2.5 px-2 font-bold border inline-flex items-center justify-center gap-1.5 cursor-pointer ${
-                    captureMode === 'upload'
-                      ? 'border-[#E8B954] bg-[#E8B954] text-[#06080D]'
-                      : 'border-white/20 bg-[#06080D] text-white'
-                  }`}
-                >
-                  <Upload className="w-3.5 h-3.5" />
-                  Upload File
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCaptureMode('link')}
-                  className={`py-2.5 px-2 font-bold border inline-flex items-center justify-center gap-1.5 cursor-pointer ${
-                    captureMode === 'link'
-                      ? 'border-[#E8B954] bg-[#E8B954] text-[#06080D]'
-                      : 'border-white/20 bg-[#06080D] text-white'
-                  }`}
-                >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  Video Link
-                </button>
+              <div className="border border-[#E8B954]/40 bg-[#06080D] p-5 space-y-3">
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#E8B954]">
+                  <Sparkles className="w-4 h-4" />
+                  Shareable External Video Link Required
+                </div>
+                <label className="block text-xs font-bold text-[#F5E7C8]">
+                  Video Link (YouTube, Vimeo, or Google Drive) *
+                </label>
+                <input
+                  required
+                  type="url"
+                  value={externalVideoUrl}
+                  onChange={(e) => {
+                    setExternalVideoUrl(e.target.value);
+                    if (captureError) setCaptureError('');
+                  }}
+                  placeholder="https://youtu.be/... or https://vimeo.com/... or https://drive.google.com/file/d/..."
+                  className="w-full border border-white/20 bg-[#0E121A] px-3 py-2.5 text-sm font-mono text-white focus:border-[#E8B954] focus:outline-none"
+                />
+                <p className="text-xs text-[#DCD3C2] leading-relaxed">{EXTERNAL_VIDEO_PERMISSION_HINT}</p>
+                <div className="border-t border-white/10 pt-3 grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px] text-[#B3A996]">
+                  <div className="border border-white/10 bg-[#0E121A] p-2.5">
+                    <p className="font-bold text-[#F5E7C8]">YouTube</p>
+                    <p>Set visibility to <strong className="text-white">Unlisted</strong> or Public.</p>
+                  </div>
+                  <div className="border border-white/10 bg-[#0E121A] p-2.5">
+                    <p className="font-bold text-[#F5E7C8]">Vimeo</p>
+                    <p>Set privacy to <strong className="text-white">Anyone with the link</strong>.</p>
+                  </div>
+                  <div className="border border-white/10 bg-[#0E121A] p-2.5">
+                    <p className="font-bold text-[#F5E7C8]">Google Drive</p>
+                    <p>Select <strong className="text-white">Anyone with the link can view</strong>.</p>
+                  </div>
+                </div>
+                <p className="text-[11px] text-[#B3A996]">
+                  Direct video file uploads are disabled — only your shareable link is saved in our studio records.
+                </p>
               </div>
 
-              {captureMode === 'record' && (
-                <div className="border border-white/15 bg-[#06080D] p-4 space-y-3">
-                  <div className="aspect-video bg-black border border-white/10 overflow-hidden relative flex items-center justify-center">
-                    {recording ? (
-                      <video ref={previewVideoRef} muted playsInline className="w-full h-full object-cover" />
-                    ) : previewObjectUrl ? (
-                      <video src={previewObjectUrl} controls playsInline className="w-full h-full object-contain" />
-                    ) : (
-                      <div className="text-center p-6 space-y-2">
-                        <Video className="w-8 h-8 text-[#E8B954] mx-auto" />
-                        <p className="text-xs text-[#B3A996]">
-                          Click Start Camera Recording below to sing your exercise or song excerpt (up to 24MB).
-                        </p>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    {!recording ? (
-                      <button
-                        type="button"
-                        onClick={() => void handleStartCameraRecord()}
-                        className="bg-[#E8B954] hover:bg-[#F7D986] px-4 py-2 text-xs font-extrabold text-[#06080D] inline-flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <Video className="w-4 h-4" />
-                        {previewObjectUrl ? 'Re-Record Performance Clip' : 'Start Camera Recording'}
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={handleStopCameraRecord}
-                        className="bg-[#FCA5A5] hover:bg-[#F87171] px-4 py-2 text-xs font-extrabold text-[#06080D] inline-flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <VideoOff className="w-4 h-4" />
-                        Stop Recording ({recSeconds}s)
-                      </button>
-                    )}
-
-                    {fileNameLabel && <span className="text-[11px] font-mono text-[#F5E7C8]">{fileNameLabel}</span>}
-                  </div>
-                </div>
+              {captureError && (
+                <p className="text-xs text-[#FCA5A5] border border-[#FCA5A5]/40 bg-[#7F1D1D]/25 p-3">
+                  {captureError}
+                </p>
               )}
-
-              {captureMode === 'upload' && (
-                <div className="border border-white/15 bg-[#06080D] p-5 space-y-3">
-                  <label className="block text-xs font-bold text-[#F5E7C8]">
-                    Choose a Performance Video (.mp4, .mov, or .webm · max 24MB)
-                  </label>
-                  <input
-                    type="file"
-                    accept="video/mp4,video/webm,video/quicktime"
-                    onChange={(e) => handleFileSelected(e.target.files?.[0])}
-                    className="block w-full text-xs text-[#DCD3C2] file:mr-3 file:border-0 file:bg-[#E8B954] file:px-3.5 file:py-2 file:text-xs file:font-extrabold file:text-[#06080D] cursor-pointer"
-                  />
-                  {previewObjectUrl && (
-                    <video src={previewObjectUrl} controls playsInline className="w-full max-h-56 bg-black border border-white/10" />
-                  )}
-                  {fileNameLabel && <p className="text-[11px] font-mono text-[#86EFAC]">Ready: {fileNameLabel}</p>}
-                </div>
-              )}
-
-              {captureMode === 'link' && (
-                <div className="border border-white/15 bg-[#06080D] p-5 space-y-2">
-                  <label className="block text-xs font-bold text-[#F5E7C8]">
-                    Unlisted HTTPS Video Link (YouTube, Vimeo, or Google Drive)
-                  </label>
-                  <input
-                    type="url"
-                    value={externalVideoUrl}
-                    onChange={(e) => setExternalVideoUrl(e.target.value)}
-                    placeholder="https://youtu.be/..."
-                    className="w-full border border-white/20 bg-[#0E121A] px-3 py-2.5 text-sm text-white focus:border-[#E8B954] focus:outline-none"
-                  />
-                  <p className="text-[11px] text-[#B3A996]">
-                    Ensure unlisted link permissions allow Alize to view your performance clip immediately.
-                  </p>
-                </div>
-              )}
-
-              {captureError && <p className="text-xs text-[#FCA5A5]">{captureError}</p>}
             </div>
 
             {/* Right: Singer Info + Critique Context + Helcim $15 Payment */}
@@ -1450,17 +1258,11 @@ export function VocalToolbox({
             ) : (
               <div className="divide-y divide-white/12 border-y border-white/12">
                 {submissions.map((sub) => {
-                  const videoSrc =
-                    sub.videoUrl.startsWith('/api/toolbox/video/') && authToken
-                      ? `${resolveApiUrl(sub.videoUrl)}?accessToken=${encodeURIComponent(authToken)}`
-                      : sub.videoUrl;
-
+                  const hasExternalUrl = isSafeExternalHttpsUrl(sub.videoUrl);
                   return (
                     <article key={sub.id} className="py-5 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                       <div className="lg:col-span-5">
-                        {sub.videoUrl.startsWith('/api/toolbox/video/') && authToken ? (
-                          <video src={videoSrc} controls playsInline className="w-full max-h-56 bg-black border border-white/15" />
-                        ) : sub.videoUrl.startsWith('https://') ? (
+                        {hasExternalUrl ? (
                           <a
                             href={sub.videoUrl}
                             target="_blank"
@@ -1468,11 +1270,12 @@ export function VocalToolbox({
                             className="inline-flex items-center gap-2 border border-[#E8B954] px-4 py-2.5 text-xs font-bold text-[#E8B954] hover:bg-[#E8B954]/10"
                           >
                             <Video className="w-4 h-4" />
-                            Open Submitted HTTPS Video Clip
+                            Open {getVideoProviderLabel(sub.videoProvider)} Video Link
                           </a>
                         ) : (
                           <p className="text-xs text-[#B3A996] border border-white/12 bg-[#06080D] p-4">
-                            Video securely stored on studio server. Sign in to stream playback.
+                            This older submission used direct video hosting, which has been retired. New submissions use
+                            YouTube, Vimeo, or Google Drive links.
                           </p>
                         )}
                       </div>

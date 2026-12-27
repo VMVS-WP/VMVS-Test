@@ -58,11 +58,21 @@ import {
   syncBookingMutationToGoogle,
 } from './server/googleCalendar.ts';
 import {
+  createValidatedSnapshotJson,
+  encryptBackupPayload,
+  getSanitizedBackupStatus,
+  isBackupEncryptionConfigured,
+  maybeRunScheduledDailyBackup,
+  runEncryptedDatabaseBackup,
+} from './server/backups.ts';
+import {
   formatShortName,
+  getDbHealthState,
   getLevelForStars,
   hashPassword,
   loadDb,
   saveDb,
+  validateDatabaseObject,
   verifyPassword,
 } from './server/store.ts';
 import {
@@ -72,14 +82,13 @@ import {
   normalizeTimeZone,
   zonedWallClockToUtcMs,
 } from './server/timezone.ts';
+import { parseAndValidateVideoUrl } from './src/utils/videoLinks.ts';
 
 dotenv.config();
 
 const PORT = Number(process.env.PORT) || 3000;
 const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
 const TOOLBOX_CLIP_PRICE_USD = 15;
-const TOOLBOX_VIDEO_DIR = path.resolve(process.cwd(), 'data', 'toolbox-videos');
-const LESSON_RECORDINGS_DIR = path.resolve(process.cwd(), 'data', 'recordings');
 const STUDIO_SMS_DISPLAY_NUMBER = process.env.STUDIO_PRACTICE_SMS_NUMBER || '(484) 474-0883';
 
 // Shared server-side Gemini clients (audio transcription requires v1beta on @google/genai >= 3.0.0)
@@ -100,13 +109,7 @@ function getTeacherAccountEmail(db: ReturnType<typeof loadDb>, teacher: TeacherP
   return teacherUser?.email || teacher.calendarEmail || teacher.googleConnectedEmail || '';
 }
 
-function safeResolveRecordingPath(filename: string): string | null {
-  const cleanName = path.basename(String(filename || '').trim());
-  if (!cleanName || cleanName !== filename) return null;
-  const resolved = path.resolve(LESSON_RECORDINGS_DIR, cleanName);
-  if (!resolved.startsWith(LESSON_RECORDINGS_DIR + path.sep)) return null;
-  return resolved;
-}
+// Direct video file storage has been discontinued in favor of external YouTube, Vimeo, and Google Drive links.
 
 function loadFirebaseWebApiKey(): string {
   if (process.env.FIREBASE_WEB_API_KEY) return process.env.FIREBASE_WEB_API_KEY;
@@ -170,6 +173,7 @@ const googleOAuthPendingStates = new Map<string, { teacherId: string; redirectUr
 
 interface PendingToolboxCheckout {
   checkoutToken: string;
+  secretToken?: string;
   draft: {
     studentId?: string;
     studentName: string;
@@ -177,15 +181,14 @@ interface PendingToolboxCheckout {
     exerciseTitle: string;
     repertoireOrFocus: string;
     studentNotes: string;
-    videoDataBase64?: string;
-    videoMimeType?: string;
-    externalVideoUrl?: string;
-    durationSeconds?: number;
+    externalVideoUrl: string;
+    videoProvider: 'youtube' | 'google_drive' | 'vimeo';
   };
   createdAt: number;
 }
 
 const pendingToolboxCheckouts = new Map<string, PendingToolboxCheckout>();
+const toolboxConfirmInFlight = new Set<string>();
 
 const FAMOUS_SINGER_QUOTES: { text: string; author: string }[] = [
   {
@@ -263,33 +266,9 @@ function getPaymentEnvironmentInfo(): {
 function parseAndValidateAsyncVideoUrl(
   rawUrl: unknown
 ): { ok: true; url: string; provider: 'youtube' | 'google_drive' | 'vimeo' } | { ok: false; error: string } {
-  if (typeof rawUrl !== 'string' || !rawUrl.trim()) {
-    return { ok: false, error: 'Please paste your YouTube, Google Drive, or Vimeo video link.' };
-  }
-  const trimmed = rawUrl.trim();
-  let parsed: URL;
-  try {
-    parsed = new URL(trimmed);
-  } catch {
-    return { ok: false, error: 'Video link must be a valid URL starting with https://.' };
-  }
-  if (parsed.protocol !== 'https:') {
-    return { ok: false, error: 'Video link must use secure https://.' };
-  }
-  const host = parsed.hostname.toLowerCase();
-  if (host === 'youtube.com' || host === 'www.youtube.com' || host === 'm.youtube.com' || host === 'youtu.be') {
-    return { ok: true, url: parsed.toString(), provider: 'youtube' };
-  }
-  if (host === 'drive.google.com' || host === 'docs.google.com') {
-    return { ok: true, url: parsed.toString(), provider: 'google_drive' };
-  }
-  if (host === 'vimeo.com' || host === 'player.vimeo.com') {
-    return { ok: true, url: parsed.toString(), provider: 'vimeo' };
-  }
-  return {
-    ok: false,
-    error: 'Only YouTube, Google Drive (accessible without a password), or Vimeo HTTPS links are accepted.',
-  };
+  const res = parseAndValidateVideoUrl(rawUrl);
+  if (!res.ok) return res;
+  return { ok: true, url: res.url, provider: res.provider };
 }
 
 function validateAndComputePromo(
@@ -428,6 +407,14 @@ function validateAndComputePromo(
   };
 }
 
+function isTrialBookingRecord(b: BookingRecord): boolean {
+  return (
+    b.serviceId === 'consult' ||
+    /consult|trial/i.test(b.serviceName) ||
+    (b.paymentStatus === 'complimentary' && b.promoCode?.toUpperCase() !== 'HELCIMFREE')
+  );
+}
+
 function computeStudentPortalAccess(user: AuthUser): PortalAccessStatus {
   if (isFacultyUser(user)) {
     return { locked: false, hasRecurringActive: true };
@@ -443,24 +430,42 @@ function computeStudentPortalAccess(user: AuthUser): PortalAccessStatus {
     (b) => b.bookingType === 'recurring_weekly' || b.bookingType === 'pack_5'
   );
   const hasPrepaidCredits = Boolean(storedUser?.prepaidCredits?.some((c) => c.remainingCount > 0));
+  const hasToolboxSub = Boolean(storedUser?.toolboxSubscribed);
+  const hasHelcimFree =
+    Boolean(storedUser?.helcimFreeActivatedAt) ||
+    myBookings.some((b) => b.promoCode?.toUpperCase() === 'HELCIMFREE');
 
   const nowMs = Date.now();
+  const twentyFourHoursMs = 24 * 60 * 60 * 1000;
   const sixMonthsMs = 183 * 24 * 60 * 60 * 1000;
-  let latestLessonMs = storedUser?.lastLessonDate ? new Date(storedUser.lastLessonDate).getTime() : 0;
+
+  // Paid (non-trial) lessons
+  const paidBookings = myBookings.filter((b) => !isTrialBookingRecord(b));
+  let latestPaidLessonMs = 0;
   let latestLessonDateStr = storedUser?.lastLessonDate;
 
-  for (const bk of myBookings) {
+  for (const bk of paidBookings) {
     const ms = getLessonTimestampMs(bk.date, bk.startTime);
-    if (!Number.isNaN(ms) && ms > latestLessonMs) {
-      latestLessonMs = ms;
+    if (!Number.isNaN(ms) && ms > latestPaidLessonMs) {
+      latestPaidLessonMs = ms;
       latestLessonDateStr = bk.date;
     }
   }
 
-  const hasRecentOrUpcomingLesson =
-    (latestLessonMs > 0 && nowMs - latestLessonMs <= sixMonthsMs) || hasPrepaidCredits;
+  // Fallback for legacy users who had lastLessonDate set without a trial booking
+  const trialBookings = myBookings.filter((b) => isTrialBookingRecord(b));
+  if (paidBookings.length === 0 && trialBookings.length === 0 && storedUser?.lastLessonDate) {
+    const legacyMs = new Date(storedUser.lastLessonDate).getTime();
+    if (!Number.isNaN(legacyMs)) latestPaidLessonMs = legacyMs;
+  }
 
-  if (hasRecurringActive || hasRecentOrUpcomingLesson) {
+  const hasRecentOrUpcomingPaidLesson =
+    (latestPaidLessonMs > 0 && nowMs - latestPaidLessonMs <= sixMonthsMs) ||
+    hasPrepaidCredits ||
+    hasToolboxSub ||
+    hasHelcimFree;
+
+  if (hasRecurringActive || hasRecentOrUpcomingPaidLesson) {
     return {
       locked: false,
       hasRecurringActive,
@@ -468,13 +473,44 @@ function computeStudentPortalAccess(user: AuthUser): PortalAccessStatus {
     };
   }
 
+  // Check 24-hour trial portal window after booking a trial / consultation
+  if (trialBookings.length > 0 || storedUser?.trialPortalActivatedAt) {
+    const trialStartMs = storedUser?.trialPortalActivatedAt
+      ? new Date(storedUser.trialPortalActivatedAt).getTime()
+      : Math.max(...trialBookings.map((b) => new Date(b.createdAt).getTime()));
+    const expiresMs = trialStartMs + twentyFourHoursMs;
+    if (!Number.isNaN(trialStartMs) && nowMs <= expiresMs) {
+      return {
+        locked: false,
+        hasRecurringActive: false,
+        isTrialAccess: true,
+        trialExpiresAt: new Date(expiresMs).toISOString(),
+        betaSubscriptionNote: 'Beta Mode · $12.99/month (Full Launch March 2027)',
+        lastLessonDate: latestLessonDateStr,
+      };
+    }
+    const quoteIdx = Math.abs(user.id.charCodeAt(user.id.length - 1) || 0) % FAMOUS_SINGER_QUOTES.length;
+    return {
+      locked: true,
+      hasRecurringActive: false,
+      trialExpired: true,
+      trialExpiresAt: Number.isNaN(expiresMs) ? undefined : new Date(expiresMs).toISOString(),
+      betaSubscriptionNote: 'Beta Mode · $12.99/month (Full Launch March 2027)',
+      lastLessonDate: latestLessonDateStr,
+      reason:
+        'Your 24-hour trial access to the Student Portal has ended! Book a paid lesson for full uninterrupted access, or join our Beta Mode subscription at $12.99/month (full launch opening March 2027).',
+      quote: FAMOUS_SINGER_QUOTES[quoteIdx],
+    };
+  }
+
   const quoteIdx = Math.abs(user.id.charCodeAt(user.id.length - 1) || 0) % FAMOUS_SINGER_QUOTES.length;
   return {
     locked: true,
     hasRecurringActive: false,
+    betaSubscriptionNote: 'Beta Mode · $12.99/month (Full Launch March 2027)',
     lastLessonDate: latestLessonDateStr,
     reason:
-      'Your student portal is paused because you have not had a lesson in the last 6 months (or no recurring weekly slot is active yet). Standalone subscriptions are coming soon—book a lesson to reactivate full portal access immediately!',
+      'Your student portal is paused until you have a lesson booked. Book a paid lesson or weekly recurring slot for full access, or explore our Beta Mode subscription at $12.99/month (full launch opening March 2027)!',
     quote: FAMOUS_SINGER_QUOTES[quoteIdx],
   };
 }
@@ -1224,21 +1260,13 @@ async function runLessonRetentionCleanup() {
       await dispatchStudentRetentionEmail(arch, 'day5');
     }
 
-    // Day 7 auto-deletion of recording file + full transcript + full structured notes
+    // Day 7 auto-deletion of full transcript + full structured notes (external video links are preserved; no video files are deleted from disk)
     if (ageMs >= SEVEN_DAYS_MS && !arch.dataDeletedAt) {
-      if (arch.recordingFilename) {
-        const filePath = safeResolveRecordingPath(arch.recordingFilename);
-        if (filePath && fs.existsSync(filePath)) {
-          try {
-            fs.unlinkSync(filePath);
-          } catch (err) {
-            console.error('Failed to unlink expired recording:', err);
-          }
-        }
+      if (arch.recordingUrl && arch.recordingUrl.startsWith('/api/')) {
+        arch.recordingUrl = undefined;
+        arch.recordingFilename = undefined;
+        arch.recordingMimeType = undefined;
       }
-      arch.recordingFilename = undefined;
-      arch.recordingUrl = undefined;
-      arch.recordingMimeType = undefined;
       arch.aiTranscript = '';
       arch.aiStructuredNotes = '';
       arch.dataDeletedAt = new Date().toISOString();
@@ -1251,6 +1279,165 @@ async function runLessonRetentionCleanup() {
       arch.summaryHighlight3Sentences = undefined;
       arch.updatedAt = new Date().toISOString();
       modified = true;
+    }
+  }
+
+  if (modified) saveDb(db);
+}
+
+let lastEngagementSweepMs = 0;
+
+async function checkTrialAndMonthlyQuotes() {
+  const nowMs = Date.now();
+  // Run once every 15 minutes inside the background loop
+  if (nowMs - lastEngagementSweepMs < 15 * 60 * 1000) return;
+  lastEngagementSweepMs = nowMs;
+
+  const db = loadDb();
+  const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
+  const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
+  const studioUrl = process.env.APP_URL || 'https://vocalmasteryvoicestudio.help';
+  let modified = false;
+
+  for (const stu of db.users) {
+    if (stu.role !== 'student' || !stu.email) continue;
+
+    const myBookings = db.bookings.filter(
+      (b) =>
+        b.status !== 'cancelled' &&
+        (b.studentId === stu.id || b.studentEmail.toLowerCase() === stu.email.toLowerCase())
+    );
+    if (myBookings.length === 0) continue;
+
+    // Never bother students with active recurring weekly lessons
+    const hasRecurringWeekly = myBookings.some((b) => b.bookingType === 'recurring_weekly');
+    const hasPaidActive = myBookings.some(
+      (b) =>
+        !isTrialBookingRecord(b) &&
+        getLessonTimestampMs(b.date, b.startTime) >= nowMs - THIRTY_DAYS_MS
+    );
+    const hasHelcimFree =
+      Boolean(stu.helcimFreeActivatedAt) ||
+      myBookings.some((b) => b.promoCode?.toUpperCase() === 'HELCIMFREE');
+
+    const trialBookings = myBookings.filter((b) => isTrialBookingRecord(b));
+
+    // 1) 24-hour trial expiration email encouraging a paid lesson or Beta Mode $12.99/mo subscription (March 2027 full launch)
+    if (
+      !stu.trialExpiredEmailSentAt &&
+      !hasRecurringWeekly &&
+      !hasPaidActive &&
+      !stu.toolboxSubscribed &&
+      !hasHelcimFree &&
+      (trialBookings.length > 0 || stu.trialPortalActivatedAt)
+    ) {
+      const trialStartMs = stu.trialPortalActivatedAt
+        ? new Date(stu.trialPortalActivatedAt).getTime()
+        : Math.max(...trialBookings.map((b) => new Date(b.createdAt).getTime()));
+      if (!Number.isNaN(trialStartMs) && nowMs - trialStartMs >= TWENTY_FOUR_HOURS_MS) {
+        const subject = 'Your 24-Hour Trial Access Ended — Continue Your Vocal Journey!';
+        const html = `
+          <div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#111;line-height:1.6;">
+            <h2 style="color:#b8860b;">Hi ${stu.firstName}, keep your momentum going!</h2>
+            <p>Your <strong>24-hour trial access</strong> to the Vocal Mastery Voice Studio Student Portal has ended.</p>
+            <p>To keep full access to Ear Training, Sight-Singing, &ldquo;Simon Sings&rdquo;&trade;, lesson archives, and the studio forum, you can:</p>
+            <ul>
+              <li><strong>Book a paid voice lesson</strong> (single lesson, 5-pack, or weekly recurring slot for uninterrupted access), OR</li>
+              <li><strong>Join our Beta Mode subscription at $12.99/month</strong> (full launch opening <strong>March 2027</strong>).</li>
+            </ul>
+            <p style="margin:24px 0;">
+              <a href="${studioUrl}" style="background:#E8B954;color:#06080D;padding:12px 22px;text-decoration:none;font-weight:bold;">Book a Lesson or Join Beta Mode</a>
+            </p>
+            <p style="font-size:12px;color:#555;">Warmly,<br/>Alize Francheska Rozsnyai &amp; Vocal Mastery Voice Studio</p>
+          </div>
+        `;
+        let sentViaSmtp = false;
+        try {
+          sentViaSmtp = await sendSmtpReminderEmail({ to: stu.email, subject, html });
+        } catch (err) {
+          console.error('Trial expiration email failed:', err);
+        }
+        db.reminderLogs.unshift({
+          id: `rem_${crypto.randomUUID().slice(0, 8)}`,
+          bookingId: trialBookings[0]?.id || 'trial',
+          teacherId: trialBookings[0]?.teacherId || 'alize',
+          teacherEmail: '',
+          studentDisplay: formatShortName(stu.firstName, stu.lastName),
+          lessonDateTime: new Date().toISOString().slice(0, 16).replace('T', ' '),
+          windowLabel: '24h trial expired (Student Email)',
+          channel: sentViaSmtp ? 'smtp' : 'in_app_queue',
+          recipientType: 'student',
+          recipientContact: stu.email,
+          messagePreview: '24h trial expired — invited to book a paid lesson or Beta Mode ($12.99/mo, full launch March 2027).',
+          studioLink: studioUrl,
+          sentAt: new Date().toISOString(),
+        });
+        stu.trialExpiredEmailSentAt = new Date().toISOString();
+        modified = true;
+      }
+    }
+
+    // 2) Monthly inspirational singer quote email (for users who booked a consult or lesson, no recurring weekly lessons, and 30+ days without a lesson)
+    if (!hasRecurringWeekly) {
+      const latestAnyLessonMs = Math.max(
+        ...myBookings.map((b) => {
+          const ts = getLessonTimestampMs(b.date, b.startTime);
+          return Number.isNaN(ts) ? new Date(b.createdAt).getTime() : ts;
+        })
+      );
+      const lastSentMs = stu.lastMonthlyQuoteEmailSentAt
+        ? new Date(stu.lastMonthlyQuoteEmailSentAt).getTime()
+        : 0;
+      const idleSinceMs = Math.max(latestAnyLessonMs, 0);
+
+      if (
+        idleSinceMs > 0 &&
+        nowMs - idleSinceMs >= THIRTY_DAYS_MS &&
+        nowMs - Math.max(lastSentMs, idleSinceMs) >= THIRTY_DAYS_MS
+      ) {
+        const quoteIdx = (stu.monthlyQuoteCount || 0) % FAMOUS_SINGER_QUOTES.length;
+        const quote = FAMOUS_SINGER_QUOTES[quoteIdx];
+        const subject = `Don't Give Up on Your Voice — A Note from Vocal Mastery Voice Studio`;
+        const html = `
+          <div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#111;line-height:1.6;">
+            <h2 style="color:#b8860b;">Hi ${stu.firstName}, don't give up on your dreams!</h2>
+            <p>It has been a month since your last session with Vocal Mastery Voice Studio. We believe in your voice, your goals, and what you are capable of achieving.</p>
+            <blockquote style="border-left:4px solid #E8B954;padding:12px 18px;background:#faf7f0;margin:20px 0;font-style:italic;">
+              &ldquo;${quote.text}&rdquo;
+              <br/><strong style="font-style:normal;color:#8a6508;">— ${quote.author}</strong>
+            </blockquote>
+            <p>Whenever you are ready to step back into the studio, we would love to help you reach your next breakthrough. Book a voice lesson anytime—or explore our <strong>Beta Mode subscription ($12.99/month, full launch opening March 2027)</strong>.</p>
+            <p style="margin:24px 0;">
+              <a href="${studioUrl}" style="background:#E8B954;color:#06080D;padding:12px 22px;text-decoration:none;font-weight:bold;">Book Your Next Lesson</a>
+            </p>
+            <p style="font-size:12px;color:#555;">Cheering you on,<br/>Vocal Mastery Voice Studio</p>
+          </div>
+        `;
+        let sentViaSmtp = false;
+        try {
+          sentViaSmtp = await sendSmtpReminderEmail({ to: stu.email, subject, html });
+        } catch (err) {
+          console.error('Monthly quote email failed:', err);
+        }
+        db.reminderLogs.unshift({
+          id: `rem_${crypto.randomUUID().slice(0, 8)}`,
+          bookingId: myBookings[0].id,
+          teacherId: myBookings[0].teacherId,
+          teacherEmail: '',
+          studentDisplay: formatShortName(stu.firstName, stu.lastName),
+          lessonDateTime: new Date().toISOString().slice(0, 16).replace('T', ' '),
+          windowLabel: 'Monthly inspirational quote (Student Email)',
+          channel: sentViaSmtp ? 'smtp' : 'in_app_queue',
+          recipientType: 'student',
+          recipientContact: stu.email,
+          messagePreview: `"${quote.text}" — ${quote.author}`,
+          studioLink: studioUrl,
+          sentAt: new Date().toISOString(),
+        });
+        stu.lastMonthlyQuoteEmailSentAt = new Date().toISOString();
+        stu.monthlyQuoteCount = (stu.monthlyQuoteCount || 0) + 1;
+        modified = true;
+      }
     }
   }
 
@@ -1331,26 +1518,51 @@ async function startServer() {
     next();
   });
 
-  app.use(
+  // Tightened global JSON limit (2mb) after removing direct video uploads.
+  // AI audio transcription (/api/ai/transcribe-lesson) uses its own scoped parser below.
+  app.use((req, res, next) => {
+    if (req.path === '/api/ai/transcribe-lesson') {
+      next();
+      return;
+    }
     express.json({
-      limit: '45mb',
-      verify: (req, _res, buf) => {
-        (req as express.Request & { rawBody?: Buffer }).rawBody = buf;
+      limit: '2mb',
+      verify: (reqObj, _resObj, buf) => {
+        (reqObj as express.Request & { rawBody?: Buffer }).rawBody = buf;
       },
-    })
-  );
-  app.use(express.urlencoded({ extended: false }));
+    })(req, res, next);
+  });
+  app.use(express.urlencoded({ extended: false, limit: '256kb' }));
 
-  // Lightweight health check for Render / uptime monitoring
+  // Health check for Render / uptime monitoring (verifies DB availability & backup health without exposing secrets or student data)
   app.get('/api/health', (_req, res) => {
     const envInfo = getPaymentEnvironmentInfo();
-    res.json({
-      ok: true,
+    let dbOk = false;
+    try {
+      const db = loadDb();
+      dbOk = validateDatabaseObject(db).valid;
+    } catch {
+      dbOk = false;
+    }
+    const dbHealth = getDbHealthState();
+    const backup = getSanitizedBackupStatus();
+    const isHealthy = dbOk && dbHealth.status !== 'error';
+
+    res.status(isHealthy ? 200 : 503).json({
+      ok: isHealthy,
       service: 'vocal-mastery-api',
       timestamp: new Date().toISOString(),
+      dbStatus: dbOk ? dbHealth.status : 'error',
+      dbLastSavedAt: dbHealth.lastSavedAt || null,
+      backupStatus: backup.status,
+      lastSuccessfulBackupAt: backup.lastSuccessfulBackupAt || null,
+      backupR2Configured: backup.r2Configured,
+      backupEncryptionConfigured: backup.encryptionConfigured,
       helcimConfigured: Boolean(process.env.HELCIM_API_TOKEN && process.env.HELCIM_API_TOKEN.trim()),
+      webhookVerificationConfigured: Boolean(process.env.HELCIM_WEBHOOK_VERIFIER_TOKEN?.trim()),
       paymentEnvironment: envInfo.paymentEnvironment,
       isLiveCharge: envInfo.isLiveCharge,
+      directVideoUploads: 'disabled',
     });
   });
 
@@ -2489,8 +2701,11 @@ async function startServer() {
       amountUsd = promoCheck.finalAmountUsd;
     }
 
+    const isHelcimFreeBypass = appliedPromoCode === 'HELCIMFREE' && amountUsd === 0;
     const requiresCardVerify =
-      !isAsyncCourse && (resolvedBookingType === 'recurring_weekly' || Boolean(service.requiresCardOnFile));
+      !isAsyncCourse &&
+      !isHelcimFreeBypass &&
+      (resolvedBookingType === 'recurring_weekly' || Boolean(service.requiresCardOnFile));
 
     const bookingDraft: PendingCheckout['bookingDraft'] = {
       serviceId,
@@ -2676,7 +2891,9 @@ async function startServer() {
       const isCreditRedemption = Boolean(pending.bookingDraft.useCreditId);
       const isRecurring = !isAsyncCourse && pending.bookingDraft.bookingType === 'recurring_weekly';
       const isPack5 = !isAsyncCourse && pending.bookingDraft.bookingType === 'pack_5' && !isCreditRedemption;
-      const requiresCardVerify = !isAsyncCourse && (isRecurring || Boolean(service.requiresCardOnFile));
+      const isHelcimFreeBypass = pending.promoCode?.toUpperCase() === 'HELCIMFREE' && pending.amountUsd === 0;
+      const requiresCardVerify =
+        !isAsyncCourse && !isHelcimFreeBypass && (isRecurring || Boolean(service.requiresCardOnFile));
 
       let processor: BookingRecord['paymentProcessor'] = 'none';
       let paymentStatus: BookingRecord['paymentStatus'] = 'complimentary';
@@ -2718,6 +2935,20 @@ async function startServer() {
           }
           const helcimToken = process.env.HELCIM_API_TOKEN;
           const rawTxId = data.transactionId || data.cardTransactionId;
+
+          // Duplicate transaction protection: never apply the same Helcim transaction ID to multiple bookings
+          if (rawTxId) {
+            const txIdStr = String(rawTxId);
+            const alreadyRecorded = db.paymentTransactions.some(
+              (t) => t.helcimTransactionId === txIdStr && t.status === 'succeeded'
+            );
+            if (alreadyRecorded) {
+              return {
+                errorStatus: 409,
+                error: 'This Helcim payment transaction has already been recorded for another booking.',
+              };
+            }
+          }
 
           // Authoritative server-side verification so a forged client payload cannot mark a booking paid
           if (pending.secretToken && typeof helcimResponse?.hash === 'string' && helcimResponse.hash.trim()) {
@@ -2854,6 +3085,14 @@ async function startServer() {
         linkedStudent.lastLessonDate = pending.bookingDraft.date;
         if (!linkedStudent.passwordHash && pending.bookingDraft.password) {
           linkedStudent.passwordHash = hashPassword(pending.bookingDraft.password);
+        }
+      }
+
+      if (isHelcimFreeBypass) {
+        linkedStudent.helcimFreeActivatedAt = new Date().toISOString();
+      } else if (service.priceUsd === 0 || service.id === 'consult') {
+        if (!linkedStudent.trialPortalActivatedAt) {
+          linkedStudent.trialPortalActivatedAt = new Date().toISOString();
         }
       }
 
@@ -3212,15 +3451,24 @@ async function startServer() {
     });
   });
 
-  // Helcim Payment Webhook with HMAC-SHA256 verification and deduplication
+  // Helcim Payment Webhook with MANDATORY HMAC-SHA256 verification in production and deduplication
   app.post('/api/payments/helcim/webhook', (req, res) => {
-    const verifier = process.env.HELCIM_WEBHOOK_VERIFIER_TOKEN;
+    const verifier = process.env.HELCIM_WEBHOOK_VERIFIER_TOKEN?.trim();
     const webhookId = String(req.headers['webhook-id'] || '');
     const webhookTs = String(req.headers['webhook-timestamp'] || '');
     const webhookSig = String(req.headers['webhook-signature'] || '');
     const rawBody = (req as express.Request & { rawBody?: Buffer }).rawBody;
 
-    if (verifier) {
+    if (!verifier) {
+      if (process.env.NODE_ENV === 'production') {
+        console.error('[Helcim Webhook] Rejected webhook: HELCIM_WEBHOOK_VERIFIER_TOKEN is not configured in production.');
+        res.status(503).json({
+          error: 'Webhook verification is not configured on this server. Request rejected.',
+        });
+        return;
+      }
+      console.warn('[Helcim Webhook] WARNING: Processing unverified webhook in non-production mode.');
+    } else {
       if (!webhookId || !webhookTs || !webhookSig || !rawBody) {
         res.status(400).json({ error: 'Missing required Helcim webhook headers or payload.' });
         return;
@@ -3275,7 +3523,7 @@ async function startServer() {
 
     if (webhookId) {
       db.processedWebhookIds.unshift(webhookId);
-      if (db.processedWebhookIds.length > 500) db.processedWebhookIds.length = 500;
+      if (db.processedWebhookIds.length > 2000) db.processedWebhookIds.length = 2000;
     }
     db.integrationConfig.helcimWebhookConfigured = Boolean(verifier);
     db.integrationConfig.updatedAt = new Date().toISOString();
@@ -4124,6 +4372,63 @@ async function startServer() {
       notifications: db.notifications.slice(0, 100),
       applications: db.applications,
       reminderLogs: db.reminderLogs.slice(0, 80),
+    });
+  });
+
+  // --- Administrator Database Backup & Recovery Endpoints ---
+  app.get('/api/admin/backup/status', (req, res) => {
+    const user = getUserFromRequest(req);
+    if (!isAdminUser(user)) {
+      res.status(403).json({ error: 'Master Administrator authorization required.' });
+      return;
+    }
+    res.json({
+      dbHealth: getDbHealthState(),
+      backup: getSanitizedBackupStatus(),
+    });
+  });
+
+  app.get('/api/admin/backup/download', (req, res) => {
+    const user = getUserFromRequest(req);
+    if (!isAdminUser(user)) {
+      res.status(403).json({ error: 'Master Administrator authorization required.' });
+      return;
+    }
+    try {
+      const db = loadDb();
+      const { json } = createValidatedSnapshotJson(db, { skipShrinkCheck: true });
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 16);
+      res.setHeader('Cache-Control', 'no-store');
+      if (req.query.format === 'encrypted') {
+        if (!isBackupEncryptionConfigured()) {
+          res.status(400).json({ error: 'BACKUP_ENCRYPTION_KEY is not configured on the server.' });
+          return;
+        }
+        const encrypted = encryptBackupPayload(json);
+        res.setHeader('Content-Type', 'application/octet-stream');
+        res.setHeader('Content-Disposition', `attachment; filename="vmvs-studio-db-${stamp}Z.vmvsbak"`);
+        res.send(encrypted);
+        return;
+      }
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="vmvs-studio-db-${stamp}Z.json"`);
+      res.send(json);
+    } catch (err) {
+      console.error('[Backup] Manual admin backup download failed:', err);
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Unable to create database backup.' });
+    }
+  });
+
+  app.post('/api/admin/backup/run', async (req, res) => {
+    const user = getUserFromRequest(req);
+    if (!isAdminUser(user)) {
+      res.status(403).json({ error: 'Master Administrator authorization required.' });
+      return;
+    }
+    const result = await runEncryptedDatabaseBackup({ reason: 'manual' });
+    res.status(result.ok ? 200 : 400).json({
+      ...result,
+      backup: getSanitizedBackupStatus(),
     });
   });
 
@@ -6274,128 +6579,64 @@ async function startServer() {
     res.json({ archive });
   });
 
-  // --- Lesson Recording Upload / Download / Admin Listing & End-Lesson Retention Trigger ---
-  app.post('/api/studio/room/:roomId/recording', (req, res) => {
+  // --- External Lesson Video Links (Direct Video Uploads Permanently Disabled) ---
+  app.post('/api/studio/room/:roomId/recording', (_req, res) => {
+    res.status(410).json({
+      error:
+        'Direct video uploads have been disabled. Please upload your video to YouTube (including Unlisted), Vimeo, or Google Drive and submit the shareable link via POST /api/studio/room/:roomId/video-link.',
+    });
+  });
+
+  app.get('/api/studio/room/:roomId/recording', (_req, res) => {
+    res.status(410).json({
+      error:
+        'Direct server-hosted lesson video downloads have been disabled. External video links (YouTube, Vimeo, or Google Drive) are shown in the lesson archive.',
+    });
+  });
+
+  app.post('/api/studio/room/:roomId/video-link', (req, res) => {
     const user = getUserFromRequest(req);
     if (!user) {
-      res.status(401).json({ error: 'Authentication required to upload session recordings.' });
+      res.status(401).json({ error: 'Sign in required to attach a lesson video link.' });
       return;
     }
     const roomId = String(req.params.roomId || '').trim();
     if (!roomId || roomId.toLowerCase().includes('demo') || roomId.toLowerCase().includes('preview')) {
-      res.status(400).json({ error: 'Recordings are only stored for live lesson sessions.' });
+      res.status(400).json({ error: 'Video links can only be saved on actual lesson sessions.' });
       return;
     }
-    const { videoBase64, mimeType } = req.body || {};
-    if (typeof videoBase64 !== 'string' || videoBase64.length < 100) {
-      res.status(400).json({ error: 'Recorded video payload is missing or empty.' });
-      return;
-    }
-    if (videoBase64.length > 56 * 1024 * 1024) {
-      res.status(413).json({ error: 'Recording exceeds the 40MB direct upload limit.' });
+    const check = parseAndValidateVideoUrl(req.body?.videoUrl);
+    if (!check.ok) {
+      res.status(400).json({ error: check.error });
       return;
     }
 
     const db = loadDb();
-    let archive = db.lessonArchives.find((a) => a.roomId === roomId);
-    if (!archive) {
-      getOrCreateLessonArchive(roomId);
-      const fresh = loadDb().lessonArchives.find((a) => a.roomId === roomId);
-      if (fresh) {
-        db.lessonArchives.unshift(fresh);
-        archive = fresh;
-      }
-    }
+    const archive = getOrCreateLessonArchive(roomId);
     if (!archive) {
       res.status(404).json({ error: 'Lesson archive not found.' });
       return;
     }
-    const isOwnerOrStudent =
-      !archive.studentId ||
-      archive.studentId === user.id ||
-      (archive.studentEmail && archive.studentEmail.toLowerCase() === user.email.toLowerCase());
-    if (!isOwnerOrStudent && !isFacultyUser(user) && !isAdminUser(user)) {
-      res.status(403).json({ error: 'You do not have permission to upload to this lesson room.' });
-      return;
-    }
 
-    const cleanMime = typeof mimeType === 'string' && mimeType.startsWith('video/')
-      ? mimeType.split(';')[0]
-      : 'video/webm';
-    const ext = cleanMime.includes('mp4') ? 'mp4' : 'webm';
-    const safeRoomTag = roomId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32) || 'lesson';
-    const filename = `${safeRoomTag}-${Date.now()}.${ext}`;
-    const targetPath = safeResolveRecordingPath(filename);
-    if (!targetPath) {
-      res.status(400).json({ error: 'Invalid recording filename.' });
+    const isOwnerOrStudent =
+      (Boolean(archive.studentId) && archive.studentId === user.id) ||
+      (Boolean(archive.studentEmail) && archive.studentEmail!.toLowerCase() === user.email.toLowerCase());
+    if (!isOwnerOrStudent && !isFacultyUser(user) && !isAdminUser(user)) {
+      res.status(403).json({ error: 'You do not have permission to update this lesson video link.' });
       return;
     }
-    if (archive.recordingFilename) {
-      const oldPath = safeResolveRecordingPath(archive.recordingFilename);
-      if (oldPath && fs.existsSync(oldPath)) {
-        try {
-          fs.unlinkSync(oldPath);
-        } catch {
-          // non-blocking cleanup
-        }
-      }
-    }
-    fs.mkdirSync(LESSON_RECORDINGS_DIR, { recursive: true });
-    fs.writeFileSync(targetPath, Buffer.from(videoBase64, 'base64'));
 
     const nowIso = new Date().toISOString();
-    const expires7d = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
-    const expires90d = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString();
-
-    archive.recordingFilename = filename;
-    archive.recordingMimeType = cleanMime;
-    archive.recordingUrl = `/api/studio/room/${encodeURIComponent(roomId)}/recording`;
+    archive.recordingUrl = check.url;
+    archive.recordingProvider = check.provider;
+    archive.recordingFilename = undefined;
+    archive.recordingMimeType = undefined;
     archive.recordingStoredAt = nowIso;
-    archive.recordingExpiresAt = expires7d;
-    if (!archive.summaryExpiresAt) archive.summaryExpiresAt = expires90d;
-    if (process.env.GCS_BUCKET_NAME) {
-      archive.cloudStoragePath = `gs://${process.env.GCS_BUCKET_NAME}/lesson-recordings/${filename}`;
-    }
-    archive.dataDeletedAt = undefined;
     archive.updatedAt = nowIso;
     saveDb(db);
 
     broadcastGlobal({ type: 'lesson:archive-updated', roomId: archive.roomId, archive });
-    res.json({ archive, recordingUrl: archive.recordingUrl, recordingExpiresAt: archive.recordingExpiresAt });
-  });
-
-  app.get('/api/studio/room/:roomId/recording', (req, res) => {
-    const user = getUserFromRequest(req);
-    if (!user) {
-      res.status(401).json({ error: 'Sign in required to access this lesson recording.' });
-      return;
-    }
-
-    const db = loadDb();
-    const archive = db.lessonArchives.find((a) => a.roomId === req.params.roomId);
-    if (!archive || !archive.recordingFilename) {
-      res.status(404).json({ error: 'Recording unavailable or expired after 7 days.' });
-      return;
-    }
-
-    const isOwnerOrStudent =
-      (archive.studentId && archive.studentId === user.id) ||
-      (archive.studentEmail && archive.studentEmail.toLowerCase() === user.email.toLowerCase());
-    if (!isOwnerOrStudent && !isFacultyUser(user) && !isAdminUser(user)) {
-      res.status(403).json({ error: 'You do not have permission to access this recording.' });
-      return;
-    }
-
-    const filePath = safeResolveRecordingPath(archive.recordingFilename);
-    if (!filePath || !fs.existsSync(filePath)) {
-      res.status(404).json({ error: 'Recording file has expired and been removed.' });
-      return;
-    }
-
-    const downloadName = `Vocal-Mastery-Lesson-${archive.date || 'recording'}.webm`;
-    res.setHeader('Content-Type', archive.recordingMimeType || 'video/webm');
-    res.setHeader('Content-Disposition', `attachment; filename="${downloadName}"`);
-    res.sendFile(filePath);
+    res.json({ archive, recordingUrl: archive.recordingUrl, recordingProvider: archive.recordingProvider });
   });
 
   app.get('/api/admin/recordings', (req, res) => {
@@ -6406,20 +6647,20 @@ async function startServer() {
     }
     const db = loadDb();
     const items = db.lessonArchives
-      .filter((a) => Boolean(a.recordingFilename || a.summaryHighlight3Sentences || a.lessonEndedAt))
+      .filter((a) => Boolean(a.recordingUrl || a.recordingFilename || a.summaryHighlight3Sentences || a.lessonEndedAt))
       .map((a) => ({
         roomId: a.roomId,
         date: a.date,
         serviceName: a.serviceName,
         teacherName: a.teacherName,
         studentDisplay: a.studentDisplay,
-        hasRecording: Boolean(a.recordingFilename),
+        hasRecording: Boolean(a.recordingUrl || a.recordingFilename),
         recordingUrl: a.recordingUrl,
+        recordingProvider: a.recordingProvider,
         recordingExpiresAt: a.recordingExpiresAt,
         summaryHighlight3Sentences: a.summaryHighlight3Sentences,
         summaryExpiresAt: a.summaryExpiresAt,
         dataDeletedAt: a.dataDeletedAt,
-        cloudStoragePath: a.cloudStoragePath,
       }));
     res.json({ recordings: items });
   });
@@ -6476,7 +6717,7 @@ async function startServer() {
     res.json({ archive });
   });
 
-  app.post('/api/ai/transcribe-lesson', async (req, res) => {
+  app.post('/api/ai/transcribe-lesson', express.json({ limit: '14mb' }), async (req, res) => {
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
       res.status(503).json({ error: 'GEMINI_API_KEY is not configured on the server.' });
@@ -6598,7 +6839,7 @@ async function startServer() {
     }
   });
 
-  // --- The Vocal Toolbox: Self-Paced Video Clip Critique ($15 Helcim, 24h Turnaround from Alize) ---
+  // --- The Vocal Toolbox: External Video Link Critique ($15 Helcim, 24h Turnaround from Alize) ---
   app.post('/api/toolbox/helcim/initialize', async (req, res) => {
     const loggedUser = getUserFromRequest(req);
     const {
@@ -6607,10 +6848,7 @@ async function startServer() {
       exerciseTitle,
       repertoireOrFocus,
       studentNotes,
-      videoDataBase64,
-      videoMimeType,
       externalVideoUrl,
-      durationSeconds,
     } = req.body || {};
 
     const cleanName = typeof studentName === 'string' ? studentName.trim().slice(0, 100) : '';
@@ -6623,29 +6861,9 @@ async function startServer() {
       return;
     }
 
-    let safeExternalUrl: string | undefined;
-    if (typeof externalVideoUrl === 'string' && externalVideoUrl.trim()) {
-      try {
-        const parsed = new URL(externalVideoUrl.trim());
-        if (parsed.protocol !== 'https:') {
-          res.status(400).json({ error: 'Video links must use HTTPS.' });
-          return;
-        }
-        safeExternalUrl = parsed.toString();
-      } catch {
-        res.status(400).json({ error: 'Please provide a valid HTTPS video URL or record/upload a video clip.' });
-        return;
-      }
-    }
-
-    const hasBase64 = typeof videoDataBase64 === 'string' && videoDataBase64.length > 50;
-    if (!hasBase64 && !safeExternalUrl) {
-      res.status(400).json({ error: 'Please record a performance clip, upload a video file, or paste a valid HTTPS video link.' });
-      return;
-    }
-
-    if (hasBase64 && videoDataBase64.length > 35 * 1024 * 1024) {
-      res.status(413).json({ error: 'Video clip exceeds the 25MB direct upload limit. Please trim your clip or use an unlisted link.' });
+    const urlCheck = parseAndValidateVideoUrl(externalVideoUrl);
+    if (!urlCheck.ok) {
+      res.status(400).json({ error: urlCheck.error });
       return;
     }
 
@@ -6656,10 +6874,8 @@ async function startServer() {
       exerciseTitle: cleanExercise,
       repertoireOrFocus: cleanFocus,
       studentNotes: typeof studentNotes === 'string' ? studentNotes.trim().slice(0, 1000) : '',
-      videoDataBase64: hasBase64 ? videoDataBase64 : undefined,
-      videoMimeType: typeof videoMimeType === 'string' ? videoMimeType.split(';')[0] : 'video/webm',
-      externalVideoUrl: safeExternalUrl,
-      durationSeconds: typeof durationSeconds === 'number' ? Math.max(1, Math.min(600, Math.round(durationSeconds))) : undefined,
+      externalVideoUrl: urlCheck.url,
+      videoProvider: urlCheck.provider,
     };
 
     const helcimToken = process.env.HELCIM_API_TOKEN;
@@ -6695,7 +6911,7 @@ async function startServer() {
           hasConvenienceFee: 0,
         }),
       });
-      const helcimData = (await helcimRes.json()) as { checkoutToken?: string };
+      const helcimData = (await helcimRes.json()) as { checkoutToken?: string; secretToken?: string };
       if (!helcimRes.ok || !helcimData.checkoutToken) {
         res.status(502).json({ error: 'Helcim checkout initialization failed. Verify HELCIM_API_TOKEN in Secrets.' });
         return;
@@ -6703,6 +6919,7 @@ async function startServer() {
 
       pendingToolboxCheckouts.set(helcimData.checkoutToken, {
         checkoutToken: helcimData.checkoutToken,
+        secretToken: helcimData.secretToken,
         draft,
         createdAt: Date.now(),
       });
@@ -6717,16 +6934,23 @@ async function startServer() {
     }
   });
 
-  app.post('/api/toolbox/helcim/confirm', (req, res) => {
+  app.post('/api/toolbox/helcim/confirm', async (req, res) => {
     const { checkoutToken, helcimResponse } = req.body || {};
     if (typeof checkoutToken !== 'string' || !pendingToolboxCheckouts.has(checkoutToken)) {
       res.status(400).json({ error: 'Checkout session expired or invalid.' });
       return;
     }
-    const pending = pendingToolboxCheckouts.get(checkoutToken)!;
+    if (toolboxConfirmInFlight.has(checkoutToken)) {
+      res.status(409).json({ error: 'This checkout is already being finalized. Please wait a moment.' });
+      return;
+    }
+    toolboxConfirmInFlight.add(checkoutToken);
+    try {
+      const pending = pendingToolboxCheckouts.get(checkoutToken)!;
+      const db = loadDb();
 
-    let processor: ToolboxVideoSubmission['paymentProcessor'] = 'helcim_preview';
-    let transactionId = `HX-TB-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+      let processor: ToolboxVideoSubmission['paymentProcessor'] = 'helcim_preview';
+      let transactionId = `HX-TB-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
 
     if (!checkoutToken.startsWith('tbpreview_') || process.env.HELCIM_API_TOKEN) {
       const data = helcimResponse?.data || helcimResponse;
@@ -6734,30 +6958,63 @@ async function startServer() {
         res.status(402).json({ error: 'Helcim credit card payment was not approved.' });
         return;
       }
+      const rawTxId = data.transactionId || data.cardTransactionId;
+      if (rawTxId) {
+        const txIdStr = String(rawTxId);
+        const alreadyUsed = db.paymentTransactions.some(
+          (t) => t.helcimTransactionId === txIdStr && t.status === 'succeeded'
+        );
+        if (alreadyUsed) {
+          res.status(409).json({ error: 'This Helcim transaction has already been applied.' });
+          return;
+        }
+      }
+      if (pending.secretToken && typeof helcimResponse?.hash === 'string' && helcimResponse.hash.trim()) {
+        const expectedHash = crypto
+          .createHash('sha256')
+          .update(JSON.stringify(data) + pending.secretToken)
+          .digest('hex');
+        const a = Buffer.from(expectedHash.toLowerCase());
+        const b = Buffer.from(helcimResponse.hash.trim().toLowerCase());
+        if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+          res.status(402).json({ error: 'Helcim payment response signature verification failed.' });
+          return;
+        }
+      }
+      const helcimToken = process.env.HELCIM_API_TOKEN;
+      if (helcimToken && rawTxId) {
+        const verifyRes = await fetch(
+          `https://api.helcim.com/v2/card-transactions/${encodeURIComponent(String(rawTxId))}`,
+          {
+            method: 'GET',
+            headers: {
+              accept: 'application/json',
+              'api-token': helcimToken,
+            },
+          }
+        );
+        const verifiedTx = (await verifyRes.json().catch(() => null)) as {
+          status?: string;
+          amount?: number | string;
+          currency?: string;
+        } | null;
+        if (!verifyRes.ok || !verifiedTx || String(verifiedTx.status || '').toUpperCase() !== 'APPROVED') {
+          res.status(402).json({ error: 'Helcim transaction could not be verified as approved on the server.' });
+          return;
+        }
+        if (verifiedTx.currency && String(verifiedTx.currency).toUpperCase() !== 'USD') {
+          res.status(402).json({ error: 'Helcim transaction currency mismatch.' });
+          return;
+        }
+        if (verifiedTx.amount !== undefined && Math.abs(Number(verifiedTx.amount) - TOOLBOX_CLIP_PRICE_USD) > 0.01) {
+          res.status(402).json({ error: 'Helcim transaction amount did not match $15.00 USD.' });
+          return;
+        }
+      }
       processor = 'helcim';
-      transactionId = String(data.transactionId || data.cardTransactionId || transactionId);
+      transactionId = String(rawTxId || transactionId);
     }
 
-    let storedVideoUrl = pending.draft.externalVideoUrl || '';
-    if (pending.draft.videoDataBase64) {
-      if (!fs.existsSync(TOOLBOX_VIDEO_DIR)) {
-        fs.mkdirSync(TOOLBOX_VIDEO_DIR, { recursive: true });
-      }
-      const mime = (pending.draft.videoMimeType || 'video/webm').toLowerCase();
-      const ext: 'mp4' | 'mov' | 'webm' =
-        mime.includes('mp4') ? 'mp4' : mime.includes('quicktime') || mime.includes('mov') ? 'mov' : 'webm';
-      const safeFileName = `clip_${crypto.randomUUID()}.${ext}`;
-      const destPath = path.resolve(TOOLBOX_VIDEO_DIR, safeFileName);
-      if (!destPath.startsWith(TOOLBOX_VIDEO_DIR + path.sep)) {
-        res.status(400).json({ error: 'Invalid video file path.' });
-        return;
-      }
-      const base64Clean = pending.draft.videoDataBase64.replace(/^data:[^;]+;base64,/, '');
-      fs.writeFileSync(destPath, Buffer.from(base64Clean, 'base64'));
-      storedVideoUrl = `/api/toolbox/video/${safeFileName}`;
-    }
-
-    const db = loadDb();
     const matchedStudent =
       (pending.draft.studentId && db.users.find((u) => u.id === pending.draft.studentId)) ||
       db.users.find((u) => u.email.toLowerCase() === pending.draft.studentEmail);
@@ -6771,9 +7028,8 @@ async function startServer() {
       exerciseTitle: pending.draft.exerciseTitle,
       repertoireOrFocus: pending.draft.repertoireOrFocus,
       studentNotes: pending.draft.studentNotes,
-      videoUrl: storedVideoUrl,
-      mimeType: pending.draft.videoMimeType,
-      durationSeconds: pending.draft.durationSeconds,
+      videoUrl: pending.draft.externalVideoUrl,
+      videoProvider: pending.draft.videoProvider,
       amountUsd: TOOLBOX_CLIP_PRICE_USD,
       paymentStatus: 'paid',
       paymentProcessor: processor,
@@ -6803,6 +7059,9 @@ async function startServer() {
 
     broadcastGlobal({ type: 'toolbox:submission-created', submission });
     res.json({ submission });
+    } finally {
+      toolboxConfirmInFlight.delete(checkoutToken);
+    }
   });
 
   app.get('/api/toolbox/submissions', (req, res) => {
@@ -6848,74 +7107,11 @@ async function startServer() {
     res.json({ submission });
   });
 
-  app.get('/api/toolbox/video/:filename', (req, res) => {
-    const filename = req.params.filename;
-    if (!/^clip_[a-f0-9-]+\.(webm|mp4|mov)$/.test(filename)) {
-      res.status(400).json({ error: 'Invalid video clip identifier.' });
-      return;
-    }
-
-    // Support Bearer token OR signed query accessToken for <video src> streaming
-    let user = getUserFromRequest(req);
-    if (!user && typeof req.query.accessToken === 'string') {
-      const verified = verifySessionToken(req.query.accessToken);
-      if (verified) user = toAuthUser(verified.uid);
-    }
-
-    const db = loadDb();
-    const submission = db.toolboxSubmissions.find((s) => s.videoUrl === `/api/toolbox/video/${filename}`);
-    if (!submission) {
-      res.status(404).json({ error: 'Video clip not found.' });
-      return;
-    }
-
-    const isFaculty = isFacultyUser(user);
-    const isOwnerStudent =
-      user &&
-      (submission.studentId === user.id || submission.studentEmail.toLowerCase() === user.email.toLowerCase());
-
-    if (!isFaculty && !isOwnerStudent) {
-      res.status(403).json({ error: 'Authorized access required to stream this performance video.' });
-      return;
-    }
-
-    const filePath = path.resolve(TOOLBOX_VIDEO_DIR, filename);
-    if (!filePath.startsWith(TOOLBOX_VIDEO_DIR + path.sep) || !fs.existsSync(filePath)) {
-      res.status(404).json({ error: 'Video file missing.' });
-      return;
-    }
-
-    const stat = fs.statSync(filePath);
-    const contentType = filename.endsWith('.mp4')
-      ? 'video/mp4'
-      : filename.endsWith('.mov')
-      ? 'video/quicktime'
-      : 'video/webm';
-
-    const range = req.headers.range;
-    if (range) {
-      const parts = range.replace(/bytes=/, '').split('-');
-      const start = parseInt(parts[0], 10);
-      const end = parts[1] ? parseInt(parts[1], 10) : stat.size - 1;
-      if (Number.isNaN(start) || start >= stat.size || end >= stat.size) {
-        res.status(416).send('Requested range not satisfiable');
-        return;
-      }
-      res.writeHead(206, {
-        'Content-Range': `bytes ${start}-${end}/${stat.size}`,
-        'Accept-Ranges': 'bytes',
-        'Content-Length': end - start + 1,
-        'Content-Type': contentType,
-      });
-      fs.createReadStream(filePath, { start, end }).pipe(res);
-      return;
-    }
-
-    res.writeHead(200, {
-      'Content-Length': stat.size,
-      'Content-Type': contentType,
+  app.get('/api/toolbox/video/:filename', (_req, res) => {
+    res.status(410).json({
+      error:
+        'Direct server-hosted video streaming has been permanently disabled. Students now submit shareable YouTube, Vimeo, or Google Drive links.',
     });
-    fs.createReadStream(filePath).pipe(res);
   });
 
   // --- Vite Dev / Production Static Serving ---
@@ -7065,16 +7261,84 @@ async function startServer() {
     app.use(vite.middlewares);
   }
 
+  // Log clear startup security reminders in production (never logs secret values)
+  if (process.env.NODE_ENV === 'production') {
+    const missingWarnings: string[] = [];
+    if (!process.env.SESSION_SECRET?.trim()) missingWarnings.push('SESSION_SECRET');
+    if (!process.env.GOOGLE_TOKEN_ENCRYPTION_KEY?.trim()) missingWarnings.push('GOOGLE_TOKEN_ENCRYPTION_KEY');
+    if (!process.env.BACKUP_ENCRYPTION_KEY?.trim()) missingWarnings.push('BACKUP_ENCRYPTION_KEY');
+    if (!process.env.HELCIM_WEBHOOK_VERIFIER_TOKEN?.trim()) missingWarnings.push('HELCIM_WEBHOOK_VERIFIER_TOKEN');
+    if (!process.env.R2_BUCKET_NAME?.trim()) missingWarnings.push('R2_* (daily offsite backups)');
+    if (missingWarnings.length > 0) {
+      console.warn(
+        `[Startup Warning] Missing production environment settings: ${missingWarnings.join(', ')}. Configure them in Render Dashboard.`
+      );
+    }
+  }
+
   server.listen(PORT, '0.0.0.0', () => {
     console.log(`Vocal Mastery Voice Studio server running on http://0.0.0.0:${PORT}`);
   });
 
-  // Start automated reminders, 7-day/90-day retention cleanup, & exact 24h pre-appointment Helcim auto-charge cycle
-  setInterval(() => {
+  // Start automated reminders, 24h trial / monthly quote emails, 7d/90d text cleanup, daily encrypted offsite backup,
+  // stale checkout cleanup, & exact 24h pre-appointment Helcim auto-charge cycle
+  const backgroundTimer = setInterval(() => {
+    const staleCutoff = Date.now() - 2 * 60 * 60 * 1000;
+    for (const [k, v] of pendingCheckouts) {
+      if (v.createdAt < staleCutoff) pendingCheckouts.delete(k);
+    }
+    for (const [k, v] of pendingToolboxCheckouts) {
+      if (v.createdAt < staleCutoff) pendingToolboxCheckouts.delete(k);
+    }
+    for (const [k, v] of pendingCardUpdates) {
+      if (v.createdAt < staleCutoff) pendingCardUpdates.delete(k);
+    }
     void checkUpcomingReminders();
+    void checkTrialAndMonthlyQuotes();
     void runLessonRetentionCleanup();
+    void maybeRunScheduledDailyBackup();
     void evaluateDueScheduledPayments(() => broadcastGlobal({ type: 'billing:auto-charged' }));
   }, 30 * 1000);
+
+  // Trigger initial local/offsite backup check shortly after boot (non-blocking)
+  const initialBackupTimer = setTimeout(() => {
+    void maybeRunScheduledDailyBackup();
+  }, 15 * 1000);
+
+  // Graceful shutdown so Render restarts cleanly without interrupting writes
+  let shuttingDown = false;
+  const shutdown = (signal: string) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`[Shutdown] Received ${signal}. Closing server gracefully...`);
+    clearInterval(backgroundTimer);
+    clearTimeout(initialBackupTimer);
+    try {
+      wss.close();
+    } catch {
+      // ignore
+    }
+    server.close(() => {
+      console.log('[Shutdown] HTTP server closed cleanly.');
+      process.exit(0);
+    });
+    setTimeout(() => {
+      console.error('[Shutdown] Forced exit after timeout.');
+      process.exit(1);
+    }, 10_000).unref();
+  };
+
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
 }
+
+process.on('unhandledRejection', (reason) => {
+  console.error('[CRITICAL] Unhandled promise rejection:', reason);
+});
+
+process.on('uncaughtException', (err) => {
+  console.error('[CRITICAL] Uncaught exception — exiting so host restarts cleanly:', err);
+  process.exit(1);
+});
 
 void startServer();

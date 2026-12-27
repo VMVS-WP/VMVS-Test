@@ -53,6 +53,7 @@ import {
 } from '../utils/googleWorkspace.ts';
 import { downloadLessonNotesPackage } from '../utils/lessonPackage.ts';
 import { AdminConsole } from './AdminConsole.tsx';
+import { getVideoProviderLabel, isSafeExternalHttpsUrl } from '../utils/videoLinks.ts';
 import { TeacherOnboardingWizard } from './TeacherOnboardingWizard.tsx';
 
 interface TeacherDashboardProps {
@@ -1843,6 +1844,17 @@ export function TeacherDashboard({
                             {bk.googleEventId ? ' · Synced to Google Calendar' : ''}
                             {arch ? ` · ${arch.teacherRemarks.length} remarks · ${arch.whiteboards.length} whiteboards` : ''}
                           </p>
+                          {arch?.recordingUrl && isSafeExternalHttpsUrl(arch.recordingUrl) && (
+                            <a
+                              href={arch.recordingUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="mt-1 inline-flex items-center gap-1.5 text-xs font-bold text-[#E8B954] underline underline-offset-2"
+                            >
+                              <Video className="w-3.5 h-3.5" />
+                              Open {getVideoProviderLabel(arch.recordingProvider)} Lesson Video Link
+                            </a>
+                          )}
                         </div>
                         <div className="flex flex-wrap items-center gap-2 shrink-0">
                           {bk.status === 'confirmed' && (
@@ -2008,28 +2020,27 @@ export function TeacherDashboard({
               <div className="divide-y divide-white/12 border-y border-white/12">
                 {toolboxSubmissions.map((sub) => {
                   const rawUrl = sub.videoUrl || '';
-                  const isLocalStream = rawUrl.startsWith('/api/toolbox/video/');
-                  const streamUrl = isLocalStream
-                    ? `${resolveApiUrl(rawUrl)}?accessToken=${encodeURIComponent(token)}`
-                    : rawUrl;
+                  const isExternal = isSafeExternalHttpsUrl(rawUrl);
                   const paidAmt = typeof sub.amountUsd === 'number' ? sub.amountUsd : 15;
                   const turnaround = sub.turnaroundHours || (sub.isAsyncCourse ? 48 : 24);
 
                   return (
                     <article key={sub.id} className="py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                       <div className="lg:col-span-5">
-                        {isLocalStream ? (
-                          <video src={streamUrl} controls playsInline className="w-full max-h-60 bg-black border border-white/15" />
-                        ) : (
+                        {isExternal ? (
                           <a
-                            href={streamUrl}
+                            href={rawUrl}
                             target="_blank"
                             rel="noreferrer"
                             className="inline-flex items-center gap-2 border border-[#E8B954] px-4 py-2.5 text-xs font-bold text-[#E8B954] hover:bg-[#E8B954]/10"
                           >
                             <Video className="w-4 h-4" />
-                            Watch {sub.videoProvider ? sub.videoProvider.replace('_', ' ').toUpperCase() : 'External'} Video Link
+                            Watch {getVideoProviderLabel(sub.videoProvider)} Video Link
                           </a>
+                        ) : (
+                          <p className="text-xs text-[#B3A996] border border-white/12 bg-[#06080D] p-3">
+                            Legacy direct video hosting has been retired. New submissions use YouTube, Vimeo, or Google Drive links.
+                          </p>
                         )}
                         {sub.isAsyncCourse && (
                           <p className="mt-2 text-[11px] font-bold text-[#E8B954]">

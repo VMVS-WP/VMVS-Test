@@ -337,6 +337,32 @@ export async function evaluateDueScheduledPayments(onChanged?: () => void): Prom
     const nowMs = Date.now();
     let modified = false;
 
+    const STUCK_PROCESSING_MS = 15 * 60 * 1000;
+    for (const sch of db.paymentSchedules) {
+      if (sch.status !== 'processing') continue;
+      const updatedMs = new Date(sch.updatedAt).getTime();
+      if (Number.isNaN(updatedMs) || nowMs - updatedMs < STUCK_PROCESSING_MS) continue;
+      const alreadyFlagged = db.notifications.some(
+        (n) =>
+          n.category === 'payment_failed' &&
+          n.bookingId === sch.bookingId &&
+          n.message.includes('interrupted mid-charge')
+      );
+      if (!alreadyFlagged) {
+        sch.lastError =
+          'Payment was interrupted mid-charge (server restarted). Verify status in Helcim before retrying manually.';
+        sch.updatedAt = new Date().toISOString();
+        pushNotification(db, {
+          recipientType: 'admin',
+          category: 'payment_failed',
+          title: `Verify Interrupted Charge: ${sch.studentName}`,
+          message: `Scheduled payment (${sch.amountUsd.toFixed(2)} USD, booking ${sch.bookingId}) was interrupted mid-charge. Check Helcim dashboard before retrying so the client is not double-charged.`,
+          bookingId: sch.bookingId,
+        });
+        modified = true;
+      }
+    }
+
     const dueSchedules = db.paymentSchedules.filter((sch) => {
       if (sch.status !== 'scheduled' || sch.amountUsd <= 0) return false;
       const dueMs = new Date(sch.scheduledChargeAt).getTime();

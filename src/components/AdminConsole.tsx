@@ -6,7 +6,9 @@ import {
   Check,
   Copy,
   CreditCard,
+  Database,
   DollarSign,
+  Download,
   Plus,
   RefreshCw,
   ShieldCheck,
@@ -28,8 +30,22 @@ import type {
   StudioNotification,
   TeacherProfile,
 } from '../types.ts';
-import { ApiUnavailableError, safeFetchJson } from '../utils/apiClient.ts';
+import { ApiUnavailableError, resolveApiUrl, safeFetchJson } from '../utils/apiClient.ts';
 import { isFirebaseSessionToken } from '../utils/firebaseAuthService.ts';
+
+interface AdminBackupStatus {
+  status: 'ok' | 'pending' | 'not_configured' | 'error';
+  r2Configured: boolean;
+  encryptionConfigured: boolean;
+  retentionDays: number;
+  lastAttemptAt?: string;
+  lastSuccessfulBackupAt?: string;
+  lastLocalBackupAt?: string;
+  lastBackupSizeBytes?: number;
+  lastBackupFilename?: string;
+  lastError?: string;
+  prunedCountLastRun?: number;
+}
 
 interface AdminOverviewClient {
   id: string;
@@ -87,6 +103,9 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
   const [applications, setApplications] = useState<AssociateApplication[]>([]);
   const [integrationConfig, setIntegrationConfig] = useState<AdminIntegrationStatus | null>(null);
   const [checklist, setChecklist] = useState<AdminChecklistItem[]>([]);
+  const [backupStatus, setBackupStatus] = useState<AdminBackupStatus | null>(null);
+  const [dbHealthStatus, setDbHealthStatus] = useState<{ status: string; lastSavedAt?: string; lastError?: string } | null>(null);
+  const [backupBusy, setBackupBusy] = useState(false);
 
   const [newPromo, setNewPromo] = useState({
     code: '',
@@ -197,6 +216,18 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
         setHelcimEnvDraft(data.integrationConfig.helcimEnvironment || 'sandbox');
       }
       setChecklist(data.checklist || []);
+      try {
+        const bStatus = await safeFetchJson<{
+          dbHealth?: { status: string; lastSavedAt?: string; lastError?: string };
+          backup?: AdminBackupStatus;
+        }>('/api/admin/backup/status', {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (bStatus.dbHealth) setDbHealthStatus(bStatus.dbHealth);
+        if (bStatus.backup) setBackupStatus(bStatus.backup);
+      } catch {
+        // non-blocking backup status fetch
+      }
     } catch (err) {
       if (err instanceof ApiUnavailableError) {
         setError(
@@ -711,6 +742,183 @@ export function AdminConsole({ token, onSelectTeacherCalendar }: AdminConsolePro
                 );
               })}
             </div>
+          </div>
+
+          <div className="bg-[#0E121A] border border-white/15 p-6 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 className="font-display text-xl font-extrabold text-white flex items-center gap-2">
+                  <Database className="w-5 h-5 text-[#E8B954]" />
+                  Database Backups &amp; Recovery
+                </h3>
+                <p className="text-xs text-[#B3A996]">
+                  Verified local rolling backup + daily encrypted Cloudflare R2 offsite backups ({backupStatus?.retentionDays || 30}-day retention). Direct video uploads are disabled.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={backupBusy}
+                  onClick={async () => {
+                    setError('');
+                    setNotice('');
+                    setBackupBusy(true);
+                    try {
+                      const resp = await fetch(resolveApiUrl('/api/admin/backup/download'), {
+                        headers: { Authorization: `Bearer ${token}` },
+                      });
+                      if (!resp.ok) {
+                        const errData = (await resp.json().catch(() => null)) as { error?: string } | null;
+                        throw new Error(errData?.error || 'Unable to download database backup.');
+                      }
+                      const blob = await resp.blob();
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement('a');
+                      a.href = url;
+                      a.download = `vmvs-studio-db-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.json`;
+                      document.body.appendChild(a);
+                      a.click();
+                      document.body.removeChild(a);
+                      setTimeout(() => URL.revokeObjectURL(url), 1000);
+                      setNotice('Verified database backup (JSON) downloaded to your computer.');
+                    } catch (err) {
+                      setError(err instanceof Error ? err.message : 'Unable to download backup.');
+                    } finally {
+                      setBackupBusy(false);
+                    }
+                  }}
+                  className="bg-[#E8B954] hover:bg-[#F7D986] px-3.5 py-2 text-xs font-extrabold text-[#06080D] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Download Backup (JSON)
+                </button>
+                {backupStatus?.encryptionConfigured && (
+                  <button
+                    type="button"
+                    disabled={backupBusy}
+                    onClick={async () => {
+                      setError('');
+                      setNotice('');
+                      setBackupBusy(true);
+                      try {
+                        const resp = await fetch(resolveApiUrl('/api/admin/backup/download?format=encrypted'), {
+                          headers: { Authorization: `Bearer ${token}` },
+                        });
+                        if (!resp.ok) {
+                          const errData = (await resp.json().catch(() => null)) as { error?: string } | null;
+                          throw new Error(errData?.error || 'Unable to download encrypted backup.');
+                        }
+                        const blob = await resp.blob();
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = `vmvs-studio-db-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.vmvsbak`;
+                        document.body.appendChild(a);
+                        a.click();
+                        document.body.removeChild(a);
+                        setTimeout(() => URL.revokeObjectURL(url), 1000);
+                        setNotice('Encrypted database backup (.vmvsbak) downloaded.');
+                      } catch (err) {
+                        setError(err instanceof Error ? err.message : 'Unable to download encrypted backup.');
+                      } finally {
+                        setBackupBusy(false);
+                      }
+                    }}
+                    className="border border-[#E8B954]/60 px-3.5 py-2 text-xs font-bold text-[#F5E7C8] hover:border-[#E8B954] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Download Encrypted
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={backupBusy}
+                  onClick={async () => {
+                    setError('');
+                    setNotice('');
+                    setBackupBusy(true);
+                    try {
+                      const res = await safeFetchJson<{ ok: boolean; message: string; backup?: AdminBackupStatus }>(
+                        '/api/admin/backup/run',
+                        {
+                          method: 'POST',
+                          headers: { Authorization: `Bearer ${token}` },
+                        }
+                      );
+                      if (res.backup) setBackupStatus(res.backup);
+                      setNotice(res.message);
+                    } catch (err) {
+                      setError(err instanceof Error ? err.message : 'Backup run failed.');
+                    } finally {
+                      setBackupBusy(false);
+                    }
+                  }}
+                  className="border border-white/25 px-3.5 py-2 text-xs font-bold text-white hover:border-[#E8B954] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  Run Backup Now
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+              <div className="border border-white/12 bg-[#06080D] p-3">
+                <p className="text-[10px] uppercase tracking-wider text-[#B3A996]">Database Health</p>
+                <p className={`font-bold mt-1 ${dbHealthStatus?.status === 'ok' ? 'text-[#4ADE80]' : 'text-[#FBBF24]'}`}>
+                  {dbHealthStatus?.status === 'ok'
+                    ? 'Healthy'
+                    : dbHealthStatus?.status === 'recovered_from_local_backup'
+                    ? 'Recovered from Local Backup'
+                    : dbHealthStatus?.status || 'Checking...'}
+                </p>
+              </div>
+              <div className="border border-white/12 bg-[#06080D] p-3">
+                <p className="text-[10px] uppercase tracking-wider text-[#B3A996]">Offsite Backup (R2)</p>
+                <p
+                  className={`font-bold mt-1 ${
+                    backupStatus?.status === 'ok'
+                      ? 'text-[#4ADE80]'
+                      : backupStatus?.status === 'error'
+                      ? 'text-[#FCA5A5]'
+                      : 'text-[#FBBF24]'
+                  }`}
+                >
+                  {backupStatus?.r2Configured && backupStatus?.encryptionConfigured
+                    ? backupStatus.status === 'ok'
+                      ? 'Active & Encrypted'
+                      : backupStatus.status === 'error'
+                      ? 'Error (see below)'
+                      : 'Pending First Upload'
+                    : 'Not Configured Yet'}
+                </p>
+              </div>
+              <div className="border border-white/12 bg-[#06080D] p-3">
+                <p className="text-[10px] uppercase tracking-wider text-[#B3A996]">Last Offsite Backup</p>
+                <p className="font-mono text-white mt-1">
+                  {backupStatus?.lastSuccessfulBackupAt
+                    ? new Date(backupStatus.lastSuccessfulBackupAt).toLocaleString()
+                    : 'None yet'}
+                </p>
+              </div>
+              <div className="border border-white/12 bg-[#06080D] p-3">
+                <p className="text-[10px] uppercase tracking-wider text-[#B3A996]">Last Local Verified Copy</p>
+                <p className="font-mono text-white mt-1">
+                  {backupStatus?.lastLocalBackupAt
+                    ? new Date(backupStatus.lastLocalBackupAt).toLocaleString()
+                    : 'Updated on boot'}
+                </p>
+              </div>
+            </div>
+            {backupStatus?.lastError && (
+              <p className="text-xs text-[#FCA5A5] border border-[#FCA5A5]/40 bg-[#7F1D1D]/25 p-3">
+                Last backup notice: {backupStatus.lastError}
+              </p>
+            )}
+            <p className="text-[11px] text-[#B3A996]">
+              Store a private copy of <strong className="text-[#F5E7C8]">BACKUP_ENCRYPTION_KEY</strong> and{' '}
+              <strong className="text-[#F5E7C8]">GOOGLE_TOKEN_ENCRYPTION_KEY</strong> in your password manager. See{' '}
+              <code className="text-[#F5E7C8]">BACKUP_RESTORE.md</code> for step-by-step recovery instructions.
+            </p>
           </div>
 
           <div className="bg-[#0E121A] border border-white/15 p-6 space-y-4">

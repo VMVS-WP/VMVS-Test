@@ -4,12 +4,13 @@ services:
     runtime: node
     plan: starter
     region: oregon
-    buildCommand: npm install --include=dev
-    startCommand: npx tsx server.ts
+    buildCommand: npm install --include=dev && npm run build:server
+    startCommand: node dist-server/server.js
     healthCheckPath: /api/health
     autoDeploy: true
-    # Optional persistent disk so bookings, users, and promo counts survive redeploys.
-    # (Requires Starter plan or higher. Remove this block if testing on Render Free plan.)
+    # Persistent disk keeps studio-db.json and studio-db.last-good.json safe across redeploys.
+    # Requires Render Starter plan or higher. Note: Render pauses ~15-30s during redeploys when a disk is attached.
+    # No video files are stored on this server (students share YouTube, Vimeo, or Google Drive links instead).
     disk:
       name: vmvs-data
       mountPath: /var/data
@@ -27,10 +28,23 @@ services:
         value: /var/data/studio-db.json
       - key: PUBLIC_API_URL
         sync: false
+      # Save private copies of SESSION_SECRET, GOOGLE_TOKEN_ENCRYPTION_KEY, and BACKUP_ENCRYPTION_KEY in your password manager!
       - key: SESSION_SECRET
         generateValue: true
       - key: GOOGLE_TOKEN_ENCRYPTION_KEY
         generateValue: true
+      - key: BACKUP_ENCRYPTION_KEY
+        generateValue: true
+      # Cloudflare R2 offsite encrypted daily database backups (30-day retention, free tier covers up to 10 GB)
+      - key: R2_ACCOUNT_ID
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: R2_BUCKET_NAME
+        sync: false
+      # Keep Helcim in "sandbox" until testing is complete; switch to "production" in Render Dashboard when ready for live charges.
       - key: HELCIM_ENVIRONMENT
         value: sandbox
       - key: HELCIM_API_TOKEN
